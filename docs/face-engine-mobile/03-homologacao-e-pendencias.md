@@ -33,7 +33,7 @@ Não confundir estas pendências de implementação com as condições externas 
 4. Completar autorização temporal offline após reinício, sincronização de evidências locais, conflitos históricos e fluxo administrativo de análise com trilha e reprocessamento. A fila atual permite reconciliação de tentativas online assinadas; não é validação biométrica offline completa.
 5. Completar editor de políticas por categoria/dispositivo/servidor/local temporário, ativação controlada, aprovação/recusa nas telas, relatórios autorizados, retenção/chaves e fluxo de revisão. Algumas operações administrativas já existem na API, mas ainda não têm todo o fluxo na interface.
 6. Completar monitoramento/diagnóstico detalhado do Totem, persistência de câmera e medições por etapa; validar cruzamentos e identidade entre frames. O rastreador não comprova identidade.
-7. Consolidar a política nova de primeiro facial/demais botão com os testes de jornada noturna. A modalidade legada foi preservada, não substituída automaticamente.
+7. Consolidar a política nova de primeiro facial/demais botão com os testes de jornada noturna. A modalidade legada foi preservada, não substituída automaticamente. Na migração por unidade, impedir uso dos endpoints legados como alternativa para contornar as novas exigências de PAD/política; essa transição ainda precisa de implementação e regressão.
 8. Compilar e testar APK/IPA com bibliotecas e canais nativos reais, incluindo suspensão/fechamento/reinício, notificações, bateria e capacidade de armazenamento. Testes Dart não validam Kotlin/Swift nem plugins em aparelhos.
 9. Completar segurança observável (métricas por etapa, painel de auditoria/ocorrências, rotação/retensão) e executar regressão integrada do SECP e testes de carga.
 

@@ -28,9 +28,12 @@ export async function requireOwnPermission(matricula: string, permission: string
 }
 export async function requireAdmin(permission: string, orgaoId?: string) {
   const a = await obterPermissoesDaSessao();
-  if (!a.permitido || !a.usuarioId || !a.permissoes.includes(permission) ||
-    (orgaoId && !a.perfilAtivoEscopoGlobal && !a.orgaoIds?.includes(orgaoId))) throw new FaceMobileError("ADMIN_SCOPE_DENIED");
-  return a;
+  if (!a.permitido || !a.usuarioId || !a.usuarioMatricula || !a.perfilAtivoId) throw new FaceMobileError("ADMIN_SCOPE_DENIED");
+  const current = await buscarUsuarioParaLoginPorMatricula(a.usuarioMatricula, { ignorarCache: true });
+  const profile = current?.perfis.find(p => p.id === a.perfilAtivoId);
+  const orgaoIds = profile?.orgaos?.map(o => o.id) ?? [];
+  if (!profile || !profile.permissoes.includes(permission) || (orgaoId && !profile.escopoGlobal && !orgaoIds.includes(orgaoId))) throw new FaceMobileError("ADMIN_SCOPE_DENIED");
+  return { ...a, permissoes: profile.permissoes, orgaoIds, perfilAtivoEscopoGlobal: profile.escopoGlobal ?? false };
 }
 export async function resolvePolicy(identity: { id: string; orgaoId: string; unidadeId: string }, modality: Modality, at = new Date()) {
   assertInfrastructureEnabled();

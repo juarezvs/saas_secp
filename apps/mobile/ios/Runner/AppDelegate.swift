@@ -46,7 +46,12 @@ import Darwin
     let tag = Data("br.jus.trf1.secp.device.p256.v1".utf8)
     let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: tag, kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom, kSecReturnRef as String: true]
     var item: CFTypeRef?
-    if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess { return item as! SecKey }
+    if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess {
+      let existing = item as! SecKey
+      guard let attrs = SecKeyCopyAttributes(existing) as? [String: Any],
+            attrs[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String else { throw DeviceError.unavailable }
+      return existing
+    }
     guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .privateKeyUsage, nil) else { throw DeviceError.unavailable }
     let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits as String: 256,
       kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave, kSecPrivateKeyAttrs as String: [kSecAttrIsPermanent as String: true, kSecAttrApplicationTag as String: tag, kSecAttrAccessControl as String: access]]

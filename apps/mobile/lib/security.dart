@@ -5,7 +5,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class DeviceSecurity {
   static const _channel = MethodChannel('br.jus.trf1.secp/device');
-  static const storage = FlutterSecureStorage();
+  static const storage = FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.unlocked_this_device,
+      synchronizable: false,
+    ),
+  );
   Future<String> publicKey() async =>
       (await _channel.invokeMethod<String>('publicKey'))!;
   Future<Map<String, dynamic>> clock() async => Map<String, dynamic>.from(
