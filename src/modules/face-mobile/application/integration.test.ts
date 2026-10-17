@@ -64,6 +64,12 @@ describe.skipIf(!enabled)("Face/Mobile isolated PostgreSQL integration (syntheti
     await expect(ingest(context, { ...event, capturedAt: "2000-01-01T00:00:00Z" })).rejects.toThrow("EVENT_SIGNATURE_INVALID");
     expect(await db.faceMobileEvent.count({ where: { id: event.eventId } })).toBe(0);
   });
+  it("concurrent retransmissions of the exact envelope return receipts, never a false rejection", async () => {
+    const event = await envelope();
+    const results = await Promise.all([ingest(context, event), ingest(context, event)]);
+    expect(results.every(r => ["VALIDATING", "CONFIRMED"].includes(r.state))).toBe(true);
+    expect(await db.faceMobileEvent.count({ where: { id: event.eventId } })).toBe(1);
+  });
   it("stores outside-area outcome as rejected, never official point", async () => {
     const now = new Date().toISOString();
     const event = await envelope({ location: { latitude: 0, longitude: 1, accuracyM: 5, measuredAt: now, mocked: false } });

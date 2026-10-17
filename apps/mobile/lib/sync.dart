@@ -16,6 +16,14 @@ class PendingQueue {
   }
 
   bool _syncing = false;
+  Map<String, dynamic> _receipt(Map<String, dynamic> e) =>
+      ['CONFIRMED', 'REJECTED', 'REVIEW'].contains(e['localState'])
+      ? {
+          'eventId': e['eventId'],
+          'localState': e['localState'],
+          'capturedAt': e['capturedAt'],
+        }
+      : e;
   Future<List<Map<String, dynamic>>> read() async {
     final raw = await DeviceSecurity.storage.read(key: _key);
     return raw == null
@@ -28,7 +36,17 @@ class PendingQueue {
   Future<void> add(Map<String, dynamic> envelope) => _locked(() async {
     final events = await read();
     if (events.any((v) => v['eventId'] == envelope['eventId'])) return;
-    if (events.length >= 100) throw SecpException('PENDING_QUEUE_FULL');
+    final active = events
+        .where((e) => !['CONFIRMED', 'REJECTED'].contains(e['localState']))
+        .length;
+    if (active >= 100) throw SecpException('PENDING_QUEUE_FULL');
+    while (events.length >= 100) {
+      final index = events.indexWhere(
+        (e) => ['CONFIRMED', 'REJECTED'].contains(e['localState']),
+      );
+      if (index < 0) throw SecpException('PENDING_QUEUE_FULL');
+      events.removeAt(index);
+    }
     events.add({...envelope, 'localState': 'PENDING'});
     await DeviceSecurity.storage.write(key: _key, value: jsonEncode(events));
   });
@@ -38,15 +56,29 @@ class PendingQueue {
     _syncing = true;
     try {
       final events = await read();
+      final received = await api.request('events');
+      for (final r in received['events'] as List) {
+        final index = events.indexWhere((e) => e['eventId'] == r['id']);
+        if (index >= 0) events[index]['localState'] = r['state'];
+      }
       final pending = events
           .where(
             (e) =>
                 e['localState'] == 'PENDING' ||
+                e['localState'] == 'VALIDATING' ||
+                e['localState'] == 'RECEIVED' ||
                 e['localState'] == 'TEMPORARY_ERROR',
           )
           .take(25)
           .toList();
-      if (pending.isEmpty) return events;
+      if (pending.isEmpty) {
+        final receipts = events.map(_receipt).toList();
+        await DeviceSecurity.storage.write(
+          key: _key,
+          value: jsonEncode(receipts),
+        );
+        return receipts;
+      }
       final result = await api.request(
         'sync',
         data: {
@@ -62,17 +94,7 @@ class PendingQueue {
         if (index >= 0) events[index]['localState'] = r['state'];
       }
       // Keep terminal outcomes as minimal receipts; never retain capture images in the queue.
-      final minimized = events
-          .map(
-            (e) => ['CONFIRMED', 'REJECTED', 'REVIEW'].contains(e['localState'])
-                ? <String, dynamic>{
-                    'eventId': e['eventId'],
-                    'localState': e['localState'],
-                    'capturedAt': e['capturedAt'],
-                  }
-                : e,
-          )
-          .toList();
+      final minimized = events.map(_receipt).toList();
       await DeviceSecurity.storage.write(
         key: _key,
         value: jsonEncode(minimized.take(100).toList()),

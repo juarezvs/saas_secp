@@ -32,7 +32,11 @@ export async function ingestMobileEvent(context: Awaited<ReturnType<typeof authe
     fence.revokedAt || fence.version !== event.geofenceVersion || fence.validFrom > captureAt || fence.validUntil <= captureAt || fence.validUntil <= now) throw new FaceMobileError("GEOFENCE_INVALID");
   const verification = await prisma.faceVerificationSession.findUnique({ where: { id: event.verificationId } });
   if (!verification || verification.servidorId !== context.identity.id || verification.deviceId !== context.device.id || verification.policyId !== policy.id ||
-    verification.state !== "VERIFIED" || verification.consumedAt || verification.expiresAt <= now || verification.padVersion !== policy.padVersion || verification.modelVersion !== policy.modelVersion) throw new FaceMobileError("SERVER_BIOMETRIC_PROOF_REQUIRED");
+    verification.state !== "VERIFIED" || verification.consumedAt || verification.expiresAt <= now || verification.padVersion !== policy.padVersion || verification.modelVersion !== policy.modelVersion) {
+    const concurrent = await prisma.faceMobileEvent.findUnique({ where: { id: event.eventId } });
+    if (concurrent && concurrent.deviceId === context.device.id && concurrent.payloadHash === hash) return eventResult(concurrent);
+    throw new FaceMobileError("SERVER_BIOMETRIC_PROOF_REQUIRED");
+  }
   if (captureAt.getTime() < verification.createdAt.getTime() - 5000) throw new FaceMobileError("CAPTURE_PRECEDES_VERIFICATION");
   const activeTemplate = await prisma.faceTemplateVersion.count({ where: { servidorId: context.identity.id, modelVersion: policy.modelVersion, padVersion: policy.padVersion, status: "ACTIVE", revokedAt: null } });
   if (activeTemplate !== 1) throw new FaceMobileError("BIOMETRIC_ENROLLMENT_REVOKED");
@@ -48,12 +52,17 @@ export async function ingestMobileEvent(context: Awaited<ReturnType<typeof authe
   // A device signature alone never satisfies that requirement.
   if (event.offline && !reason) reason = "OFFLINE_ATTESTATION_REQUIRES_REVIEW";
   if (!event.offline && Math.abs(now.getTime() - captureAt.getTime()) > 30000) reason = "ONLINE_EVENT_TOO_OLD";
-  const created = await prisma.$transaction(async tx => {
+  let created: Awaited<ReturnType<typeof prisma.faceMobileEvent.create>>;
+  try { created = await prisma.$transaction(async tx => {
     const claimed = await tx.faceVerificationSession.updateMany({ where: { id: verification.id, consumedAt: null, state: "VERIFIED", expiresAt: { gt: now } }, data: { consumedAt: now } });
     if (claimed.count !== 1) throw new FaceMobileError("BIOMETRIC_PROOF_ALREADY_USED", 409);
     return tx.faceMobileEvent.create({ data: { id: event.eventId, deviceId: context.device.id, policyId: policy.id, geofenceId: fence.id, verificationId: verification.id,
       payloadHash: hash, envelope: event as never, capturedAt: captureAt, receivedAt: now, state: reason ? (geo === "TAMPERED" || geo === "OUTSIDE" ? "REJECTED" : "REVIEW") : "VALIDATING", reason } });
-  });
+  }); } catch (error) {
+    const concurrent = await prisma.faceMobileEvent.findUnique({ where: { id: event.eventId } });
+    if (concurrent && concurrent.deviceId === context.device.id && concurrent.payloadHash === hash) return eventResult(concurrent);
+    throw error;
+  }
   if (reason) {
     await audit(context.identity.usuarioId, created.id, "MOBILE_EVENT_CLASSIFIED", { state: created.state, reason });
     return eventResult(created);
