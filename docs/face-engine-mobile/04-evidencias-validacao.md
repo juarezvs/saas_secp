@@ -14,6 +14,8 @@ Escopo: desenvolvimento na branch `feature/secp-face-engine-mobile`. Nenhuma pro
 - Typecheck completo do SECP executado em contêiner de desenvolvimento separado no Ubuntu, com duas CPUs/6 GiB; sem build pesado na estação Windows. As passagens com motor, gateway, console, Leaflet, Totem, cliente gerado e correções posteriores passaram.
 - Build web otimizado do código-base `3a73ab8` passou: Next.js compilou e executou a checagem TypeScript/prerenderização em diretório isolado no Ubuntu. Correções posteriores de concorrência/RBAC foram validadas por typecheck e testes. A imagem de build não foi implantada em produção nem utilizada para substituir o localhost existente.
 - Compose dos serviços novos validado com `config --quiet`; nenhum proxy público/TLS ou firewall foi iniciado/alterado.
+- Smoke da imagem web no Ubuntu, em porta temporária vinculada a loopback e sem banco real: `/api/health` e `/login` responderam 200; `/api/mobile/v1/device` respondeu 403 com `MODALITY_NOT_RELEASED`. O contêiner foi removido ao final.
+- Cache temporário do build removido exclusivamente pelos IDs privados descendentes do cache npm criado nesta execução; nenhum cache/imagem de produção foi selecionado. Espaço livre do Ubuntu retornou a aproximadamente 6,2 GiB. A imagem de validação ficou no diretório lógico de imagens de desenvolvimento, sem implantação.
 
 Total automatizado nesta etapa: **67 testes** (48 TypeScript, 13 Python, 6 Dart). Esse total não inclui homologação física. O banco isolado de testes e o contêiner de smoke do motor foram encerrados/removidos após os ensaios.
 
