@@ -22,6 +22,13 @@ observability/secrets
 observability/secrets/**
 .DS_Store
 
+# Independent Face/Mobile runtimes and model/SDK artifacts do not belong in the web image.
+apps/mobile
+services/face-engine
+services/mobile-gateway
+services/totem-agent
+docker/face-mobile/tls
+
 Dockerfile
 compose.override.yaml
 docker-compose.override.yml

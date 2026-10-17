@@ -51,6 +51,8 @@ function prismaClientEstaAtualizado(client?: PrismaClient): client is PrismaClie
     "usuarioPerfilFavorito" in client &&
     "configuracaoGlobal" in client &&
     "overtimeProject" in client &&
+    "faceMobilePolicy" in client &&
+    "faceTotem" in client &&
     "overtimeEmployeeRestriction" in client &&
     "dominioCaracteristicaPessoal" in client
   );

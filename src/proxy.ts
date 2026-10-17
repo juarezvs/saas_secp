@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 
 const rotasPublicas = ["/login"];
 const apisPublicasComToken = [
+  "/api/mobile/v1/",
+  "/api/face-mobile/totem",
   "/api/integracoes/equipamentos-biometricos/webhook",
   "/api/integracoes/control-id/monitor",
   "/api/suporte-login",

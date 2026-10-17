@@ -6,6 +6,9 @@ export type MenuCatalogoItem = {
 };
 
 export const MENU_CATALOGO: MenuCatalogoItem[] = [
+  { id: "/face-mobile", label: "Face Engine e Mobile", href: "/face-mobile", permissoes: ["face-mobile:consultar:administracao"] },
+  { id: "/face-mobile/cadastro-assistido", label: "Cadastro facial assistido 2.0", href: "/face-mobile/cadastro-assistido", permissoes: ["face-mobile:cadastro-assistido:executar"] },
+  { id: "/face-mobile/minha-biometria", label: "Minha biometria 2.0", href: "/face-mobile/minha-biometria", permissoes: ["face-mobile:capturar:proprio"] },
   { id: "/dashboard", label: "Início", href: "/dashboard" },
   {
     id: "/marcacoes/registrar",

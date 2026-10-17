@@ -1,3 +1,202 @@
+// Additive Face Engine 2.0 / Mobile aggregates. No modality is enabled by migration.
+model FaceMobilePolicy {
+  totems FaceTotem[]
+  id String @id @default(uuid()) @db.Uuid
+  orgaoId String @db.Uuid
+  unidadeId String? @db.Uuid
+  servidorId String? @db.Uuid
+  modality String @db.VarChar(40)
+  enabled Boolean @default(false)
+  validFrom DateTime
+  validUntil DateTime
+  revokedAt DateTime?
+  authorizationReference String @db.VarChar(500)
+  legalBasisReference String @db.VarChar(500)
+  homologationReference String @db.VarChar(500)
+  modelVersion String @db.VarChar(150)
+  padVersion String @db.VarChar(150)
+  maxAccuracyM Float
+  maxSyncHours Int @default(12)
+  maxDevices Int @default(1)
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  orgao Orgao @relation(fields: [orgaoId], references: [id], onDelete: Restrict)
+  unidade UnidadeOrganizacional? @relation(fields: [unidadeId], references: [id], onDelete: Restrict)
+  servidor Servidor? @relation(fields: [servidorId], references: [id], onDelete: Restrict)
+  verifications FaceVerificationSession[]
+  events FaceMobileEvent[]
+  @@index([orgaoId, modality, enabled, validFrom, validUntil])
+  @@map("face_mobile_policies")
+}
+
+model FaceMobileDevice {
+  id String @id @default(uuid()) @db.Uuid
+  servidorId String @db.Uuid
+  orgaoId String @db.Uuid
+  unidadeId String @db.Uuid
+  name String @db.VarChar(100)
+  platform String @db.VarChar(20)
+  publicKey String @db.Text
+  keyHash String @unique @db.VarChar(64)
+  status String @default("PENDING") @db.VarChar(20)
+  approvedBy String? @db.Uuid
+  approvedUntil DateTime?
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  orgao Orgao @relation(fields: [orgaoId], references: [id], onDelete: Restrict)
+  unidade UnidadeOrganizacional @relation(fields: [unidadeId], references: [id], onDelete: Restrict)
+  servidor Servidor @relation(fields: [servidorId], references: [id], onDelete: Restrict)
+  sessions FaceMobileSession[]
+  events FaceMobileEvent[]
+  @@index([orgaoId, status])
+  @@index([servidorId, status])
+  @@map("face_mobile_devices")
+}
+
+model FaceMobileSession {
+  id String @id @default(uuid()) @db.Uuid
+  deviceId String @db.Uuid
+  accessHash String @unique @db.VarChar(64)
+  refreshHash String @unique @db.VarChar(64)
+  previousRefreshHash String? @db.VarChar(64)
+  expiresAt DateTime
+  refreshExpiresAt DateTime
+  revokedAt DateTime?
+  anchorBootId String @db.VarChar(100)
+  anchorElapsedMs BigInt
+  anchorAt DateTime @default(now())
+  device FaceMobileDevice @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  @@index([deviceId, revokedAt])
+  @@index([previousRefreshHash])
+  @@map("face_mobile_sessions")
+}
+
+model FaceMobileGeofence {
+  id String @id @default(uuid()) @db.Uuid
+  areaId String @db.Uuid
+  version Int
+  orgaoId String @db.Uuid
+  unidadeId String @db.Uuid
+  name String @db.VarChar(150)
+  geometry Json
+  enabled Boolean @default(false)
+  validFrom DateTime
+  validUntil DateTime
+  revokedAt DateTime?
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  orgao Orgao @relation(fields: [orgaoId], references: [id], onDelete: Restrict)
+  unidade UnidadeOrganizacional @relation(fields: [unidadeId], references: [id], onDelete: Restrict)
+  events FaceMobileEvent[]
+  @@unique([areaId, version])
+  @@index([orgaoId, unidadeId, enabled, validFrom, validUntil])
+  @@map("face_mobile_geofences")
+}
+
+model FaceVerificationSession {
+  id String @id @default(uuid()) @db.Uuid
+  policyId String @db.Uuid
+  servidorId String @db.Uuid
+  deviceId String? @db.Uuid
+  actorId String? @db.Uuid
+  nonceHash String @db.VarChar(64)
+  state String @default("PENDING") @db.VarChar(25)
+  modelVersion String @db.VarChar(150)
+  padVersion String @db.VarChar(150)
+  captureHash String? @unique @db.VarChar(64)
+  expiresAt DateTime
+  consumedAt DateTime?
+  marcacaoId String? @db.Uuid
+  createdAt DateTime @default(now())
+  policy FaceMobilePolicy @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  event FaceMobileEvent?
+  @@index([servidorId, state, expiresAt])
+  @@map("face_verification_sessions")
+}
+
+model FaceMobileEvent {
+  id String @id @db.Uuid
+  deviceId String @db.Uuid
+  policyId String @db.Uuid
+  geofenceId String @db.Uuid
+  verificationId String @unique @db.Uuid
+  payloadHash String @db.VarChar(64)
+  envelope Json
+  capturedAt DateTime
+  receivedAt DateTime @default(now())
+  state String @default("RECEIVED") @db.VarChar(25)
+  reason String? @db.VarChar(150)
+  marcacaoId String? @db.Uuid
+  attempts Int @default(0)
+  updatedAt DateTime @updatedAt
+  device FaceMobileDevice @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  policy FaceMobilePolicy @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  geofence FaceMobileGeofence @relation(fields: [geofenceId], references: [id], onDelete: Restrict)
+  verification FaceVerificationSession @relation(fields: [verificationId], references: [id], onDelete: Restrict)
+  @@index([deviceId, receivedAt])
+  @@index([state, receivedAt])
+  @@map("face_mobile_events")
+}
+
+model FaceTemplateVersion {
+  id String @id @default(uuid()) @db.Uuid
+  servidorId String @db.Uuid
+  modelVersion String @db.VarChar(150)
+  padVersion String @db.VarChar(150)
+  status String @default("PENDING") @db.VarChar(25)
+  ciphertext String @db.Text
+  iv String @db.VarChar(64)
+  tag String @db.VarChar(64)
+  templateHash String @db.VarChar(128)
+  createdBy String @db.Uuid
+  approvedBy String? @db.Uuid
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  servidor Servidor @relation(fields: [servidorId], references: [id], onDelete: Restrict)
+  @@index([servidorId, modelVersion, status])
+  @@map("face_template_versions")
+}
+
+model FaceTotem {
+  id String @id @default(uuid()) @db.Uuid
+  orgaoId String @db.Uuid
+  unidadeId String @db.Uuid
+  policyId String @db.Uuid
+  name String @db.VarChar(100)
+  location String @db.VarChar(200)
+  camera String @db.VarChar(100)
+  tokenHash String @unique @db.VarChar(64)
+  enabled Boolean @default(false)
+  revokedAt DateTime?
+  agentVersion String? @db.VarChar(80)
+  lastSeenAt DateTime?
+  nonceHash String? @db.VarChar(64)
+  sessionExpiresAt DateTime?
+  lastSequence Int @default(0)
+  lastCaptureHash String? @db.VarChar(64)
+  orgao Orgao @relation(fields: [orgaoId], references: [id], onDelete: Restrict)
+  unidade UnidadeOrganizacional @relation(fields: [unidadeId], references: [id], onDelete: Restrict)
+  policy FaceMobilePolicy @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  events FaceTotemEvent[]
+  @@index([orgaoId, unidadeId, enabled])
+  @@map("face_totems_v2")
+}
+
+model FaceTotemEvent {
+  id String @id @default(uuid()) @db.Uuid
+  totemId String @db.Uuid
+  servidorId String @db.Uuid
+  cycleId String @db.Uuid
+  capturedAt DateTime @default(now())
+  state String @default("PROCESSING") @db.VarChar(25)
+  marcacaoId String? @db.Uuid
+  totem FaceTotem @relation(fields: [totemId], references: [id], onDelete: Restrict)
+  servidor Servidor @relation(fields: [servidorId], references: [id], onDelete: Restrict)
+  @@unique([totemId, servidorId, cycleId])
+  @@index([totemId, servidorId, capturedAt])
+  @@map("face_totem_events_v2")
+}
+
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -1060,6 +1259,10 @@ model PerfilPermissaoOrgao {
 }
 
 model Orgao {
+  faceTotems FaceTotem[]
+  faceMobilePolicies FaceMobilePolicy[]
+  faceMobileDevices FaceMobileDevice[]
+  faceMobileGeofences FaceMobileGeofence[]
   overtimeSalaryRubrics OvertimeSalaryRubric[]
   id                    String                 @id @default(uuid()) @db.Uuid
   sigla                 String                 @unique @db.VarChar(30)
@@ -1270,6 +1473,10 @@ model ProcedimentoAdministrativoFrequenciaExecucao {
 }
 
 model UnidadeOrganizacional {
+  faceTotems FaceTotem[]
+  faceMobilePolicies FaceMobilePolicy[]
+  faceMobileDevices FaceMobileDevice[]
+  faceMobileGeofences FaceMobileGeofence[]
   id           String  @id @default(uuid()) @db.Uuid
   orgaoId      String  @map("orgao_id") @db.Uuid
   unidadePaiId String? @map("unidade_pai_id") @db.Uuid
@@ -1359,6 +1566,10 @@ model Cargo {
 }
 
 model Servidor {
+  faceTotemEvents FaceTotemEvent[]
+  faceMobilePolicies FaceMobilePolicy[]
+  faceMobileDevices FaceMobileDevice[]
+  faceTemplateVersions FaceTemplateVersion[]
   overtimeRestrictions         OvertimeEmployeeRestriction[]
   overtimeProjectItems         OvertimeProjectItem[]
   overtimeExtraordinaryCredits OvertimeExtraordinaryCredit[]

@@ -22,6 +22,7 @@ import type {
 
 export async function buscarUsuarioParaLoginPorMatricula(
   matricula: string,
+  options?: { ignorarCache?: boolean },
 ): Promise<
   | (UsuarioAutenticado & {
       senhaHash: string | null;
@@ -34,7 +35,7 @@ export async function buscarUsuarioParaLoginPorMatricula(
   const cacheKey = `secp:auth:usuario:${matriculaNormalizada}`;
   const ttl = Number(process.env.AUTH_SESSION_CACHE_TTL_SECONDS ?? "60");
   const cached =
-    ttl > 0
+    ttl > 0 && !options?.ignorarCache
       ? await obterCacheJson<
           Awaited<ReturnType<typeof buscarUsuarioParaLoginPorMatricula>>
         >(cacheKey)

@@ -75,3 +75,24 @@ services/device-discovery/data/
 services/device-discovery/agent.json
 services/device-discovery/credentials.json
 !services/device-discovery/.env.example
+
+# Face Engine / Mobile: runtime models, biometric data and private signing material
+services/face-engine/models/
+services/face-engine/**/__pycache__/
+services/face-engine/.pytest_cache/
+apps/**/.dart_tool/
+apps/**/build/
+apps/**/android/local.properties
+apps/**/android/key.properties
+*.jks
+*.keystore
+services/mobile-gateway/**/__pycache__/
+services/mobile-gateway/.pytest_cache/
+services/face-engine/*.egg-info/
+services/mobile-gateway/*.egg-info/
+services/totem-agent/**/__pycache__/
+services/totem-agent/.pytest_cache/
+docker/face-mobile/tls/
+services/totem-agent/agent.json
+services/face-engine/build/
+services/mobile-gateway/build/

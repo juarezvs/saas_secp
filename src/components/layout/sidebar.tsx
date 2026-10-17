@@ -725,8 +725,14 @@ export const MENU_ITEMS: MenuItem[] = [
     permissoes: [
       ...PERMISSOES_REGISTRO_PONTO_FACIAL,
       ...PERMISSOES_ADMIN_BIOMETRIA_FACIAL_TERCEIROS,
+      "face-mobile:consultar:administracao",
+      "face-mobile:capturar:proprio",
+      "face-mobile:cadastro-assistido:executar",
     ],
     children: [
+      { label: "Face Engine e Mobile", href: "/face-mobile", icon: ScanFace, permissoes: ["face-mobile:consultar:administracao"] },
+      { label: "Minha biometria 2.0", href: "/face-mobile/minha-biometria", icon: ScanFace, permissoes: ["face-mobile:capturar:proprio"] },
+      { label: "Cadastro assistido 2.0", href: "/face-mobile/cadastro-assistido", icon: Users, permissoes: ["face-mobile:cadastro-assistido:executar"] },
       {
         label: "Meu cadastro/validação",
         href: "/biometria",
