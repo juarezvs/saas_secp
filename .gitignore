@@ -96,3 +96,6 @@ docker/face-mobile/tls/
 services/totem-agent/agent.json
 services/face-engine/build/
 services/mobile-gateway/build/
+# Local Android test packages are delivered as artifacts, not source commits.
+outputs/mobile/*.apk
+outputs/mobile/*.apk.sha256

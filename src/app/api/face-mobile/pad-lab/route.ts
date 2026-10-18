@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { FaceMobileError, functionalIdentity, requireOwnPermission } from "@/modules/face-mobile/application/access";
 import { engineLab } from "@/modules/face-mobile/infrastructure/engine-client";
 import { readLimitedJson } from "@/modules/face-mobile/infrastructure/http-input";
+import { hasSameOrigin } from "@/modules/face-mobile/infrastructure/same-origin";
 
 const inputSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("start") }).strict(),
@@ -14,7 +15,7 @@ const inputSchema = z.discriminatedUnion("operation", [
 
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
-  if (request.headers.get("origin") !== new URL(request.url).origin)
+  if (!hasSameOrigin(request))
     return NextResponse.json({ error: "ORIGIN_REJECTED" }, { status: 403, headers });
   try {
     if (process.env.SECP_PAD_LAB_ENABLED !== "true") throw new FaceMobileError("LAB_DISABLED");

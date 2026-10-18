@@ -46,3 +46,5 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+# Generated public CA for this workstation's debug laboratory. Never include its private key.
+android/app/src/laboratorioDebug/res/raw/lab_ca.crt

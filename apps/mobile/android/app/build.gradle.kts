@@ -29,10 +29,18 @@ android {
         versionName = flutter.versionName
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("institucional") { dimension = "edition" }
+        create("laboratorio") {
+            dimension = "edition"
+            applicationIdSuffix = ".lab"
+            versionNameSuffix = "-lab"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             // Institutional release signing must be supplied by the deployment environment.
             // Never silently distribute a release signed with the debug identity.
         }
