@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, ScanFace, Volume2 } from "lucide-react";
+import { speakLabInstruction, stopLabVoice, type LabVoiceCommand } from "./pad-lab-voice";
 
 type Result = { challengeId?: string; instruction?: "FRONT" | "LEFT" | "RIGHT"; step?: number;
   state: "COLLECTING" | "TEST_ACCEPTED" | "TEST_REJECTED" | "INCONCLUSIVE"; reason?: string };
@@ -18,6 +20,11 @@ export function PADLab({ enabled }: { enabled: boolean }) {
   const controller = useRef<AbortController | null>(null);
   const running = useRef(false);
   const mounted = useRef(true);
+  const voiceController = useRef<AbortController | null>(null);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceMessage, setVoiceMessage] = useState("");
+  const [voiceTesting, setVoiceTesting] = useState(false);
+  const [direction, setDirection] = useState<"FRONT" | "LEFT" | "RIGHT">("FRONT");
   const [informed, setInformed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("Teste experimental: nenhuma marcação ou ativação biométrica será realizada.");
@@ -25,15 +32,29 @@ export function PADLab({ enabled }: { enabled: boolean }) {
   function closeCamera() {
     running.current = false;
     controller.current?.abort();
+    voiceController.current?.abort();
+    stopLabVoice();
     stream.current?.getTracks().forEach(t => t.stop());
     stream.current = null;
   }
   useEffect(() => {
     mounted.current = true;
-    const hidden = () => { if (document.hidden) closeCamera(); };
+    const hidden = () => { if (document.hidden) { closeCamera(); setBusy(false); setMessage("Teste interrompido. Inicie novamente quando estiver pronto."); } };
     document.addEventListener("visibilitychange", hidden);
     return () => { mounted.current = false; closeCamera(); document.removeEventListener("visibilitychange", hidden); };
   }, []);
+  async function announce(command: LabVoiceCommand, signal: AbortSignal) {
+    if (!voiceEnabled) return;
+    const ok = await speakLabInstruction(command, signal);
+    if (mounted.current && !signal.aborted) setVoiceMessage(ok ? "Instruções por voz ativadas. Ajuste o volume de mídia do aparelho." : "Não foi possível reproduzir a voz. Confira o volume e a voz em português do aparelho; as setas continuam disponíveis.");
+  }
+  async function testVoice() {
+    voiceController.current?.abort();
+    const abort = new AbortController(); voiceController.current = abort;
+    setVoiceTesting(true);
+    await announce("FRONT", abort.signal);
+    if (mounted.current) setVoiceTesting(false);
+  }
   async function start() {
     if (running.current) return;
     running.current = true;
@@ -43,8 +64,10 @@ export function PADLab({ enabled }: { enabled: boolean }) {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw new Error("Use localhost neste PC ou um endereço HTTPS confiável no celular para acessar a câmera.");
       setMessage("Permita o uso da câmera e olhe de frente. Mantenha o rosto bem iluminado.");
+      await announce("READY", abort.signal);
+      if (!running.current || abort.signal.aborted) throw new Error("Teste interrompido.");
       const media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-      if (!running.current) { media.getTracks().forEach(t => t.stop()); throw new Error("Teste interrompido."); }
+      if (!running.current || abort.signal.aborted) { media.getTracks().forEach(t => t.stop()); throw new Error("Teste interrompido."); }
       stream.current = media;
       const preview = video.current;
       if (!preview) throw new Error("Câmera indisponível.");
@@ -63,7 +86,10 @@ export function PADLab({ enabled }: { enabled: boolean }) {
       try {
         for (let step = 0; step < 6 && result.state === "COLLECTING"; step++) {
           if (!running.current || !mounted.current) throw new Error("Teste interrompido.");
-          setMessage(instructions[result.instruction ?? "FRONT"]);
+          const instruction = result.instruction ?? "FRONT";
+          setDirection(instruction);
+          setMessage(step >= 4 ? "Volte a olhar de frente para a câmera" : instructions[instruction]);
+          if (step % 2 === 0) await announce(step >= 4 ? "RETURN" : instruction, abort.signal);
           // Give time to read/move on each phase change; hold still for its second frame.
           await new Promise(resolve => setTimeout(resolve, step % 2 === 0 ? 2200 : 950));
           if (!running.current || abort.signal.aborted || document.hidden) throw new Error("Teste interrompido.");
@@ -80,18 +106,25 @@ export function PADLab({ enabled }: { enabled: boolean }) {
         ? "Teste concluído: os sinais experimentais foram atendidos. Este resultado não homologa o PAD e não registra ponto."
         : `Teste ${result.state === "TEST_REJECTED" ? "recusado" : "inconclusivo"}. ${reasons[result.reason ?? ""] ?? "Tente novamente com o rosto bem iluminado."} Nenhum ponto foi registrado.`);
     } catch (e) {
-      if (mounted.current) setMessage(e instanceof Error && e.name !== "AbortError" ? e.message : "Teste interrompido. Nenhum ponto foi registrado.");
-    } finally { closeCamera(); if (mounted.current) setBusy(false); }
+      if (mounted.current && controller.current === abort) setMessage(e instanceof Error && e.name !== "AbortError" ? e.message : "Teste interrompido. Nenhum ponto foi registrado.");
+    } finally { if (controller.current === abort) { closeCamera(); if (mounted.current) setBusy(false); } }
   }
   return <section className="max-w-2xl space-y-4 rounded-xl border p-5">
-    <p className="text-sm">No PC Windows ou Samsung S24+, olhe de frente, acompanhe a seta e volte à posição inicial. A coleta leva cerca de 10 segundos, além do tempo de processamento. As seis imagens são analisadas pelo motor privado e não são gravadas neste fluxo.</p>
+    <p className="text-sm">No PC Windows ou Samsung S24+, olhe de frente, acompanhe a seta e volte à posição inicial. Com as instruções por voz, a coleta leva cerca de 20 a 30 segundos, além do processamento. As seis imagens são analisadas pelo motor privado e não são gravadas neste fluxo.</p>
     <p className="text-sm text-muted-foreground">Este teste combina um detector experimental de apresentação artificial com um desafio aleatório. Fotos, telas, vídeos e câmeras virtuais ainda exigem ensaios de homologação.</p>
     {!enabled && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Laboratório desabilitado neste ambiente. A administração precisa preparar o motor e o acesso de teste.</p>}
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={informed} disabled={busy} onChange={e => setInformed(e.target.checked)} />Li as informações e quero iniciar a captura experimental do meu rosto.</label>
+    <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+      <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={voiceEnabled} disabled={busy || voiceTesting} onChange={e => { setVoiceEnabled(e.target.checked); if (!e.target.checked) { voiceController.current?.abort(); stopLabVoice(); setVoiceMessage(""); } }} /><Volume2 className="size-4" aria-hidden />Instruções por voz</label>
+      <button type="button" disabled={!voiceEnabled || busy || voiceTesting} onClick={() => void testVoice()} className="min-h-10 rounded-md border px-3 py-2 text-sm disabled:opacity-50">{voiceTesting ? "Reproduzindo…" : "Ouvir instrução de teste"}</button>
+      <p className="text-xs text-muted-foreground">Ative o volume de mídia. A voz acompanha as setas e não usa o microfone.</p>
+      {voiceMessage && <p role="status" className="text-sm">{voiceMessage}</p>}
+    </div>
     <video ref={video} autoPlay playsInline muted className="aspect-video w-full rounded-lg bg-slate-950" aria-label="Câmera de teste, imagem sem espelhamento" />
+    {busy && <div data-pad-direction={direction} className="flex justify-center rounded-lg bg-blue-50 p-3 text-blue-900 dark:bg-blue-950 dark:text-blue-100" aria-hidden>{direction === "LEFT" ? <ArrowLeft className="size-14" /> : direction === "RIGHT" ? <ArrowRight className="size-14" /> : <ScanFace className="size-14" />}</div>}
     <p role="status" aria-live="polite" className="min-h-12 text-lg font-medium">{message}</p>
     <progress className="w-full" max={6} value={progress} aria-label="Capturas realizadas" />
-    <div className="flex gap-3"><button disabled={!enabled || !informed || busy} onClick={() => void start()} className="rounded-md bg-blue-900 px-4 py-2 text-sm text-white disabled:opacity-50">{busy ? "Teste em andamento…" : "Iniciar teste de presença"}</button>
+    <div className="flex flex-wrap gap-3"><button disabled={!enabled || !informed || busy || voiceTesting} onClick={() => void start()} className="rounded-md bg-blue-900 px-4 py-2 text-sm text-white disabled:opacity-50">{busy ? "Teste em andamento…" : "Iniciar teste de presença"}</button>
       {busy && <button onClick={closeCamera} className="rounded-md border px-4 py-2 text-sm">Cancelar e fechar câmera</button>}</div>
   </section>;
 }

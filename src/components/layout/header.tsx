@@ -73,6 +73,17 @@ export function Header({
   const [seletorPerfilAberto, setSeletorPerfilAberto] = useState(false);
   const [perfilPendente, startTransition] = useTransition();
   const seletorPerfilRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const update = () => document.documentElement.style.setProperty("--secp-header-height", `${header.getBoundingClientRect().height}px`);
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    update();
+    return () => { observer.disconnect(); document.documentElement.style.removeProperty("--secp-header-height"); };
+  }, []);
 
   const buscarTotalNotificacoes = useCallback(async () => {
     try {
@@ -225,9 +236,9 @@ export function Header({
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/15 secp-institutional-gradient text-white shadow-lg shadow-slate-950/20 backdrop-blur">
-      <div className="flex min-h-[4.5rem] items-stretch ring-1 ring-white/5">
-        <div className="secp-sidebar secp-sidebar-header flex w-72 shrink-0 flex-col justify-center border-r border-border bg-card px-4 py-2 text-card-foreground">
+    <header ref={headerRef} className="sticky top-0 z-40 border-b border-white/15 secp-institutional-gradient text-white shadow-lg shadow-slate-950/20 backdrop-blur">
+      <div className="grid min-h-[4.5rem] grid-cols-[minmax(0,1fr)_auto] items-stretch ring-1 ring-white/5 2xl:flex">
+        <div data-header-brand className="secp-sidebar secp-sidebar-header order-1 flex min-w-0 flex-col justify-center border-r border-border bg-card px-3 py-2 text-card-foreground 2xl:order-none 2xl:w-72 2xl:shrink-0 2xl:px-4">
           <p className="w-full truncate text-left text-[11px] font-black uppercase leading-4 text-secp-blue-800 dark:text-blue-200">
             {instituicaoLabel}
           </p>
@@ -279,9 +290,9 @@ export function Header({
           </Link>
         </div>
 
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-2 px-4 py-2 lg:px-6">
+        <div className="contents 2xl:flex 2xl:min-w-0 2xl:flex-1 2xl:items-center 2xl:justify-end 2xl:gap-2 2xl:px-6 2xl:py-2">
           {unidadeAtual && (
-            <div className="mr-auto hidden min-w-0 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 py-2 text-sm shadow-sm backdrop-blur xl:flex">
+            <div className="mr-auto hidden min-w-0 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 py-2 text-sm shadow-sm backdrop-blur 2xl:flex">
               <Building2
                 className="size-4 shrink-0 text-white/85"
                 aria-hidden="true"
@@ -292,7 +303,7 @@ export function Header({
             </div>
           )}
 
-          <div className="hidden shrink-0 items-center gap-3 lg:flex">
+          <div className="hidden shrink-0 items-center gap-3 2xl:flex">
             {perfilAtivo.codigo.toUpperCase() === "SERVIDOR" && alertaChefia ? (
               <button
                 type="button"
@@ -312,7 +323,7 @@ export function Header({
 
           <div
             ref={seletorPerfilRef}
-            className="relative hidden min-w-56 lg:block"
+            className="relative order-3 col-span-2 mx-3 mb-2 min-w-0 2xl:order-none 2xl:mx-0 2xl:mb-0 2xl:min-w-56"
             data-tour="perfil-ativo"
           >
             <button
@@ -345,7 +356,7 @@ export function Header({
 
             {seletorPerfilAberto && (
               <div
-                className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-80 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--card-foreground)] shadow-2xl shadow-slate-950/25 ring-1 ring-white/70"
+                className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--card-foreground)] shadow-2xl shadow-slate-950/25 ring-1 ring-white/70 2xl:left-auto 2xl:w-80"
                 role="listbox"
                 aria-label="Perfis disponiveis"
               >
@@ -358,7 +369,7 @@ export function Header({
                   </p>
                 </div>
 
-                <div className="max-h-80 overflow-y-auto p-2">
+                <div className="max-h-[min(20rem,50dvh)] overflow-y-auto p-2">
                   {perfis.map((perfil) => {
                     const ativo = perfil.codigo === perfilAtivo.codigo;
                     const detalhePerfil = perfil.descricao;
@@ -420,7 +431,7 @@ export function Header({
             <button
               type="button"
               onClick={onStartTour}
-              className="inline-flex size-10 items-center justify-center rounded-md border border-white/20 bg-white/10 shadow-sm backdrop-blur transition hover:border-white/35 hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="hidden size-10 items-center justify-center rounded-md border border-white/20 bg-white/10 shadow-sm backdrop-blur transition hover:border-white/35 hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white 2xl:inline-flex"
               aria-label="Iniciar tour explicativo do SECP"
               title="Tour explicativo"
               data-tour="tour-secp"
@@ -429,10 +440,13 @@ export function Header({
             </button>
           )}
 
+          <div data-header-accessibility className="order-4 col-span-2 flex min-w-0 justify-center border-t border-white/15 px-3 py-2 2xl:order-none 2xl:border-0 2xl:p-0">
           <AccessibilityToolbar
             preferenciasIniciais={preferenciasAcessibilidade}
           />
+          </div>
 
+          <div data-header-account className="order-2 flex shrink-0 items-center justify-end gap-2 px-2 py-2 2xl:order-none 2xl:p-0">
           <Link
             href="/notificacoes"
             className="relative hidden size-10 items-center justify-center rounded-md border border-white/20 bg-white/10 shadow-sm backdrop-blur transition hover:border-white/35 hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:inline-flex"
@@ -463,6 +477,7 @@ export function Header({
               <span className="hidden sm:inline">Sair</span>
             </button>
           </form>
+          </div>
         </div>
       </div>
     </header>

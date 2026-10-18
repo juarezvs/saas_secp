@@ -16,6 +16,7 @@ import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 
 class MainActivity : FlutterActivity() {
+    private var labVoice: LabVoice? = null
     private val alias = "secp_mobile_device_p256_v1"
     private fun store(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private fun ensureKey(): KeyStore {
@@ -36,6 +37,16 @@ class MainActivity : FlutterActivity() {
     }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (applicationContext.packageName.endsWith(".lab")) {
+            labVoice = LabVoice(applicationContext)
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.jus.trf1.secp/lab-voice").setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "speak" -> labVoice?.speak(call.argument<String>("command"), result) ?: result.success(false)
+                    "stop" -> { labVoice?.stop(); result.success(null) }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "br.jus.trf1.secp/device").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -61,4 +72,6 @@ class MainActivity : FlutterActivity() {
             } catch (e: Exception) { result.error("DEVICE_SECURITY_UNAVAILABLE", "Chave protegida ou referência temporal indisponível.", null) }
         }
     }
+    override fun onPause() { labVoice?.stop(); super.onPause() }
+    override fun onDestroy() { labVoice?.shutdown(); labVoice = null; super.onDestroy() }
 }

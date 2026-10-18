@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
@@ -35,10 +38,63 @@ class Laboratory extends StatefulWidget {
 }
 
 class _LaboratoryState extends State<Laboratory> with WidgetsBindingObserver {
+  static const voice = MethodChannel('br.jus.trf1.secp/lab-voice');
   static final base = Uri.parse(const String.fromEnvironment('LAB_BASE_URL'));
   WebViewController? web;
   bool opening = false;
   String? error;
+
+  Future<void> voiceMessage(JavaScriptMessage message) async {
+    final controller = web;
+    if (controller == null || message.message.length > 240) return;
+    final current = await controller.currentUrl();
+    if (current == null ||
+        !isLabNavigationAllowed(current, base) ||
+        Uri.parse(current).path != '/face-mobile/teste-presenca') {
+      return;
+    }
+    try {
+      final payload = jsonDecode(message.message);
+      if (payload is! Map<String, dynamic>) return;
+      if (payload['action'] == 'stop') {
+        await voice.invokeMethod<void>('stop');
+        return;
+      }
+      final id = payload['id'];
+      final command = payload['command'];
+      if (payload['action'] != 'speak' ||
+          id is! String ||
+          !RegExp(r'^[a-zA-Z0-9-]{1,60}$').hasMatch(id) ||
+          !const [
+            'READY',
+            'FRONT',
+            'LEFT',
+            'RIGHT',
+            'RETURN',
+          ].contains(command)) {
+        return;
+      }
+      bool spoken;
+      try {
+        spoken =
+            await voice
+                .invokeMethod<bool>('speak', {'command': command})
+                .timeout(const Duration(seconds: 5)) ??
+            false;
+      } catch (_) {
+        spoken = false;
+      }
+      if (mounted &&
+          web == controller &&
+          await controller.currentUrl() == current) {
+        await controller.runJavaScript(
+          'window.dispatchEvent(new CustomEvent("secp-lab-voice-result", {detail: ${jsonEncode({'id': id, 'ok': spoken})}}));',
+        );
+      }
+    } catch (_) {
+      /* Malformed bridge requests never reach the native reader. */
+    }
+  }
 
   @override
   void initState() {
@@ -48,6 +104,7 @@ class _LaboratoryState extends State<Laboratory> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    voice.invokeMethod<void>('stop').catchError((_) {});
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -55,6 +112,7 @@ class _LaboratoryState extends State<Laboratory> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      voice.invokeMethod<void>('stop').catchError((_) {});
       // Explicitly stop capture when Android backgrounds the application.
       web?.runJavaScript(
         'document.querySelectorAll("video").forEach(v => { const s = v.srcObject; if (s) s.getTracks().forEach(t => t.stop()); v.srcObject = null; });',
@@ -95,10 +153,20 @@ class _LaboratoryState extends State<Laboratory> with WidgetsBindingObserver {
         },
       );
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await controller.addJavaScriptChannel(
+        'SecpLabVoice',
+        onMessageReceived: (message) {
+          voiceMessage(message);
+        },
+      );
       await controller.setNavigationDelegate(
         NavigationDelegate(
           onUrlChange: (change) {
             final value = change.url;
+            if (value == null ||
+                Uri.tryParse(value)?.path != '/face-mobile/teste-presenca') {
+              voice.invokeMethod<void>('stop').catchError((_) {});
+            }
             if (value != null &&
                 isLabNavigationAllowed(value, base) &&
                 const ['/', '/dashboard'].contains(Uri.parse(value).path)) {
@@ -145,6 +213,7 @@ class _LaboratoryState extends State<Laboratory> with WidgetsBindingObserver {
   }
 
   Future<void> leave() async {
+    await voice.invokeMethod<void>('stop').catchError((_) {});
     await web?.loadHtmlString(
       '<html><body>Laboratório encerrado.</body></html>',
     );
@@ -214,7 +283,7 @@ class _LaboratoryState extends State<Laboratory> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Conecte-se à rede interna ou VPN que alcança ${base.host}. Entre com sua matrícula no ambiente de desenvolvimento. Siga a seta durante a captura. O teste não cadastra biometria nem registra ponto.',
+                      'Acesse o laboratório em ${base.host}. Entre com sua matrícula no ambiente de desenvolvimento. Ative o volume de mídia e siga as setas e instruções por voz. O teste não cadastra biometria nem registra ponto.',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),

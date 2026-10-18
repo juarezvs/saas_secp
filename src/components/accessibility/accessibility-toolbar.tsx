@@ -194,7 +194,7 @@ export function AccessibilityToolbar({
 
   return (
     <div
-      className="flex items-center gap-2"
+      className="flex flex-wrap items-center justify-center gap-2"
       role="toolbar"
       aria-label="Ferramentas de acessibilidade"
     >

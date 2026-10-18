@@ -21,7 +21,7 @@ const SheetOverlay = forwardRef<
   <Dialog.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-x-0 bottom-0 top-[4.5rem] z-40 bg-slate-950/35 backdrop-blur-[1px]",
+      "fixed inset-x-0 bottom-0 top-[var(--secp-header-height,4.5rem)] z-40 bg-slate-950/35 backdrop-blur-[1px]",
       "data-[state=closed]:animate-out data-[state=open]:animate-in",
       "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className,
@@ -50,7 +50,7 @@ const SheetContent = forwardRef<
     <Dialog.Content
       ref={ref}
       className={cn(
-        "fixed bottom-0 left-0 top-[4.5rem] z-50 flex h-[calc(100vh-4.5rem)] w-[min(20rem,88vw)] flex-col border-r border-border bg-card text-card-foreground shadow-floating outline-none",
+        "fixed bottom-0 left-0 top-[var(--secp-header-height,4.5rem)] z-50 flex h-[calc(100dvh-var(--secp-header-height,4.5rem))] w-[min(20rem,88vw)] flex-col border-r border-border bg-card text-card-foreground shadow-floating outline-none",
         "transition-transform duration-200 ease-out data-[state=closed]:-translate-x-full data-[state=open]:translate-x-0",
         className,
       )}
