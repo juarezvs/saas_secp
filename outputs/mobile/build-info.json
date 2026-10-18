@@ -1,0 +1,17 @@
+{
+  "artifact": "secp-laboratorio-android-arm64.apk",
+  "sourceCommit": "3b1ae5ca25574d08479f1aaa3aa85204d9e305b8",
+  "package": "br.jus.trf1.secp.secp_mobile.lab",
+  "version": "1.0.0-lab",
+  "edition": "debug-laboratory-webview",
+  "architectures": [
+    "arm64-v8a"
+  ],
+  "bytes": 105930891,
+  "sha256": "3799488452d4cc77425c86b15f250da74806877c790122be6d5fc04498732400",
+  "signatureVerified": true,
+  "officialMarkingEnabled": false,
+  "physicalDeviceTested": false,
+  "endpoint": "https://172.19.6.25:3443",
+  "developmentCertificateExpiresAt": "2026-11-17T11:20:03+00:00"
+}
