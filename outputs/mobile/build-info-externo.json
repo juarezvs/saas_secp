@@ -1,15 +1,18 @@
 {
   "artifact": "secp-laboratorio-externo-android-arm64.apk",
-  "sourceCommit": "c18f277c968ea0f0a023d15f25461ff512c8ae13",
+  "sourceCommit": "77e47418b134b7be5ba5644df937d4e403a662c9",
   "package": "br.jus.trf1.secp.secp_mobile.lab",
-  "version": "1.0.0-lab",
+  "version": "1.0.1-lab",
+  "versionCode": 2002,
   "edition": "debug-laboratory-webview",
   "architectures": [
     "arm64-v8a"
   ],
-  "bytes": 130021852,
-  "sha256": "270cbbceaa545c65edb539465b0bd8606b948f9cb0ac1a2ed16b207321ae87bb",
+  "bytes": 105933424,
+  "sha256": "0fef2eb572b52cde6957b640f5e5139370d230c596c20f9875f046486724344b",
   "signatureVerified": true,
+  "signatureMatchesPreviousVersion": true,
+  "nativeLocalVoiceIncluded": true,
   "officialMarkingEnabled": false,
   "physicalDeviceTested": false,
   "endpoint": "https://45.236.9.178:3443",

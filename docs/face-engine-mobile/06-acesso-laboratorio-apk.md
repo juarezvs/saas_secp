@@ -13,7 +13,7 @@ Leia as informações, marque a opção de iniciar a captura e clique em **Inici
 ## Samsung S24+
 
 1. Conecte o celular à rede interna ou VPN que alcance o PC `172.19.6.25`. O acesso interno foi preparado na porta HTTPS 3443; dados móveis sem essa conectividade não alcançam o laboratório.
-2. Transfira o arquivo `outputs/mobile/secp-laboratorio-android-arm64.apk` para o celular. A cópia pode ser feita por USB ou pelo endereço de download publicado em desenvolvimento: `http://172.19.6.25:3000/downloads/secp-laboratorio-android-arm64.apk` (aproximadamente 101 MiB).
+2. Transfira o arquivo `outputs/mobile/secp-laboratorio-android-arm64.apk` para o celular. A cópia pode ser feita por USB ou pelo endereço de download publicado em desenvolvimento: `http://172.19.6.25:3000/downloads/secp-laboratorio-android-arm64.apk` (aproximadamente 124 MiB na edição 1.0.1-lab).
 3. Abra o arquivo no Android e autorize a instalação por essa origem se solicitado. O pacote tem o nome **SECP Laboratório**, identificador `br.jus.trf1.secp.secp_mobile.lab` e assinatura de depuração. Ele pode coexistir com uma futura edição institucional.
 4. Abra o aplicativo, toque em **Abrir laboratório e permitir câmera** e conceda a permissão de câmera.
 5. Entre com sua matrícula no SECP de desenvolvimento, selecione o perfil de laboratório quando necessário e faça o teste de seis capturas. O APK retorna ao laboratório após o login; também há um ícone de rosto no topo para voltar ao teste depois de trocar o perfil. A senha não está embutida no APK.

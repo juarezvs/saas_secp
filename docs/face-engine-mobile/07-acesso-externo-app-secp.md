@@ -2,6 +2,8 @@
 
 Configurado em 18/10/2026 no pfSense interno `172.19.1.13`, por solicitação do administrador, para testar o aplicativo pela conexão móvel. O destino é o desenvolvimento desta estação, não o servidor de produção.
 
+O APK foi atualizado para `1.0.1-lab`, com instruções por voz e ajustes de navegação. Consultar [interface móvel e voz](08-interface-mobile-e-instrucoes-voz.md).
+
 ## NAT e firewall
 
 | Interface | Endereço externo | Protocolo/porta | Destino interno | Descrição |
@@ -33,7 +35,7 @@ Os arquivos de execução e certificados privados ficam em `.tmp/pad-lab-externa
 
 O segundo endereço, `https://45.236.220.182:3443`, também tem NAT configurado; o APK distribuído utiliza o primeiro. Não há troca automática de WAN no aplicativo. A estação Windows e os contêineres precisam estar ligados para o acesso funcionar.
 
-APK ARM64, assinatura debug verificada, pacote `br.jus.trf1.secp.secp_mobile.lab`, tamanho 130.021.852 bytes. SHA-256: `270cbbceaa545c65edb539465b0bd8606b948f9cb0ac1a2ed16b207321ae87bb`. O APK interno anterior manteve o checksum registrado anteriormente.
+APK ARM64, assinatura debug verificada, pacote `br.jus.trf1.secp.secp_mobile.lab`. O tamanho e SHA-256 da edição atual constam em `outputs/mobile/build-info-externo.json` e no arquivo de checksum ao lado do APK. A atualização mantém a assinatura da edição anterior.
 
 ## Evidências e limites
 
