@@ -136,6 +136,7 @@ class Pipeline:
             eye_distance = abs(float(face[6] - face[4]))
             if eye_distance < 20:
                 return {"quality": False}
+            # Raw, unmirrored image coordinates: negative is the person's right.
             # Relative nose displacement: deliberately not claimed as 3D pose.
             cue = (float(face[8]) - float(face[4] + face[6]) / 2) / eye_distance
             aligned = self.recognizer.alignCrop(image, face)

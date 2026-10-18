@@ -36,6 +36,41 @@ def test_full_sequence_is_only_experimental_and_cannot_be_reused():
         lab.submit("actor", key, 0, b"new", lambda: signal())
 
 
+@pytest.mark.parametrize("image_direction,instruction", [(-1, "RIGHT"), (1, "LEFT")])
+def test_instructions_use_the_persons_side_not_the_raw_image_side(monkeypatch, image_direction, instruction):
+    monkeypatch.setattr("engine.pad_lab.secrets.choice", lambda _: image_direction)
+    lab, now, key = setup()
+    # Physical right -> nose moves to raw image-left; physical left -> image-right.
+    cues = [0, .01, -.30, -.31, .02, 0] if instruction == "RIGHT" else [0, .01, .30, .31, .02, 0]
+    for step, cue in enumerate(cues):
+        now[0] += 1
+        result = lab.submit("actor", key, step, str(step).encode(), lambda: signal(cue))
+        if step == 1:
+            assert result["instruction"] == instruction
+        if step == 3:
+            assert result["instruction"] == "FRONT"
+    assert result == {"state": "TEST_ACCEPTED", "reason": "EXPERIMENT_ONLY", "officialMarking": False}
+
+
+@pytest.mark.parametrize("image_direction,opposite_cue", [(-1, .30), (1, -.30)])
+def test_the_opposite_physical_direction_still_fails(monkeypatch, image_direction, opposite_cue):
+    monkeypatch.setattr("engine.pad_lab.secrets.choice", lambda _: image_direction)
+    lab, now, key = setup()
+    for step, cue in enumerate([0, 0, opposite_cue]):
+        now[0] += 1
+        result = lab.submit("actor", key, step, str(step).encode(), lambda: signal(cue))
+    assert result == {"state": "INCONCLUSIVE", "reason": "FOLLOW_DIRECTION", "officialMarking": False}
+
+
+def test_return_to_front_is_still_required():
+    lab, now, key = setup()
+    direction = lab.sessions[key]["direction"]
+    for step, cue in enumerate([0, 0, direction * .3, direction * .31, direction * .3]):
+        now[0] += 1
+        result = lab.submit("actor", key, step, str(step).encode(), lambda: signal(cue))
+    assert result["reason"] == "FOLLOW_DIRECTION" and result["officialMarking"] is False
+
+
 @pytest.mark.parametrize("change,state,reason", [
     ({"quality": False}, "INCONCLUSIVE", "QUALITY_OR_FACE_COUNT"),
     ({"scores": (.01, .99)}, "TEST_REJECTED", "PASSIVE_ATTACK_SIGNAL"),

@@ -26,7 +26,9 @@ class PADLab:
     @staticmethod
     def prompt(session):
         phase = session["count"] // 2
-        return "FRONT" if phase != 1 else ("RIGHT" if session["direction"] == 1 else "LEFT")
+        # Frames are not mirrored: the person's right points towards image-left.
+        # direction is the sign of the nose displacement in raw image coordinates.
+        return "FRONT" if phase != 1 else ("RIGHT" if session["direction"] == -1 else "LEFT")
 
     def start(self, owner):
         self.prune()

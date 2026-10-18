@@ -5,7 +5,7 @@ import { speakLabInstruction, stopLabVoice, type LabVoiceCommand } from "./pad-l
 
 type Result = { challengeId?: string; instruction?: "FRONT" | "LEFT" | "RIGHT"; step?: number;
   state: "COLLECTING" | "TEST_ACCEPTED" | "TEST_REJECTED" | "INCONCLUSIVE"; reason?: string };
-const instructions = { FRONT: "Olhe de frente para a câmera", LEFT: "Vire levemente o rosto para a seta ←", RIGHT: "Vire levemente o rosto para a seta →" };
+const instructions = { FRONT: "Olhe de frente para a câmera", LEFT: "Vire levemente o rosto para a sua esquerda ← e mantenha a posição", RIGHT: "Vire levemente o rosto para a sua direita → e mantenha a posição" };
 const reasons: Record<string, string> = {
   QUALITY_OR_FACE_COUNT: "Fique sozinho na imagem, aproxime o rosto e melhore a iluminação.",
   FACE_FRONT_REQUIRED: "Comece olhando de frente para a câmera.",
@@ -120,7 +120,9 @@ export function PADLab({ enabled }: { enabled: boolean }) {
       <p className="text-xs text-muted-foreground">Ative o volume de mídia. A voz acompanha as setas e não usa o microfone.</p>
       {voiceMessage && <p role="status" className="text-sm">{voiceMessage}</p>}
     </div>
-    <video ref={video} autoPlay playsInline muted className="aspect-video w-full rounded-lg bg-slate-950" aria-label="Câmera de teste, imagem sem espelhamento" />
+    <p className="text-xs text-muted-foreground">A prévia funciona como um espelho. Siga a sua direita e a sua esquerda; mantenha o celular parado e vire apenas levemente o rosto.</p>
+    {/* Mirror only the preview. drawImage(video, ...) above still sends raw frames. */}
+    <video ref={video} autoPlay playsInline muted style={{ transform: "scaleX(-1)" }} className="aspect-video w-full rounded-lg bg-slate-950" aria-label="Câmera de teste, prévia espelhada" />
     {busy && <div data-pad-direction={direction} className="flex justify-center rounded-lg bg-blue-50 p-3 text-blue-900 dark:bg-blue-950 dark:text-blue-100" aria-hidden>{direction === "LEFT" ? <ArrowLeft className="size-14" /> : direction === "RIGHT" ? <ArrowRight className="size-14" /> : <ScanFace className="size-14" />}</div>}
     <p role="status" aria-live="polite" className="min-h-12 text-lg font-medium">{message}</p>
     <progress className="w-full" max={6} value={progress} aria-label="Capturas realizadas" />
