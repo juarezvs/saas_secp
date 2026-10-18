@@ -97,6 +97,16 @@ class _LaboratoryState extends State<Laboratory> with WidgetsBindingObserver {
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       await controller.setNavigationDelegate(
         NavigationDelegate(
+          onUrlChange: (change) {
+            final value = change.url;
+            if (value != null &&
+                isLabNavigationAllowed(value, base) &&
+                const ['/', '/dashboard'].contains(Uri.parse(value).path)) {
+              controller.loadRequest(
+                base.resolve('/face-mobile/teste-presenca'),
+              );
+            }
+          },
           onNavigationRequest: (request) =>
               isLabNavigationAllowed(request.url, base)
               ? NavigationDecision.navigate
@@ -154,6 +164,13 @@ class _LaboratoryState extends State<Laboratory> with WidgetsBindingObserver {
     appBar: AppBar(
       title: const Text('SECP Laboratório'),
       actions: [
+        if (web != null)
+          IconButton(
+            onPressed: () =>
+                web!.loadRequest(base.resolve('/face-mobile/teste-presenca')),
+            tooltip: 'Ir para teste de presença',
+            icon: const Icon(Icons.face),
+          ),
         if (web != null)
           IconButton(
             onPressed: leave,

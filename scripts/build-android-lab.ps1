@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][string]$LabBaseUrl,
     [Parameter(Mandatory=$true)][string]$PublicCaCertificate,
     [string]$AndroidSdk = "$PSScriptRoot/../.tmp/android-sdk",
@@ -24,11 +24,18 @@ $flutter = Join-Path (Resolve-Path $FlutterSdk).Path 'bin/flutter.bat'
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
 Push-Location (Join-Path $repository 'apps/mobile')
 try {
-    & $flutter build apk --debug --target-platform android-arm64 --flavor laboratorio -t lib/main_lab.dart "--dart-define=LAB_BASE_URL=$($endpoint.GetLeftPart([System.UriPartial]::Authority))" --no-pub
-    if ($LASTEXITCODE -ne 0) { throw 'A compilação do APK de laboratório falhou.' }
+    # Windows PowerShell 5 turns native stderr warnings into error records.
+    # Flutter/JDK warnings are not build failures; use the actual process exit code.
+    $nativePreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $flutter build apk --debug --split-per-abi --target-platform android-arm64 --flavor laboratorio -t lib/main_lab.dart "--dart-define=LAB_BASE_URL=$($endpoint.GetLeftPart([System.UriPartial]::Authority))" --no-pub
+        $buildExitCode = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $nativePreference }
+    if ($buildExitCode -ne 0) { throw 'A compilação do APK de laboratório falhou.' }
     New-Item -ItemType Directory -Path $ArtifactDirectory -Force | Out-Null
     $target = Join-Path $ArtifactDirectory 'secp-laboratorio-android-arm64.apk'
-    Copy-Item -LiteralPath 'build/app/outputs/flutter-apk/app-laboratorio-debug.apk' -Destination $target -Force
+    Copy-Item -LiteralPath 'build/app/outputs/flutter-apk/app-arm64-v8a-laboratorio-debug.apk' -Destination $target -Force
     (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() | Set-Content -LiteralPath "$target.sha256" -Encoding ASCII
     Write-Output "APK de teste gerado em $target. Não é uma versão institucional de produção."
 } finally { Pop-Location }

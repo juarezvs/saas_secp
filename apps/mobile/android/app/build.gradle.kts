@@ -36,7 +36,6 @@ android {
             dimension = "edition"
             applicationIdSuffix = ".lab"
             versionNameSuffix = "-lab"
-            ndk { abiFilters += "arm64-v8a" }
         }
     }
 
