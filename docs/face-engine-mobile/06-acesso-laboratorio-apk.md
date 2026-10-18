@@ -2,6 +2,8 @@
 
 Ambiente de desenvolvimento desta estação. Produção e as modalidades novas de marcação permanecem desabilitadas. O APK desta etapa é uma **edição de laboratório**, que abre a tela web autenticada em WebView; não representa a conclusão dos fluxos nativos, offline ou de homologação previstos para o SECP Mobile.
 
+**Atualização de 18/10/2026:** foi acrescentado um acesso externo separado, com NAT **APP SECP** e um APK próprio para dados móveis. Esta página descreve a edição interna original; consultar [acesso externo e instalação do APK](07-acesso-externo-app-secp.md) para testar pela operadora.
+
 ## PC Windows
 
 Abra `http://localhost:3000/face-mobile/teste-presenca`. Entre com sua matrícula e senha do SECP de desenvolvimento. Para o usuário AM200401, foi criado o perfil restrito **Laboratório de presença (desenvolvimento)**, contendo somente a permissão de captura própria. Se a tela indicar falta de permissão, selecione esse perfil no seletor de perfis e abra novamente o endereço. Não foi alterada sua senha.
