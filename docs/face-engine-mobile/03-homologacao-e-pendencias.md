@@ -11,6 +11,7 @@ Este documento distingue implementação, teste automatizado, teste físico e au
 - Console web, mapa Leaflet/perímetros, captura própria, captura assistida com reautenticação do operador e aprovação independente, cadastro/revogação e fila de eventos.
 - Cliente Flutter Android/iOS, credenciais institucionais sem senha persistida, chaves nativas protegidas, captura e localização sob ação do usuário, fila protegida, sincronização manual/ao retomar com backoff, consultas próprias e estados distintos. Captura offline automática permanece indisponível.
 - Agente Totem com protocolo de desafio/seqüência, câmera, limite de FPS, rastreamento temporário, feedback individual, reconexão e cooldown central. Não foi iniciado em câmera real nesta estação.
+- Laboratório web responsivo de presença para PC Windows/Samsung S24+: seis frames, desafio aleatório central, continuidade facial e classificador passivo local. Sessões efêmeras, limitadas e vinculadas ao usuário, sem cadastro ou marcação oficial. Padrão desabilitado; roteiro em `05-teste-presenca-pc-s24.md`.
 
 ## Condições externas ainda não satisfeitas
 
@@ -27,7 +28,7 @@ Este documento distingue implementação, teste automatizado, teste físico e au
 
 Não confundir estas pendências de implementação com as condições externas acima:
 
-1. Integrar um PAD efetivo, calibrar e versionar seu adaptador; a interface atual não é um detector antifraude completo.
+1. Calibrar/validar o candidato PAD e desafio do laboratório com ataques reais, versionar e integrar o adaptador homologado aos fluxos oficiais. O laboratório experimental não é um detector antifraude homologado e não autoriza marcação.
 2. Completar cadastro guiado com múltiplas poses/amostras e reautenticação do autocadastro, consolidar qualidade entre amostras e fluxo integral de recadastro/recusa/comprovante. A captura v2 atual é uma amostra e permanece bloqueada para ativação.
 3. Implementar verificação central homologada de integridade do aplicativo/aparelho, material local mínimo e inferência/PAD offline antes de emitir qualquer autorização offline. Não basta assinar dados declarados pelo celular.
 4. Completar autorização temporal offline após reinício, sincronização de evidências locais, conflitos históricos e fluxo administrativo de análise com trilha e reprocessamento. A fila atual permite reconciliação de tentativas online assinadas; não é validação biométrica offline completa.

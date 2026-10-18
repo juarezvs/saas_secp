@@ -1,6 +1,8 @@
 import asyncio
 import hmac
 import os
+import base64
+import binascii
 from pathlib import Path
 from contextlib import asynccontextmanager
 from time import perf_counter
@@ -12,6 +14,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .models import load_manifest
 from .pipeline import Pipeline, decode_image, match
+from .pad_lab import PADLab
+
+
+class LabStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    owner: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class LabFrame(LabStart):
+    challengeId: str = Field(min_length=40, max_length=60)
+    step: int = Field(ge=0, le=5)
+    image: str = Field(min_length=100, max_length=2_700_000)
 
 
 class Candidate(BaseModel):
@@ -44,10 +58,26 @@ def create_app(pipeline=None, token=None):
         else:
             manifest = os.environ.get("FACE_MODEL_MANIFEST")
             app.state.pipeline = Pipeline(load_manifest(Path(manifest))) if manifest else None
-        yield
+        async def expire_lab():
+            while True:
+                await asyncio.sleep(5)
+                if not app.state.busy:
+                    app.state.lab.prune()
+        cleanup = asyncio.create_task(expire_lab())
+        try:
+            yield
+        finally:
+            cleanup.cancel()
+            try:
+                await cleanup
+            except asyncio.CancelledError:
+                pass
+            app.state.lab.sessions.clear()
+            app.state.lab.replays.clear()
 
     app = FastAPI(title="SECP Face Engine", version="2.0.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.busy = False
+    app.state.lab = PADLab()
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
@@ -115,6 +145,44 @@ def create_app(pipeline=None, token=None):
             return {"version": 1, "modelVersion": p.version, "faces": faces, "latencyMs": round((perf_counter() - start) * 1000, 2)}
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
+        finally:
+            app.state.busy = False
+
+    def lab_ready():
+        if os.environ.get("FACE_PAD_LAB_ENABLED") != "true":
+            raise HTTPException(403, "LAB_DISABLED")
+        p = app.state.pipeline
+        if p is None or not hasattr(p.pad, "scores"):
+            raise HTTPException(503, "LAB_PASSIVE_MODEL_REQUIRED")
+        return p
+
+    @app.post("/v1/pad-lab/start", dependencies=[Depends(authorized)])
+    async def lab_start(body: LabStart):
+        lab_ready()
+        if app.state.busy:
+            raise HTTPException(429, "ENGINE_BUSY")
+        try:
+            return app.state.lab.start(body.owner)
+        except ValueError:
+            raise HTTPException(429, "LAB_BUSY") from None
+
+    @app.post("/v1/pad-lab/frame", dependencies=[Depends(authorized)])
+    async def lab_frame(body: LabFrame):
+        p = lab_ready()
+        if app.state.busy:
+            raise HTTPException(429, "ENGINE_BUSY", headers={"Retry-After": "1"})
+        app.state.busy = True
+        try:
+            # Validate/decode inside the consumed challenge, not before it.
+            def inspect():
+                return p.inspect_lab(decode_image(body.image))
+            return await asyncio.to_thread(app.state.lab.submit, body.owner, body.challengeId,
+                                           body.step, base64.b64decode(body.image, validate=True), inspect)
+        except (ValueError, binascii.Error):
+            existing = app.state.lab.sessions.get(body.challengeId)
+            if existing and existing["owner"] == body.owner:
+                app.state.lab.sessions.pop(body.challengeId, None)
+            raise HTTPException(422, "LAB_CHALLENGE_REJECTED") from None
         finally:
             app.state.busy = False
 

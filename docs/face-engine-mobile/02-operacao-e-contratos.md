@@ -20,6 +20,8 @@ O runtime do motor limita inferência concorrente; 429 manda descartar o frame a
 
 Para avaliação separada do candidato PAD, `download_models.py --with-pad-candidate` também prepara anti-spoof-mn3 com checksum publicado e licença. `FACE_PAD_EXPERIMENTAL=true` carrega esse classificador; seu adaptador nunca emite `PASS`, portanto essa variável não habilita nenhuma modalidade. O modelo continua sujeito à calibração, ataques e homologação institucional.
 
+Laboratório guiado separado: `/face-mobile/teste-presenca`, API web autenticada `/api/face-mobile/pad-lab`, endpoints privados `/v1/pad-lab/start` e `/v1/pad-lab/frame`. Exige as flags independentes `SECP_PAD_LAB_ENABLED=true` no web e `FACE_PAD_LAB_ENABLED=true` no motor, além do classificador experimental. Não cria credenciais de marcação nem templates e não exige habilitar modalidades oficiais. Preparação, limiares experimentais e roteiro PC/S24+ em `05-teste-presenca-pc-s24.md`.
+
 ## Superfície móvel
 
 Somente `/api/mobile/v1/` no gateway público. O web privado exige `X-Secp-Gateway`, token opaco móvel e a identidade funcional atual. O proxy web permite chegar a essas rotas sem cookie Auth.js; isso **não** dispensa o gateway nem a autenticação dos handlers.

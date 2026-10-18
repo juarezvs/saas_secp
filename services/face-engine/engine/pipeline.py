@@ -122,6 +122,26 @@ class Pipeline:
         # Models load once. Warm up CPU detection without retaining frames.
         self.detector.detect(np.zeros((480, 640, 3), dtype=np.uint8))
 
+    def inspect_lab(self, image):
+        # Private experiment only; embeddings never leave the process.
+        from .pad import CandidatePAD
+        if not isinstance(self.pad, CandidatePAD):
+            raise ValueError("LAB_PASSIVE_MODEL_REQUIRED")
+        with self.lock:
+            self.detector.setInputSize((image.shape[1], image.shape[0]))
+            _, faces = self.detector.detect(image)
+            if faces is None or len(faces) != 1 or not assess_quality(image, faces[0]).accepted:
+                return {"quality": False}
+            face = faces[0]
+            eye_distance = abs(float(face[6] - face[4]))
+            if eye_distance < 20:
+                return {"quality": False}
+            # Relative nose displacement: deliberately not claimed as 3D pose.
+            cue = (float(face[8]) - float(face[4] + face[6]) / 2) / eye_distance
+            aligned = self.recognizer.alignCrop(image, face)
+            return {"quality": True, "cue": cue, "scores": self.pad.scores(image, face),
+                    "feature": normalized(self.recognizer.feature(aligned))}
+
     def extract(self, image: np.ndarray, max_faces=4):
         with self.lock:
             self.detector.setInputSize((image.shape[1], image.shape[0]))

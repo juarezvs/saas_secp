@@ -20,6 +20,15 @@ async function engineRequest(path: string, body?: unknown) {
 export async function engineDiagnostics() {
   return z.object({ modelReady: z.boolean(), modelVersion: z.string().nullable(), padVersion: z.string(), automaticMarkingReady: z.boolean() }).parse(await engineRequest("/v1/diagnostics"));
 }
+const labResultSchema = z.object({
+  state: z.enum(["COLLECTING", "TEST_ACCEPTED", "TEST_REJECTED", "INCONCLUSIVE"]),
+  officialMarking: z.literal(false), challengeId: z.string().optional(),
+  instruction: z.enum(["FRONT", "LEFT", "RIGHT"]).optional(), step: z.number().int().min(0).max(5).optional(),
+  reason: z.string().optional(), expiresInSeconds: z.number().optional(),
+});
+export async function engineLab(owner: string, frame?: { challengeId: string; step: number; image: string }) {
+  return labResultSchema.parse(await engineRequest(`/v1/pad-lab/${frame ? "frame" : "start"}`, { owner, ...frame }));
+}
 export async function engineCapture(params: { image: string; modelVersion: string; mode: "VERIFY" | "IDENTIFY" | "ENROLL";
   candidates: Array<{ subject: string; template: number[] }> }) {
   // Conservative initial calibration candidates. Policies cannot be enabled before measured homologation.

@@ -7,6 +7,8 @@ services:
     environment:
       FACE_ENGINE_TOKEN: ${FACE_ENGINE_TOKEN:?Generate a private 32-byte service token}
       FACE_MODEL_MANIFEST: /models/manifest.json
+      FACE_PAD_EXPERIMENTAL: ${FACE_PAD_EXPERIMENTAL:-false}
+      FACE_PAD_LAB_ENABLED: ${FACE_PAD_LAB_ENABLED:-false}
     volumes:
       - ../../services/face-engine/models:/models:ro
     networks: [secp-private]

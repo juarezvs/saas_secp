@@ -28,3 +28,12 @@ Total automatizado nesta etapa: **67 testes** (48 TypeScript, 13 Python, 6 Dart)
 - Funcionamento offline completo, atestação de integridade e todas as telas/fluxos previstos no prompt master.
 
 Não utilizar este relatório como termo de homologação. O estado de cada pendência consta em `03-homologacao-e-pendencias.md`.
+
+## Complemento — laboratório PC/S24+ (18/10/2026)
+
+- Implementado o laboratório web responsivo de seis frames com desafio aleatório central e candidato PAD passivo; nenhuma autorização oficial é emitida. Flags do laboratório continuam desabilitadas por padrão.
+- Python: **27 testes passaram** (incluem os 13 anteriores e 14 novos casos de desafio, ordem/tempo, replay, continuidade de rosto, recusa/inconclusão, autorização, expiração e limites). Os novos testes usam sinais sintéticos; não demonstram acurácia antifraude.
+- TypeScript: **46 testes passaram**, incluindo cinco novos testes do endpoint do laboratório. Os sete testes de integração PostgreSQL ficaram explicitamente pulados nesta passagem; seu último resultado é o registrado acima, sem execução no banco real.
+- ESLint dos arquivos TypeScript alterados passou. Smoke com YuNet/SFace/anti-spoof-mn3 reais na estação: frame vazio retornou `quality=false`, sem autorização. Não houve câmera ou rosto real no ensaio.
+- Typecheck completo atualizado passou no contêiner temporário de desenvolvimento no Ubuntu (duas CPUs/6 GiB); o contêiner foi removido automaticamente. Nenhum build pesado foi executado no PC.
+- Não foram publicados os arquivos novos no localhost nem em produção nesta etapa. Não houve nova migration/seed ou criação de banco para o laboratório. Roteiro e limites em `05-teste-presenca-pc-s24.md`.
