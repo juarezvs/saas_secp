@@ -752,10 +752,10 @@ function afastamentoEhFerias(afastamento: AfastamentoSarhEspelho) {
     .some((valor) => textoNormalizado(valor).includes("FERIAS"));
 }
 
-function afastamentoEhFeriasGozadas(afastamento: AfastamentoSarhEspelho) {
+function afastamentoEhFeriasVigentes(afastamento: AfastamentoSarhEspelho) {
   return (
     afastamentoEhFerias(afastamento) &&
-    textoNormalizado(afastamento.tipoDescricao) === "GOZADA"
+    afastamentoSarhDeveImpactarApuracao(afastamento)
   );
 }
 
@@ -777,7 +777,7 @@ export function deveAplicarAfastamentoSarhSobreDispensa(
 ) {
   return (
     !possuiDispensaAdministrativaAtiva(metadados) ||
-    afastamentoEhFeriasGozadas(afastamento)
+    afastamentoEhFeriasVigentes(afastamento)
   );
 }
 

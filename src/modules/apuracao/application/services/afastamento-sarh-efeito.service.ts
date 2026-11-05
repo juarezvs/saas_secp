@@ -19,7 +19,9 @@ export function afastamentoSarhContaComoJornada(afastamento: AfastamentoSarhEfei
 
 export function afastamentoSarhDeveImpactarApuracao(afastamento: AfastamentoSarhEfeito) {
   if (!afastamento.ativo) return false;
-  const normalizar = (valor: string) => valor.normalize("NFD").replace(/\p{Diacritic}/gu, "").toUpperCase();
+  const normalizar = (valor: string) => valor.normalize("NFD").replace(/\p{Diacritic}/gu, "").toUpperCase().trim();
   const ferias = [afastamento.categoria, afastamento.origemTabela].some((valor) => normalizar(valor).includes("FERIAS"));
-  return !ferias || normalizar(afastamento.tipoDescricao ?? "") === "GOZADA";
+  // O SARH pode manter MARCADA durante o gozo. A vigência é delimitada
+  // por dataInicio/dataFim pelos consumidores, sem depender da baixa no RH.
+  return !ferias || ["MARCADA", "GOZADA"].includes(normalizar(afastamento.tipoDescricao ?? ""));
 }

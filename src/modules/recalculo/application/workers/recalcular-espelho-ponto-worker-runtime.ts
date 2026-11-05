@@ -1,5 +1,6 @@
 import { Worker, type Job } from "bullmq";
 
+import { executarComExclusaoDadosEspelho, sincronizarDadosEspelho } from "@/modules/integracoes/sarh/application/services/sincronizar-dados-espelho.service";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { recalcularMesServidorService } from "../services/recalcular-mes-servidor.service";
 import {
@@ -23,7 +24,7 @@ async function atualizarEstado(
   });
 }
 
-async function processar(job: Job<RecalcularEspelhoPontoJob>) {
+export async function processar(job: Job<RecalcularEspelhoPontoJob>) {
   await atualizarEstado(job, {
     status: "PROCESSANDO",
     iniciadoEm: new Date(),
@@ -31,12 +32,32 @@ async function processar(job: Job<RecalcularEspelhoPontoJob>) {
   });
 
   try {
-    const resultado = await recalcularMesServidorService({
-      servidorId: job.data.servidorId,
-      anoReferencia: job.data.anoReferencia,
-      mesReferencia: job.data.mesReferencia,
-      usuarioIdAuditoria: job.data.solicitadoPorId ?? undefined,
-      origem: `FILA_ESPELHO_${job.data.motivo}`,
+    const servidor = await prisma.servidor.findUniqueOrThrow({
+      where: { id: job.data.servidorId }, select: { matricula: true, orgaoId: true },
+    });
+    await job.updateProgress({ etapa: "Aguardando outras atualizações funcionais" });
+    const resultado = await executarComExclusaoDadosEspelho(servidor.matricula, async (verificarLock) => {
+      if (job.data.sincronizarSarh) {
+        await sincronizarDadosEspelho({
+          matricula: servidor.matricula,
+          orgaoId: servidor.orgaoId,
+          usuarioId: job.data.solicitadoPorId,
+          atualizarProgresso: async (progresso) => {
+            verificarLock();
+            await job.updateProgress(progresso);
+          },
+        });
+      }
+      verificarLock();
+      await job.updateProgress({ etapa: "Recalculando apurações, ocorrências e banco de horas" });
+      return recalcularMesServidorService({
+        servidorId: job.data.servidorId,
+        anoReferencia: job.data.anoReferencia,
+        mesReferencia: job.data.mesReferencia,
+        usuarioIdAuditoria: job.data.solicitadoPorId ?? undefined,
+        origem: `FILA_ESPELHO_${job.data.motivo}`,
+        registrarProcessamento: false,
+      });
     });
 
     await atualizarEstado(job, {
@@ -46,9 +67,13 @@ async function processar(job: Job<RecalcularEspelhoPontoJob>) {
     });
     return resultado;
   } catch (error) {
+    const vaiTentarNovamente = (job.attemptsMade ?? 0) + 1 < (job.opts?.attempts ?? 1);
+    if (vaiTentarNovamente) {
+      await job.updateProgress({ etapa: "A atualização falhou. Aguardando nova tentativa de sincronização" });
+    }
     await atualizarEstado(job, {
-      status: "FALHA",
-      concluidoEm: new Date(),
+      status: vaiTentarNovamente ? "PENDENTE" : "FALHA",
+      concluidoEm: vaiTentarNovamente ? null : new Date(),
       erro: error instanceof Error ? error.message : String(error),
     });
     throw error;

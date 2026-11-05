@@ -2,7 +2,7 @@ import { Worker, type Job } from "bullmq";
 
 import { enfileirarRecalculoEspelhoNoLogin } from "@/modules/recalculo/application/queues/recalcular-espelho-ponto-queue";
 import { prisma } from "@/shared/infrastructure/database/prisma";
-import { SincronizarSarhUseCase } from "../use-cases/sincronizar-sarh.use-case";
+import { executarComExclusaoDadosEspelho, sincronizarDadosEspelho } from "../services/sincronizar-dados-espelho.service";
 import {
   SARH_LOGIN_SYNC_QUEUE_NAME,
   sarhLoginSyncConnection,
@@ -34,24 +34,16 @@ async function processarAtualizacaoSarhLogin(
         select: { servidor: { select: { orgaoId: true } } },
       })
     : null;
-  const useCase = new SincronizarSarhUseCase(prisma);
-  await useCase.execute({
-    tipo: "SINCRONIZACAO_INCREMENTAL",
-    modoSimulacao: false,
-    orgaoId: usuario?.servidor?.orgaoId ?? null,
-    matricula,
-    iniciadoPorUsuarioId: job.data.usuarioId ?? null,
-    endpoints: [
-      "lotacoes",
-      "cargos",
-      "servidores",
-      "lotacoesServidores",
-      "tiposAfastamento",
-      "afastamentos",
-      "ferias",
-      "chefias",
-      "calendarios",
-    ],
+  await executarComExclusaoDadosEspelho(matricula, async (verificarLock) => {
+    await sincronizarDadosEspelho({
+      matricula,
+      orgaoId: usuario?.servidor?.orgaoId ?? null,
+      usuarioId: job.data.usuarioId,
+      atualizarProgresso: async (progresso) => {
+        verificarLock();
+        await job.updateProgress(progresso);
+      },
+    });
   });
 
   if (job.data.usuarioId) {

@@ -1625,6 +1625,7 @@ export class SarhPrismaRepository {
     payload: SarhLotacaoDto;
     modoSimulacao: boolean;
     registroBrutoId?: string | null;
+    consolidarDuplicadas?: boolean;
   }) {
     const endpoint: TipoEndpointSarhDb = "LOTACOES";
     const chaveExterna = String(params.payload.id);
@@ -1657,6 +1658,7 @@ export class SarhPrismaRepository {
     if (
       existentePorCodigoExterno &&
       candidatosSemVinculo.length === 1 &&
+      params.consolidarDuplicadas !== false &&
       !params.modoSimulacao
     ) {
       await this.consolidarUnidadeDuplicada(
@@ -1768,13 +1770,14 @@ export class SarhPrismaRepository {
     return operacao;
   }
 
-  async corrigirPaisDasUnidadesSarh() {
+  async corrigirPaisDasUnidadesSarh(codigosPermitidos?: number[]) {
     const orgao = await this.obterOrgaoPadrao();
     const unidadesSemPai = await this.prisma.unidadeOrganizacional.findMany({
       where: {
         orgaoId: orgao.id,
         origemSarh: true,
         codigoExternoPaiSarh: { not: null },
+        ...(codigosPermitidos ? { codigoExternoSarh: { in: codigosPermitidos } } : {}),
       },
       select: {
         id: true,

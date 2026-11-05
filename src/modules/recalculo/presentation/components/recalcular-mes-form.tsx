@@ -26,6 +26,7 @@ type RecalcularMesFormProps = {
   compacto?: boolean;
   mostrarCompactoQuandoDisponivel?: boolean;
   workerAtivo?: boolean;
+  gerenciarToast?: boolean;
 };
 
 function formatarAtualizacao(valor: string | null) {
@@ -45,6 +46,7 @@ export function RecalcularMesForm({
   compacto = false,
   mostrarCompactoQuandoDisponivel = false,
   workerAtivo = true,
+  gerenciarToast = true,
 }: RecalcularMesFormProps) {
   const router = useRouter();
   const [pendente, iniciarTransicao] = useTransition();
@@ -88,6 +90,7 @@ export function RecalcularMesForm({
   }, [anoReferencia, mesReferencia, processando, router, servidorId]);
 
   useEffect(() => {
+    if (!gerenciarToast) return;
     if (atualizando) {
       const mensagem = {
         title: "Atualizando espelho",
@@ -127,7 +130,7 @@ export function RecalcularMesForm({
     }
 
     toastAtualizacaoId.current = null;
-  }, [atualizando, estado.erro, estado.status]);
+  }, [atualizando, estado.erro, estado.status, gerenciarToast]);
 
   function recalcular() {
     iniciarTransicao(async () => {
@@ -138,6 +141,7 @@ export function RecalcularMesForm({
       const resultado = await recalcularMesServidorAction(formData);
 
       if (resultado.sucesso) {
+        router.refresh();
         if (workerAtivo) {
           setEstado({
             status: "PENDENTE",

@@ -1,5 +1,30 @@
 import { prisma } from "@/shared/infrastructure/database/prisma";
 
+export async function obterEtapaProcessamentoEspelho(jobId?: string | null) {
+  if (!jobId) return null;
+  const { obterRecalcularEspelhoPontoQueue } = await import("../queues/recalcular-espelho-ponto-queue");
+  const job = await obterRecalcularEspelhoPontoQueue().getJob(jobId);
+  const progresso = job?.progress;
+  return progresso && typeof progresso === "object" && "etapa" in progresso && typeof progresso.etapa === "string"
+    ? progresso.etapa : null;
+}
+
+export function processamentoEspelhoRecente(
+  processamento: { status: string; concluidoEm: Date | null } | null,
+  agora = new Date(),
+) {
+  return processamento?.status === "ATUALIZADO" && Boolean(processamento.concluidoEm) &&
+    agora.getTime() - processamento.concluidoEm!.getTime() < 5 * 60 * 1000;
+}
+
+export function processamentoPosteriorASincronizacao(
+  processamento: { status: string; concluidoEm: Date | null } | null,
+  sincronizacao: { concluidaEm: string } | null,
+) {
+  return Boolean(sincronizacao && processamento?.status === "ATUALIZADO" && processamento.concluidoEm &&
+    processamento.concluidoEm.getTime() >= Date.parse(sincronizacao.concluidaEm));
+}
+
 export async function obterProcessamentoEspelhoPonto(params: {
   servidorId: string;
   anoReferencia: number;

@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { Queue } from "bullmq";
+import type Redis from "ioredis";
 
 import { prisma } from "@/shared/infrastructure/database/prisma";
 
@@ -10,6 +12,7 @@ export type RecalcularEspelhoPontoJob = {
   anoReferencia: number;
   mesReferencia: number;
   motivo: string;
+  sincronizarSarh?: boolean;
   solicitadoPorId?: string | null;
 };
 
@@ -49,11 +52,12 @@ function competenciaValida(anoReferencia: number, mesReferencia: number) {
   );
 }
 
-export async function enfileirarRecalculoEspelhoPonto(params: {
+async function adicionarRecalculoEspelhoPonto(params: {
   servidorId: string;
   anoReferencia: number;
   mesReferencia: number;
   motivo: string;
+  sincronizarSarh?: boolean;
   solicitadoPorId?: string | null;
   forcar?: boolean;
   fusoHorario?: string;
@@ -118,6 +122,7 @@ export async function enfileirarRecalculoEspelhoPonto(params: {
         anoReferencia: params.anoReferencia,
         mesReferencia: params.mesReferencia,
         motivo: params.motivo,
+        sincronizarSarh: params.sincronizarSarh,
         solicitadoPorId: params.solicitadoPorId ?? null,
       },
       { jobId },
@@ -137,6 +142,33 @@ export async function enfileirarRecalculoEspelhoPonto(params: {
       },
     });
     throw error;
+  }
+}
+
+export async function enfileirarRecalculoEspelhoPonto(params: Parameters<typeof adicionarRecalculoEspelhoPonto>[0]) {
+  const fila = obterRecalcularEspelhoPontoQueue();
+  const redis = await fila.client as unknown as Redis;
+  const chave = `secp:espelho:enfileirar:${params.servidorId}:${params.anoReferencia}:${params.mesReferencia}`;
+  const token = randomUUID();
+  if (await redis.set(chave, token, "PX", 15000, "NX") !== "OK") {
+    throw new Error("Uma solicitação de atualização já está sendo registrada.");
+  }
+  try {
+    const atual = await prisma.processamentoEspelhoPonto.findUnique({
+      where: { servidorId_anoReferencia_mesReferencia: {
+        servidorId: params.servidorId, anoReferencia: params.anoReferencia, mesReferencia: params.mesReferencia,
+      } },
+    });
+    if (atual?.jobId && ["PENDENTE", "PROCESSANDO"].includes(atual.status)) {
+      const job = await fila.getJob(atual.jobId);
+      const estado = job ? await job.getState() : null;
+      if (job && params.motivo !== "SINCRONIZACAO_SARH_LOGIN" &&
+        (!params.sincronizarSarh || job.data.sincronizarSarh) &&
+        ["active", "waiting", "delayed", "prioritized"].includes(estado ?? "")) return job;
+    }
+    return await adicionarRecalculoEspelhoPonto(params);
+  } finally {
+    await redis.eval('if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) end return 0', 1, chave, token);
   }
 }
 

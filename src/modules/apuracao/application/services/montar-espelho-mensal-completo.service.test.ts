@@ -205,9 +205,9 @@ describe("montarEspelhoMensalCompleto", () => {
       .toMatchObject({ cargaPrevistaMinutos: 0, minutosTrabalhados: 0, minutosCredito: 0 });
   });
 
-  it.each(["LICENCA MEDICA", "GOZADA"])("mantem a dispensa de jornada para %s", async (tipoDescricao) => {
+  it.each(["LICENCA MEDICA", "GOZADA", "MARCADA"])("mantem a dispensa de jornada para %s", async (tipoDescricao) => {
     banco.afastamentos.mockResolvedValue([{
-      ...afastamentoBase, tipoDescricao, categoria: tipoDescricao === "GOZADA" ? "FERIAS" : "LICENCA",
+      ...afastamentoBase, tipoDescricao, categoria: ["GOZADA", "MARCADA"].includes(tipoDescricao) ? "FERIAS" : "LICENCA",
       dataInicio: new Date("2026-10-09"), dataFim: new Date("2026-10-09"),
     }]);
     const espelho = await montarEspelhoMensalCompleto({
@@ -280,6 +280,26 @@ describe("montarEspelhoMensalCompleto", () => {
         origemTabela: "RH_FERIAS/RH_PERIODO_FERIAS",
       }),
     ).toBe(true);
+  });
+
+  it("considera as férias marcadas de AM200401 somente de 03 a 18 de novembro, inclusive", async () => {
+    banco.afastamentos.mockResolvedValue([{
+      ...afastamentoBase, categoria: "FERIAS", tipoDescricao: "MARCADA",
+      origemTabela: "RH_FERIAS/RH_PERIODO_FERIAS",
+      dataInicio: new Date("2026-11-03"), dataFim: new Date("2026-11-18"),
+    }]);
+    const espelho = await montarEspelhoMensalCompleto({
+      servidorId: "servidor", anoReferencia: 2026, mesReferencia: 11,
+      calendario: { eventosPorData: new Map(), recessos: [] }, jornadas: [jornada],
+      hoje: new Date("2026-11-05"), apuracoes: [],
+    });
+    for (const data of ["2026-11-03", "2026-11-05", "2026-11-18"]) {
+      expect(espelho.itens.find(item => item.dataReferencia.toISOString().startsWith(data)))
+        .toMatchObject({ cargaPrevistaMinutos: 0, minutosDebito: 0,
+          metadados: { afastamentoSarh: { tipoDescricao: "MARCADA" } } });
+    }
+    expect(espelho.itens.find(item => item.dataReferencia.toISOString().startsWith("2026-11-19")))
+      .toMatchObject({ cargaPrevistaMinutos: 420 });
   });
 
   it("ignora afastamentos inativos", () => {

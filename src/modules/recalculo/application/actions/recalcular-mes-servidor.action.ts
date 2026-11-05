@@ -146,6 +146,7 @@ export async function recalcularMesServidorAction(formData: FormData) {
     await enfileirarRecalculoEspelhoPonto({
       ...params,
       motivo: "RECALCULO_MANUAL_MES",
+      sincronizarSarh: true,
       solicitadoPorId: session.user.id,
       forcar: true,
     });

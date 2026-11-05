@@ -5,6 +5,7 @@ import type {
 } from "../domain/sarh.types";
 
 export type SincronizarSarhInput = {
+  somenteServidorSelecionado?: boolean;
   tipo?: TipoExecucaoSarh;
   modoSimulacao?: boolean;
   iniciadoPorUsuarioId?: string | null;
