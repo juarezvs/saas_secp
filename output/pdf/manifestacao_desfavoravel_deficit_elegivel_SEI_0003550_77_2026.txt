@@ -1,0 +1,75 @@
+MANIFESTAÇÃO TÉCNICA
+
+Proposta de criação de déficit elegível no SECP
+
+
+
+Processo SEI 0003550-77.2026.4.01.8002
+
+À Secretaria Administrativa da Seção Judiciária do Amazonas SECAD AM
+
+
+
+Em atendimento ao Encaminhamento SECAD-AM n. 26181179, apresenta-se análise técnico-funcional da proposta de criação do campo denominado “déficit elegível” no Sistema Eletrônico de Controle de Ponto (SECP). Considerando as funcionalidades atualmente implementadas, opina-se pelo não acolhimento da alteração nos moldes apresentados, pelas razões a seguir.
+
+
+
+1 OBJETO E CONTEXTO DA SOLICITAÇÃO
+
+
+
+A Solicitação SEPOL n. 26159348, de 26/10/2026, propõe submeter as horas deficitárias a uma etapa intermediária de validação pela chefia, antes de sua repercussão no saldo de frequência, em analogia ao excedente elegível. Como exemplo, menciona viagem de quatorze dias corridos, com dez dias úteis e possível lançamento de setenta horas de débito. O Encaminhamento NUCAD-AM n. 26172992 acolheu os fundamentos da proposta e a remeteu à SECAD-AM.
+
+A preocupação com débitos indevidos em missões institucionais é pertinente. Entretanto, a avaliação deve considerar que, em 28/10/2026, foram implantadas correções na sincronização dos afastamentos especiais e no cômputo da jornada das viagens a serviço. Por serem posteriores à solicitação, essas correções não permitem concluir que a dificuldade apontada era improcedente quando relatada.
+
+
+
+2 TRATAMENTO DISPONÍVEL NO SECP
+
+
+
+A análise considera o fluxo em que a Seção de Cadastro de Pessoal (SECAP) registra os afastamentos a serviço no SARH. O SECP sincroniza esses registros e os utiliza na montagem do espelho. Uma vez cadastrado corretamente o período e concluídos a sincronização e o processamento, a viagem é reconhecida nos dias abrangidos: a carga ordinária integra a coluna Computável e o indicador Jornada Prevista, sem débito decorrente da ausência de marcação biométrica nesses dias.
+
+No exemplo apresentado, se houver dez dias com jornada prevista de sete horas, o período corresponde a setenta horas de jornada cumprida, observados o calendário e a jornada do servidor. Dias sem carga prevista não recebem horas presumidas. Esse reconhecimento não constitui, por si só, crédito de serviço extraordinário.
+
+A atualização depende da existência e da correção do registro no SARH e da execução bem-sucedida da integração. A ausência de cadastro, o atraso de lançamento ou uma falha de processamento podem gerar divergência temporária, que deve ser apurada e regularizada. Não se deve presumir que o simples lançamento no SARH produza repercussão instantânea no SECP.
+
+Subsidiariamente, o servidor pode utilizar a solicitação específica de Viagem a serviço, informando o período e a justificativa, com os elementos comprobatórios pertinentes, para análise da chefia competente. Deferida a solicitação, o fluxo existente aplica seus efeitos e promove automaticamente o recálculo correspondente. A operação observa as permissões, os prazos e os bloqueios de períodos homologados; nestes, eventual revisão exige o procedimento próprio. Essa alternativa excepcional não substitui o cadastro funcional pela unidade responsável.
+
+
+
+3 AVALIAÇÃO DA CRIAÇÃO DE DÉFICIT ELEGÍVEL
+
+
+
+Para as viagens a serviço, a integração cadastral e o ajuste excepcional já atendem à finalidade pretendida. Débitos persistentes após o processamento exigem apuração e correção da divergência específica.
+
+A proposta, contudo, alcança todas as horas deficitárias. Sua adoção modificaria o fluxo geral de gestão da frequência, passando a condicionar a repercussão dos déficits à validação prévia da chefia. Não se trata apenas de acrescentar um campo à tela: seria necessário definir as situações abrangidas, os responsáveis, os prazos, o tratamento da falta de decisão e os efeitos sobre fechamento, homologação e saldos.
+
+A analogia com o excedente elegível, isoladamente, não demonstra a necessidade dessa mudança geral. O reconhecimento de horas além da jornada e o tratamento de uma jornada não cumprida envolvem fatos e critérios distintos. No caso da viagem regularmente registrada, o SECP reconhece o cumprimento da jornada ordinária, o que dispensa tratar essas horas como um déficit à espera de validação genérica.
+
+Por outro lado, a existência dos recursos atuais não elimina a necessidade de cadastro tempestivo e de análise das justificativas. A prevenção de lançamentos indevidos deve priorizar a qualidade e a oportunidade dessas informações, sem impor ao servidor solicitações repetidas para suprir falhas recorrentes da integração.
+
+
+
+4 CONCLUSÃO E ENCAMINHAMENTO
+
+
+
+Diante do exposto, manifesta-se entendimento técnico-funcional desfavorável à criação genérica de déficit elegível nos moldes da Solicitação n. 26159348. Recomenda-se manter o cadastro no SARH, a cargo da SECAP no fluxo considerado, e o processamento integrado ao SECP, com ajuste excepcional submetido à chefia.
+
+Recomenda-se, ainda, reforçar a orientação à SECAP, às chefias e aos servidores sobre o cadastro e a conferência dos afastamentos antes do fechamento da frequência, bem como acompanhar os casos em que o registro no SARH não repercuta no espelho após o processamento. Persistindo divergência, sua causa deve ser identificada para correção específica.
+
+Caso a Administração pretenda instituir validação prévia para todos os déficits, para além das viagens a serviço, sugere-se que a matéria seja definida em demanda própria, com os critérios de gestão e requisitos funcionais correspondentes. Esta manifestação não aponta impossibilidade técnica de desenvolvimento, mas ausência de necessidade funcional demonstrada para a alteração geral a partir do caso examinado.
+
+À consideração superior.
+
+
+
+Manaus, 29 de outubro de 2026.
+
+NUTEC
+
+
+
+Minuta para revisão e assinatura.
