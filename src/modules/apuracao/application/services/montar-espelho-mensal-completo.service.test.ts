@@ -1,4 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const banco = vi.hoisted(() => ({ afastamentos: vi.fn() }));
+vi.mock("@/shared/infrastructure/database/prisma", () => ({
+  prisma: {
+    $extends() { return this; },
+    afastamentoSarh: { findMany: banco.afastamentos },
+    servidor: { findUnique: vi.fn(async () => null) },
+    lotacao: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
+  },
+}));
 
 import type { CalendarioInstitucionalPrecarregado } from "@/modules/calendario-institucional/application/services/classificar-dia-institucional.service";
 
@@ -85,6 +95,50 @@ const jornadaHibridaHomeOffice = {
 };
 
 describe("montarEspelhoMensalCompleto", () => {
+  it.each([
+    { mes: 5, dias: [31] },
+    { mes: 6, dias: [1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 13] },
+    { mes: 8, dias: Array.from({ length: 11 }, (_, indice) => 19 + indice) },
+    { mes: 10, dias: [5, 6, 7, 8, 21, 22, 23] },
+  ])("exibe viagens especiais na competencia $mes inclusive apos o termino", async ({ mes, dias }) => {
+    banco.afastamentos.mockResolvedValue([
+      ["9", "2026-05-31", "2026-06-04"],
+      ["8", "2026-06-07", "2026-06-13"],
+      ["10", "2026-08-19", "2026-08-22"],
+      ["11", "2026-08-23", "2026-08-29"],
+      ["12", "2026-10-05", "2026-10-08"],
+      ["13", "2026-10-21", "2026-10-23"],
+    ].map(([id, inicio, fim]) => ({
+        id: `AFASTAMENTO_ESPECIAL:AM:200401:${id}`,
+        categoria: "AFASTAMENTO_ESPECIAL",
+        tipoCodigo: null,
+        tipoDescricao: "VIAGEM A SERVICO",
+        dataInicio: new Date(`${inicio}T00:00:00.000Z`),
+        dataFim: new Date(`${fim}T00:00:00.000Z`),
+        processo: null,
+        observacao: null,
+        origemTabela: "RH_FREQUENCIA_ESPECIAL",
+        ativo: true,
+        payloadSarh: null,
+      })));
+    const espelho = await montarEspelhoMensalCompleto({
+      servidorId: "servidor",
+      anoReferencia: 2026,
+      mesReferencia: mes,
+      calendario: { eventosPorData: new Map(), recessos: [] },
+      jornadas: [jornada],
+      hoje: new Date("2026-10-28T16:00:00.000Z"),
+      apuracoes: [],
+    });
+    const viagens = espelho.itens.filter(item =>
+      item.ocorrencias?.some(ocorrencia => ocorrencia.tipo === "AFASTAMENTO"),
+    );
+    expect(viagens.map(item => item.dataReferencia.toISOString().slice(0, 10))).toEqual(
+      dias.map(dia => `2026-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`),
+    );
+    expect(viagens.every(item => item.minutosDebito === 0)).toBe(true);
+  });
+
   const afastamentoBase = {
     id: "afastamento",
     categoria: "LICENCA",
@@ -98,6 +152,88 @@ describe("montarEspelhoMensalCompleto", () => {
     ativo: true,
     payloadSarh: null,
   };
+
+  it.each([
+    "VIAGEM A SERVICO",
+    "Viagem à serviço",
+    "CONCESSAO COMPENSATORIA (RECESSO FORENSE,PLANTAO JUDICIAL)",
+  ])("computa a jornada de %s na linha e no total mensal", async (tipoDescricao) => {
+    banco.afastamentos.mockResolvedValue([{
+      ...afastamentoBase, tipoDescricao, categoria: "AFASTAMENTO_ESPECIAL",
+      dataInicio: new Date("2026-10-09"), dataFim: new Date("2026-10-09"),
+    }]);
+    const espelho = await montarEspelhoMensalCompleto({
+      servidorId: "servidor", anoReferencia: 2026, mesReferencia: 10,
+      calendario: { eventosPorData: new Map(), recessos: [] }, jornadas: [jornada],
+      hoje: new Date("2026-10-28"), apuracoes: [],
+    });
+    expect(espelho.itens.find(item => item.dataReferencia.toISOString().startsWith("2026-10-09")))
+      .toMatchObject({ cargaPrevistaMinutos: 420, minutosTrabalhados: 420, minutosDebito: 0, minutosCredito: 0 });
+    expect(espelho.cargaPrevistaMensalMinutos).toBe(22 * 420);
+  });
+
+  it.each([0, 180, 420, 480])("restaura jornada zerada pela apuracao e nao duplica %i minutos ja trabalhados", async (minutosTrabalhados) => {
+    banco.afastamentos.mockResolvedValue([{
+      ...afastamentoBase, tipoDescricao: "VIAGEM A SERVICO",
+      dataInicio: new Date("2026-10-09"), dataFim: new Date("2026-10-09"),
+    }]);
+    const espelho = await montarEspelhoMensalCompleto({
+      servidorId: "servidor", anoReferencia: 2026, mesReferencia: 10,
+      calendario: { eventosPorData: new Map(), recessos: [] }, jornadas: [jornada],
+      hoje: new Date("2026-10-28"),
+      apuracoes: [{ id: "dia", dataReferencia: new Date("2026-10-09"), cargaPrevistaMinutos: 0,
+        minutosTrabalhados, minutosIntervalo: 0, minutosCredito: 60, minutosDebito: 120,
+        resultado: "DEBITO", status: "INCONSISTENTE", ocorrencias: [{ tipo: "DEBITO", descricao: "Falta parcial", minutos: 120 }],
+      }],
+    });
+    const item = espelho.itens.find(item => item.id === "dia");
+    expect(item).toMatchObject({ cargaPrevistaMinutos: 420, minutosTrabalhados: Math.max(420, minutosTrabalhados), minutosCredito: 0, minutosDebito: 0 });
+    expect(item?.metadados).toMatchObject({ afastamentoSarh: { contaComoJornada: true, minutosAbonados: Math.max(0, 420 - minutosTrabalhados) } });
+    expect(item?.ocorrencias?.some(ocorrencia => ocorrencia.tipo === "DEBITO")).toBe(false);
+  });
+
+  it.each(["2026-10-10", "2026-10-11"])("nao cria horas de viagem sem jornada prevista em %s", async (data) => {
+    banco.afastamentos.mockResolvedValue([{
+      ...afastamentoBase, tipoDescricao: "VIAGEM A SERVICO", dataInicio: new Date(data), dataFim: new Date(data),
+    }]);
+    const espelho = await montarEspelhoMensalCompleto({
+      servidorId: "servidor", anoReferencia: 2026, mesReferencia: 10,
+      calendario: { eventosPorData: new Map(), recessos: [] }, jornadas: [jornada],
+      hoje: new Date("2026-10-28"), apuracoes: [],
+    });
+    expect(espelho.itens.find(item => item.dataReferencia.toISOString().startsWith(data)))
+      .toMatchObject({ cargaPrevistaMinutos: 0, minutosTrabalhados: 0, minutosCredito: 0 });
+  });
+
+  it.each(["LICENCA MEDICA", "GOZADA"])("mantem a dispensa de jornada para %s", async (tipoDescricao) => {
+    banco.afastamentos.mockResolvedValue([{
+      ...afastamentoBase, tipoDescricao, categoria: tipoDescricao === "GOZADA" ? "FERIAS" : "LICENCA",
+      dataInicio: new Date("2026-10-09"), dataFim: new Date("2026-10-09"),
+    }]);
+    const espelho = await montarEspelhoMensalCompleto({
+      servidorId: "servidor", anoReferencia: 2026, mesReferencia: 10,
+      calendario: { eventosPorData: new Map(), recessos: [] }, jornadas: [jornada],
+      hoje: new Date("2026-10-28"), apuracoes: [],
+    });
+    expect(espelho.itens.find(item => item.dataReferencia.toISOString().startsWith("2026-10-09")))
+      .toMatchObject({ cargaPrevistaMinutos: 0, minutosTrabalhados: 0, minutosDebito: 0 });
+    expect(espelho.cargaPrevistaMensalMinutos).toBe(21 * 420);
+  });
+
+  it.each([false, true])("respeita a jornada de seis horas e o feriado=%s na concessao", async (feriado) => {
+    banco.afastamentos.mockResolvedValue([{
+      ...afastamentoBase, tipoDescricao: "CONCESSAO COMPENSATORIA", categoria: "AUSENCIA_FOLGA",
+      dataInicio: new Date("2026-10-09"), dataFim: new Date("2026-10-09"),
+    }]);
+    const espelho = await montarEspelhoMensalCompleto({
+      servidorId: "servidor", anoReferencia: 2026, mesReferencia: 10,
+      calendario: feriado ? calendarioComFeriado("2026-10-09") : { eventosPorData: new Map(), recessos: [] },
+      jornadas: [{ ...jornada, jornada: { cargaDiariaMinutos: 360 } }],
+      hoje: new Date("2026-10-28"), apuracoes: [],
+    });
+    expect(espelho.itens.find(item => item.dataReferencia.toISOString().startsWith("2026-10-09")))
+      .toMatchObject({ cargaPrevistaMinutos: feriado ? 0 : 360, minutosTrabalhados: feriado ? 0 : 360 });
+  });
 
   it("preserva dispensa administrativa diante de afastamento que nao seja ferias gozadas", () => {
     expect(
