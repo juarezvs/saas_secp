@@ -12,10 +12,12 @@ import { RecalcularMesForm } from "@/modules/recalculo/presentation/components/r
 import { enfileirarRecalculoEspelhoPonto } from "@/modules/recalculo/application/queues/recalcular-espelho-ponto-queue";
 import {
   obterProcessamentoEspelhoPonto,
-  processamentoAtualizadoHoje,
+  obterEtapaProcessamentoEspelho,
+  processamentoEspelhoRecente,
+  processamentoPosteriorASincronizacao,
 } from "@/modules/recalculo/application/services/processamento-espelho-ponto.service";
 import { recalculoEspelhoPontoDisponivel } from "@/modules/recalculo/application/services/recalculo-worker-env";
-import { obterEstadoAtualizacaoSarhLogin } from "@/modules/integracoes/sarh/application/queues/sarh-login-sync-queue";
+import { obterEstadoAtualizacaoSarhLogin, obterEtapaAtualizacaoSarhLogin, dadosSarhEspelhoRecentes } from "@/modules/integracoes/sarh/application/queues/sarh-login-sync-queue";
 import {
   montarOpcoesCargoFuncaoAssinatura,
   resolverSeccionalAssinatura,
@@ -31,6 +33,7 @@ import {
 } from "@/modules/apuracao/infrastructure/repositories/apuracao.repository";
 import { EspelhoPontoMensal } from "@/modules/apuracao/presentation/components/espelho-ponto-mensal";
 import { EspelhoPontoFiltrosAuto } from "@/modules/apuracao/presentation/components/espelho-ponto-filtros-auto";
+import { selecionarServidorDoEspelho } from "@/modules/apuracao/presentation/components/espelho-ponto-servidor";
 import {
   EspelhoPontoCarregamentoToast,
   EspelhoPontoNavLink,
@@ -356,13 +359,16 @@ export default async function EspelhoPontoPage({
   const podeSelecionarServidor =
     !perfilProprioAtivo && (podeConsultarTodosServidores || perfilChefiaAtivo);
 
-  const servidorSelecionado =
-    servidores.find((servidor) => servidor.id === params.servidorId) ??
-    (perfilProprioAtivo || perfilChefiaAtivo ? servidores[0] : null) ??
-    null;
+  const servidorSelecionado = selecionarServidorDoEspelho({
+    servidoresPermitidos: servidores,
+    servidorProprio,
+    servidorId: params.servidorId,
+    perfilProprioAtivo,
+    perfilChefiaAtivo,
+  });
 
-  const estadoAtualizacaoSarh =
-    servidorSelecionado && servidorSelecionado.id === servidorProprio?.id
+  let estadoAtualizacaoSarh =
+    servidorSelecionado
       ? await medidor
           .medir("estado_sincronizacao_sarh_login", () =>
             obterEstadoAtualizacaoSarhLogin(servidorSelecionado.matricula),
@@ -398,6 +404,12 @@ export default async function EspelhoPontoPage({
         }),
     );
 
+    if (estadoAtualizacaoSarh === "FALHA") {
+      estadoAtualizacaoSarh = await obterEstadoAtualizacaoSarhLogin(
+        servidorSelecionado.matricula, processamentoEspelho?.concluidoEm,
+      );
+    }
+
     const competenciaSelecionada = competenciaParaInput(
       anoReferencia,
       mesReferencia,
@@ -407,12 +419,15 @@ export default async function EspelhoPontoPage({
     const processamentoEmAndamento = ["PENDENTE", "PROCESSANDO"].includes(
       processamentoEspelho?.status ?? "",
     );
+    const sarhRecente = await dadosSarhEspelhoRecentes(servidorSelecionado.matricula).catch(() => null);
 
     if (
       podeCalcularCompetencia &&
       workerEspelhoAtivo &&
+      !estadoAtualizacaoSarh &&
       !processamentoEmAndamento &&
-      !processamentoAtualizadoHoje(processamentoEspelho, fusoHorario)
+      processamentoEspelho?.status !== "FALHA" &&
+      (!processamentoPosteriorASincronizacao(processamentoEspelho, sarhRecente) || !processamentoEspelhoRecente(processamentoEspelho))
     ) {
       await medidor
         .medir("enfileirar_espelho_desatualizado", () =>
@@ -421,6 +436,8 @@ export default async function EspelhoPontoPage({
             anoReferencia,
             mesReferencia,
             motivo: "ACESSO_ESPELHO_DESATUALIZADO",
+            sincronizarSarh: !sarhRecente,
+            forcar: true,
             solicitadoPorId: permissao.usuarioId,
             fusoHorario,
           }),
@@ -579,9 +596,11 @@ export default async function EspelhoPontoPage({
     <div className="space-y-3">
       <EspelhoPontoCarregamentoToast
         estadoSarh={estadoAtualizacaoSarh}
+        etapaSarh={estadoAtualizacaoSarh && servidorSelecionado ? await obterEtapaAtualizacaoSarhLogin(servidorSelecionado.matricula).catch(() => null) : null}
         processamento={{
           status: processamentoEspelho?.status ?? "AUSENTE",
           erro: processamentoEspelho?.erro ?? null,
+          etapa: await obterEtapaProcessamentoEspelho(processamentoEspelho?.jobId).catch(() => null),
         }}
       />
       <EspelhoPontoUrlCanonica href={hrefCanonicoEspelho} />
@@ -602,7 +621,8 @@ export default async function EspelhoPontoPage({
               servidorId={servidorSelecionado.id}
               anoReferencia={anoReferencia}
               mesReferencia={mesReferencia}
-              podeRecalcular={podeRecalcularCompetencia}
+              podeRecalcular={podeRecalcularCompetencia && !["AGUARDANDO", "SINCRONIZANDO"].includes(estadoAtualizacaoSarh ?? "")}
+              gerenciarToast={false}
               workerAtivo={workerEspelhoAtivo}
               compacto
               mostrarCompactoQuandoDisponivel

@@ -925,6 +925,18 @@ export class SarhPrismaRepository {
     };
   }
 
+  private async chefiaCadastradaManualmente(gestorId: string) {
+    const evento = await this.prisma.auditoriaEvento.findFirst({
+      where: {
+        entidade: "GestorUnidade",
+        entidadeId: gestorId,
+        acao: "GESTOR_UNIDADE_VINCULADO",
+      },
+      select: { id: true },
+    });
+    return Boolean(evento);
+  }
+
   async processarChefia(params: {
     execucaoId: string;
     payload: SarhChefiaDto;
@@ -980,11 +992,13 @@ export class SarhPrismaRepository {
     });
 
     if (!chefiaVigente || !matricula) {
-      const operacao: OperacaoRegistroSarhDb = gestorTitularAtual
+      const manual = gestorTitularAtual &&
+        await this.chefiaCadastradaManualmente(gestorTitularAtual.id);
+      const operacao: OperacaoRegistroSarhDb = gestorTitularAtual && !manual
         ? "INATIVAR"
         : "IGNORAR";
 
-      if (!params.modoSimulacao && gestorTitularAtual) {
+      if (!params.modoSimulacao && gestorTitularAtual && !manual) {
         await this.prisma.gestorUnidade.update({
           where: { id: gestorTitularAtual.id },
           data: { ativo: false, dataFim: new Date() },
@@ -1001,7 +1015,9 @@ export class SarhPrismaRepository {
           status: operacao === "IGNORAR" ? "IGNORADO" : "PROCESSADO",
           entidadeInterna: "GestorUnidade",
           entidadeInternaId: gestorTitularAtual?.id,
-          mensagem: gestorTitularAtual
+          mensagem: manual
+            ? `Chefia manual de ${unidade.sigla} preservada por ausência de titular vigente no SARH.`
+            : gestorTitularAtual
             ? `Chefia titular da unidade ${unidade.sigla} seria encerrada por ausencia de titular vigente no SARH.`
             : `Chefia SARH ${chaveExterna} ignorada por ausencia de titular vigente.`,
           dadosAntes: gestorTitularAtual,
@@ -1090,7 +1106,11 @@ export class SarhPrismaRepository {
         orderBy: { criadoEm: "desc" },
       },
     );
-    const gestor = gestorExistenteDoServidor
+    // Uma nova importação não deve herdar a origem de um vínculo manual encerrado.
+    const reutilizar = gestorExistenteDoServidor &&
+      (gestorExistenteDoServidor.ativo ||
+        !(await this.chefiaCadastradaManualmente(gestorExistenteDoServidor.id)));
+    const gestor = reutilizar
       ? await this.prisma.gestorUnidade.update({
           where: { id: gestorExistenteDoServidor.id },
           data: {
@@ -1451,7 +1471,9 @@ export class SarhPrismaRepository {
         continue;
       }
 
-      if (!params.modoSimulacao) {
+      const manual = await this.chefiaCadastradaManualmente(gestor.id);
+      const operacao = manual ? "IGNORAR" : "INATIVAR";
+      if (!manual && !params.modoSimulacao) {
         await this.prisma.gestorUnidade.update({
           where: { id: gestor.id },
           data: { ativo: false, dataFim: new Date() },
@@ -1464,17 +1486,19 @@ export class SarhPrismaRepository {
         {
           tipoRegistro: "CHEFIA",
           chaveExterna: `${gestor.unidade.codigoExternoSarh ?? gestor.unidadeId}:ausente:${matricula}`,
-          operacao: "INATIVAR",
-          status: "PROCESSADO",
+          operacao,
+          status: manual ? "IGNORADO" : "PROCESSADO",
           entidadeInterna: "GestorUnidade",
           entidadeInternaId: gestor.id,
-          mensagem: `Chefia titular de ${matricula} encerrada porque não consta mais como vigente no SARH.`,
+          mensagem: manual
+            ? `Chefia manual de ${matricula} preservada apesar da ausência no SARH.`
+            : `Chefia titular de ${matricula} encerrada porque não consta mais como vigente no SARH.`,
           dadosAntes: gestor,
           metadados: { modoSimulacao: params.modoSimulacao },
         },
         null,
       );
-      operacoes.push("INATIVAR");
+      operacoes.push(operacao);
     }
 
     return operacoes;
@@ -1625,6 +1649,7 @@ export class SarhPrismaRepository {
     payload: SarhLotacaoDto;
     modoSimulacao: boolean;
     registroBrutoId?: string | null;
+    consolidarDuplicadas?: boolean;
   }) {
     const endpoint: TipoEndpointSarhDb = "LOTACOES";
     const chaveExterna = String(params.payload.id);
@@ -1657,6 +1682,7 @@ export class SarhPrismaRepository {
     if (
       existentePorCodigoExterno &&
       candidatosSemVinculo.length === 1 &&
+      params.consolidarDuplicadas !== false &&
       !params.modoSimulacao
     ) {
       await this.consolidarUnidadeDuplicada(
@@ -1768,13 +1794,14 @@ export class SarhPrismaRepository {
     return operacao;
   }
 
-  async corrigirPaisDasUnidadesSarh() {
+  async corrigirPaisDasUnidadesSarh(codigosPermitidos?: number[]) {
     const orgao = await this.obterOrgaoPadrao();
     const unidadesSemPai = await this.prisma.unidadeOrganizacional.findMany({
       where: {
         orgaoId: orgao.id,
         origemSarh: true,
         codigoExternoPaiSarh: { not: null },
+        ...(codigosPermitidos ? { codigoExternoSarh: { in: codigosPermitidos } } : {}),
       },
       select: {
         id: true,

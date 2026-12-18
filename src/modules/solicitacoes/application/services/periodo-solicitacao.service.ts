@@ -143,7 +143,7 @@ export function calcularMinutosCoberturaSolicitacaoNoDia(
   fusoHorario?: string | null,
 ) {
   if (periodo.dataReferencia) {
-    return chaveDataLocal(periodo.dataReferencia, fusoHorario) ===
+    return chaveDataReferenciaUtc(periodo.dataReferencia) ===
       chaveDataReferenciaUtc(dataReferencia)
       ? 24 * 60
       : 0;

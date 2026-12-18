@@ -1,5 +1,9 @@
 import { prisma } from "@/shared/infrastructure/database/prisma";
-import { prismaListagem } from "@/shared/infrastructure/database/prisma-listagem";
+import type { Prisma } from "@/generated/prisma/client";
+import {
+  prismaListagem,
+  whereOrganizacaoVisivelNaTransacao,
+} from "@/shared/infrastructure/database/prisma-listagem";
 import { normalizarDataReferencia } from "@/modules/apuracao/application/services/calcular-tempo.service";
 
 export type ListarCalendarioInstitucionalParams = {
@@ -120,9 +124,12 @@ export async function listarCalendarioInstitucionalPaginado(
 export async function listarEventosCalendarioInstitucionalNoPeriodo(
   inicio: Date,
   fimExclusivo: Date,
+  tx?: Prisma.TransactionClient,
 ) {
-  return prismaListagem.calendarioInstitucional.findMany({
+  const db = tx ?? prismaListagem;
+  return db.calendarioInstitucional.findMany({
     where: {
+      ...(tx && await whereOrganizacaoVisivelNaTransacao("CalendarioInstitucional", tx)),
       ativo: true,
       dataReferencia: { lt: normalizarDataReferencia(fimExclusivo) },
       OR: [
@@ -145,8 +152,9 @@ export async function buscarEventoCalendarioInstitucionalPorId(id: string) {
 
 export async function buscarEventoCalendarioInstitucionalPorData(
   dataReferencia: Date,
+  db: Pick<typeof prisma, "calendarioInstitucional"> = prisma,
 ) {
-  return prisma.calendarioInstitucional.findFirst({
+  return db.calendarioInstitucional.findFirst({
     where: {
       dataReferencia: { lte: normalizarDataReferencia(dataReferencia) },
       OR: [

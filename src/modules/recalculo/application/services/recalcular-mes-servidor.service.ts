@@ -22,6 +22,7 @@ export type RecalcularMesServidorParams = {
   mesReferencia: number;
   usuarioIdAuditoria?: string;
   origem?: string;
+  registrarProcessamento?: boolean;
 };
 
 function chaveData(data: Date) {
@@ -273,6 +274,7 @@ export async function recalcularMesServidorService({
   mesReferencia,
   usuarioIdAuditoria,
   origem = "RECALCULO_MES_SERVIDOR",
+  registrarProcessamento = true,
 }: RecalcularMesServidorParams) {
   const inicio = new Date(Date.UTC(anoReferencia, mesReferencia - 1, 1));
   const fim = new Date(Date.UTC(anoReferencia, mesReferencia, 1));
@@ -486,7 +488,7 @@ export async function recalcularMesServidorService({
       usuarioIdAuditoria,
       origem,
     });
-    await registrarCompetenciaEspelhoAtualizada({
+    if (registrarProcessamento) await registrarCompetenciaEspelhoAtualizada({
       servidorId,
       anoReferencia,
       mesReferencia,
@@ -531,7 +533,7 @@ export async function recalcularMesServidorService({
       fim,
     });
 
-  await registrarCompetenciaEspelhoAtualizada({
+  if (registrarProcessamento) await registrarCompetenciaEspelhoAtualizada({
     servidorId,
     anoReferencia,
     mesReferencia,

@@ -15,10 +15,12 @@ let chaveUrlAtual = "";
 let navegacaoEspelhoEmAndamento = false;
 
 type Props = {
-  estadoSarh: "AGUARDANDO" | "SINCRONIZANDO" | null;
+  estadoSarh: "AGUARDANDO" | "SINCRONIZANDO" | "FALHA" | null;
+  etapaSarh?: string | null;
   processamento: {
     status: "PENDENTE" | "PROCESSANDO" | "ATUALIZADO" | "FALHA" | "AUSENTE";
     erro: string | null;
+    etapa?: string | null;
   };
 };
 
@@ -43,6 +45,7 @@ export function notificarCarregamentoEspelho() {
 
 export function EspelhoPontoCarregamentoToast({
   estadoSarh,
+  etapaSarh,
   processamento,
 }: Props) {
   const pathname = usePathname();
@@ -50,7 +53,7 @@ export function EspelhoPontoCarregamentoToast({
   const searchParams = useSearchParams();
   const chave = `${pathname}?${searchParams.toString()}`;
   const acompanhouProcessamento = useRef(false);
-  const sarhEmAndamento = estadoSarh !== null;
+  const sarhEmAndamento = estadoSarh === "AGUARDANDO" || estadoSarh === "SINCRONIZANDO";
   const recalculoEmAndamento = ["PENDENTE", "PROCESSANDO"].includes(
     processamento.status,
   );
@@ -59,7 +62,7 @@ export function EspelhoPontoCarregamentoToast({
     if (!sarhEmAndamento && !recalculoEmAndamento) return;
     const interval = window.setInterval(() => {
       if (!navegacaoEspelhoEmAndamento) router.refresh();
-    }, 15000);
+    }, 2500);
     return () => window.clearInterval(interval);
   }, [recalculoEmAndamento, router, sarhEmAndamento]);
 
@@ -68,9 +71,9 @@ export function EspelhoPontoCarregamentoToast({
       acompanhouProcessamento.current = true;
       mostrarEtapa(
         "Sincronizando dados com SARH",
-        estadoSarh === "AGUARDANDO"
+        etapaSarh ?? (estadoSarh === "AGUARDANDO"
           ? "A sincronização está aguardando processamento."
-          : "Buscando afastamentos e demais dados funcionais.",
+          : "Buscando afastamentos e demais dados funcionais."),
       );
       return;
     }
@@ -78,23 +81,22 @@ export function EspelhoPontoCarregamentoToast({
     if (recalculoEmAndamento) {
       acompanhouProcessamento.current = true;
       mostrarEtapa(
-        "Recalculando espelho de ponto",
-        processamento.status === "PENDENTE"
+        processamento.etapa?.startsWith("Recalculando")
+          ? "Recalculando espelho de ponto"
+          : "Atualizando dados do espelho",
+        processamento.etapa ?? (processamento.status === "PENDENTE"
           ? "O recálculo está aguardando processamento."
-          : "Aplicando as informações atualizadas ao espelho.",
+          : "Aplicando as informações atualizadas ao espelho."),
       );
       return;
     }
 
-    if (
-      processamento.status === "FALHA" &&
-      acompanhouProcessamento.current &&
-      toastCarregamentoId
-    ) {
+    if (processamento.status === "FALHA" || estadoSarh === "FALHA") {
+      if (!toastCarregamentoId) toastCarregamentoId = toast.show({ title: "Falha ao atualizar espelho", description: "A atualização não foi concluída.", variant: "error" });
       toast.update(toastCarregamentoId, {
         title: "Falha ao atualizar espelho",
         description:
-          processamento.erro ?? "Não foi possível concluir a atualização.",
+          (estadoSarh === "FALHA" ? etapaSarh : processamento.erro) ?? "Não foi possível concluir a atualização.",
         variant: "error",
         duration: 6000,
       });
@@ -128,7 +130,9 @@ export function EspelhoPontoCarregamentoToast({
     }
   }, [
     estadoSarh,
+    etapaSarh,
     processamento.erro,
+    processamento.etapa,
     processamento.status,
     recalculoEmAndamento,
     router,
@@ -140,7 +144,7 @@ export function EspelhoPontoCarregamentoToast({
       navegacaoEspelhoEmAndamento = false;
       if (sarhEmAndamento || recalculoEmAndamento) {
         acompanhouProcessamento.current = true;
-      } else {
+      } else if (processamento.status !== "FALHA" && estadoSarh !== "FALHA") {
         toast.update(toastCarregamentoId, {
           title: "Espelho atualizado",
           description: "As informações do espelho foram carregadas.",
@@ -151,7 +155,7 @@ export function EspelhoPontoCarregamentoToast({
       }
     }
     chaveUrlAtual = chave;
-  }, [chave, recalculoEmAndamento, sarhEmAndamento]);
+  }, [chave, recalculoEmAndamento, sarhEmAndamento, processamento.status, estadoSarh]);
 
   return null;
 }

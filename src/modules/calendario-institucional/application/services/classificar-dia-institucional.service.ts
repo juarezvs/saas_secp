@@ -1,4 +1,5 @@
 import { normalizarDataReferencia } from "@/modules/apuracao/application/services/calcular-tempo.service";
+import type { Prisma } from "@/generated/prisma/client";
 import {
   buscarEventoCalendarioInstitucionalPorData,
   listarEventosCalendarioInstitucionalNoPeriodo,
@@ -214,16 +215,16 @@ function resolverLocalidadeUnidade(unidade?: UnidadeComLocalidade | null) {
   };
 }
 
-async function resolverLocalidadeServidor(params: {
-  servidorId?: string | null;
-  dataReferencia: Date;
-}): Promise<LocalidadeServidor | null> {
+async function resolverLocalidadeServidor(
+  params: { servidorId?: string | null; dataReferencia: Date },
+  db: Pick<Prisma.TransactionClient, "servidor" | "lotacao"> = prisma,
+): Promise<LocalidadeServidor | null> {
   if (!params.servidorId) {
     return null;
   }
 
   const dataReferencia = normalizarDataReferencia(params.dataReferencia);
-  const servidor = await prisma.servidor.findUnique({
+  const servidor = await db.servidor.findUnique({
     where: {
       id: params.servidorId,
     },
@@ -231,7 +232,7 @@ async function resolverLocalidadeServidor(params: {
       orgaoId: true,
     },
   });
-  const lotacao = await prisma.lotacao.findFirst({
+  const lotacao = await db.lotacao.findFirst({
     where: {
       servidorId: params.servidorId,
       status: "ATIVO",
@@ -539,6 +540,7 @@ async function carregarEventoDoDia(
   precarregado?: CalendarioInstitucionalPrecarregado,
   servidorId?: string | null,
   localidadePrecarregada?: LocalidadeServidor | null,
+  db?: Prisma.TransactionClient,
 ) {
   const eventosPrecarregados = precarregado?.eventosPorData.get(
     chaveData(dataReferencia),
@@ -555,13 +557,14 @@ async function carregarEventoDoDia(
     const eventosDoDia = await listarEventosCalendarioInstitucionalNoPeriodo(
       dataReferencia,
       fimExclusivo(dataReferencia),
+      db,
     );
 
     if (Array.isArray(eventosDoDia)) {
       eventos = eventosDoDia;
     } else {
       const eventoNacional =
-        await buscarEventoCalendarioInstitucionalPorData(dataReferencia);
+        await buscarEventoCalendarioInstitucionalPorData(dataReferencia, db);
       eventos = eventoNacional ? [eventoNacional] : [];
     }
   }
@@ -599,6 +602,7 @@ async function carregarRecessoDoDia(
   dataReferencia: Date,
   precarregado?: CalendarioInstitucionalPrecarregado,
   localidade?: LocalidadeServidor | null,
+  db?: Prisma.TransactionClient,
 ) {
   if (precarregado) {
     return (
@@ -611,21 +615,23 @@ async function carregarRecessoDoDia(
     dataReferencia,
     fimExclusivo(dataReferencia),
     localidade?.orgaoId ? { orgaoIdsPermitidos: [localidade.orgaoId] } : {},
+    db,
   );
 
   return encontrarRecesso(dataReferencia, recessos, localidade) ?? null;
 }
 
-export async function carregarCalendarioInstitucionalPeriodo(params: {
-  inicio: Date;
-  fimExclusivo: Date;
-}): Promise<CalendarioInstitucionalPrecarregado> {
+export async function carregarCalendarioInstitucionalPeriodo(
+  params: { inicio: Date; fimExclusivo: Date },
+  db?: Prisma.TransactionClient,
+): Promise<CalendarioInstitucionalPrecarregado> {
   const [eventos, recessos] = await Promise.all([
     listarEventosCalendarioInstitucionalNoPeriodo(
       params.inicio,
       params.fimExclusivo,
+      db,
     ),
-    listarRecessosForensesNoPeriodo(params.inicio, params.fimExclusivo),
+    listarRecessosForensesNoPeriodo(params.inicio, params.fimExclusivo, {}, db),
   ]);
 
   return {
@@ -656,18 +662,17 @@ export async function classificarDiaInstitucional(
   precarregado?: CalendarioInstitucionalPrecarregado,
   servidorId?: string | null,
   localidadePrecarregada?: LocalidadeServidor | null,
+  db?: Prisma.TransactionClient,
 ): Promise<ClassificacaoDiaInstitucional> {
   const localidade =
     localidadePrecarregada === undefined
-      ? await resolverLocalidadeServidor({
-          servidorId,
-          dataReferencia,
-        })
+      ? await resolverLocalidadeServidor({ servidorId, dataReferencia }, db)
       : localidadePrecarregada;
   const recesso = await carregarRecessoDoDia(
     dataReferencia,
     precarregado,
     localidade,
+    db,
   );
 
   if (recesso) {
@@ -679,6 +684,7 @@ export async function classificarDiaInstitucional(
     precarregado,
     servidorId,
     localidade,
+    db,
   );
 
   if (evento) {

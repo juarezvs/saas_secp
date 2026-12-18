@@ -788,7 +788,7 @@ export class SarhOracleClient {
     }));
   }
 
-  async buscarChefias(): Promise<SarhChefiaDto[]> {
+  async buscarChefias(filtro: SarhFiltroMatricula = {}): Promise<SarhChefiaDto[]> {
     const rows = await this.query<OracleRow>(
       `
       select
@@ -822,6 +822,7 @@ export class SarhOracleClient {
       left join sarh.rh_situacao_funcao_confianca sitf
         on sitf.sitf_cod_sit_func_conf = mf.mvfu_sitf_cod_sit_func_conf
       where (mf.mvfu_matricula_folha is null or s.flag_ativo = 1)
+        and (:matricula is null or upper(mf.mvfu_matricula_folha) = :matricula)
         and (
           upper(mf.mvfu_matricula_folha) like upper(:siglaLocalidade) || '%'
           and ${this.filtroMatriculaPessoaPontoSarh("mf.mvfu_matricula_folha")}
@@ -849,7 +850,7 @@ export class SarhOracleClient {
         )
       order by l.lota_sigla_lotacao, hifc.hifc_fcon_categ_func_conf desc, f.nfun_dsc_funcao
       `,
-      { siglaLocalidade: this.siglaLocalidade },
+      { siglaLocalidade: this.siglaLocalidade, matricula: filtro.matricula?.trim().toUpperCase() || null },
     );
 
     return rows
@@ -875,7 +876,7 @@ export class SarhOracleClient {
       }));
   }
 
-  async buscarSubstituicoes(): Promise<SarhSubstituicaoFuncaoDto[]> {
+  async buscarSubstituicoes(filtro: SarhFiltroMatricula = {}): Promise<SarhSubstituicaoFuncaoDto[]> {
     const rows = await this.query<OracleRow>(
       `
       with movimentacao_vigente as (
@@ -910,7 +911,7 @@ export class SarhOracleClient {
           'AUTOMATICA' as "tipo",
           mf_tit.mvfu_matricula_folha as "titularMatricula",
           s_tit.no_servidor as "titularNome",
-          sbau.sbau_func_sigla_secao_exerc || lpad(sbau.sbau_func_cod_func_exerc, 6, '0') as "substitutoMatricula",
+          sbau.sbau_func_sigla_secao_exerc || lpad(to_char(sbau.sbau_func_cod_func_exerc), greatest(6, length(to_char(sbau.sbau_func_cod_func_exerc))), '0') as "substitutoMatricula",
           s_sub.no_servidor as "substitutoNome",
           ifun.ifun_lota_cod_lotacao as "lotacaoId",
           lota.lota_sigla_lotacao as "lotacaoSigla",
@@ -954,7 +955,7 @@ export class SarhOracleClient {
           on s_tit.nu_matr_servidor = mf_tit.mvfu_matricula_folha
         left join sarh.serv_pessoal s_sub
           on s_sub.nu_matr_servidor =
-             sbau.sbau_func_sigla_secao_exerc || lpad(sbau.sbau_func_cod_func_exerc, 6, '0')
+             sbau.sbau_func_sigla_secao_exerc || lpad(to_char(sbau.sbau_func_cod_func_exerc), greatest(6, length(to_char(sbau.sbau_func_cod_func_exerc))), '0')
         where (sbau.sbau_dat_fim_exerc is null or sbau.sbau_dat_fim_exerc >= trunc(sysdate))
           and upper(sbau.sbau_func_sigla_secao_exerc) = upper(:siglaLocalidade)
 
@@ -1029,9 +1030,9 @@ export class SarhOracleClient {
             sufu.sufu_sigla_func_substituto || sufu.sufu_cod_func_substituto || ':' ||
             sufu.sufu_codigo as "id",
           'FUNCAO' as "tipo",
-          sufu.sufu_sigla_funcionario || lpad(sufu.sufu_cod_funcionario, 6, '0') as "titularMatricula",
+          sufu.sufu_sigla_funcionario || lpad(to_char(sufu.sufu_cod_funcionario), greatest(6, length(to_char(sufu.sufu_cod_funcionario))), '0') as "titularMatricula",
           s_tit.no_servidor as "titularNome",
-          sufu.sufu_sigla_func_substituto || lpad(sufu.sufu_cod_func_substituto, 6, '0') as "substitutoMatricula",
+          sufu.sufu_sigla_func_substituto || lpad(to_char(sufu.sufu_cod_func_substituto), greatest(6, length(to_char(sufu.sufu_cod_func_substituto))), '0') as "substitutoMatricula",
           s_sub.no_servidor as "substitutoNome",
           null as "lotacaoId",
           null as "lotacaoSigla",
@@ -1062,19 +1063,22 @@ export class SarhOracleClient {
         from sarh.rh_substituto_funcao sufu
         left join sarh.serv_pessoal s_tit
           on s_tit.nu_matr_servidor =
-             sufu.sufu_sigla_funcionario || lpad(sufu.sufu_cod_funcionario, 6, '0')
+             sufu.sufu_sigla_funcionario || lpad(to_char(sufu.sufu_cod_funcionario), greatest(6, length(to_char(sufu.sufu_cod_funcionario))), '0')
         left join sarh.serv_pessoal s_sub
           on s_sub.nu_matr_servidor =
-             sufu.sufu_sigla_func_substituto || lpad(sufu.sufu_cod_func_substituto, 6, '0')
+             sufu.sufu_sigla_func_substituto || lpad(to_char(sufu.sufu_cod_func_substituto), greatest(6, length(to_char(sufu.sufu_cod_func_substituto))), '0')
         where sufu.sufu_dt_fim >= trunc(sysdate)
           and (
             upper(sufu.sufu_sigla_funcionario) = upper(:siglaLocalidade)
             or upper(sufu.sufu_sigla_func_substituto) = upper(:siglaLocalidade)
           )
       )
+      where (:matricula is null
+        or upper(substr("titularMatricula", 1, 2)) || ltrim(substr("titularMatricula", 3), '0') = :matricula
+        or upper(substr("substitutoMatricula", 1, 2)) || ltrim(substr("substitutoMatricula", 3), '0') = :matricula)
       order by "dataInicio" desc nulls last, "origemTabela", "id"
       `,
-      { siglaLocalidade: this.siglaLocalidade },
+      { siglaLocalidade: this.siglaLocalidade, matricula: filtro.matricula?.trim().toUpperCase() || null },
     );
 
     return rows.map((row) => ({

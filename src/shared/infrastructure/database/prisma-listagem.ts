@@ -1,11 +1,13 @@
 import { cache } from "react";
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
-import { restringirConsultaOrganizacional } from "./visibilidade-organizacional";
+import {
+  restringirConsultaOrganizacional,
+  whereOrganizacaoVisivel,
+} from "./visibilidade-organizacional";
 
-// Cache apenas durante a renderização: reativar um cadastro vale na próxima consulta.
-const obterContexto = cache(async () => {
-  const unidades = await prisma.$queryRaw<Array<{ id: string }>>`
+async function carregarContexto(db: Pick<Prisma.TransactionClient, "$queryRaw">) {
+  const unidades = await db.$queryRaw<Array<{ id: string }>>`
     WITH RECURSIVE ocultas AS (
       SELECT u.id FROM unidades_organizacionais u JOIN orgaos o ON o.id = u.orgao_id
       WHERE NOT u.ativo OR NOT o.ativo
@@ -16,7 +18,26 @@ const obterContexto = cache(async () => {
   const dia = new Intl.DateTimeFormat("en-CA", { timeZone: process.env.TZ || "America/Manaus", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const hoje = new Date(`${dia}T00:00:00.000Z`);
   return { unidadesOcultas: unidades.map(u => u.id), hoje };
-});
+}
+
+// Cache apenas durante a renderização ou a transação.
+const obterContexto = cache(() => carregarContexto(prisma));
+const contextosPorTransacao = new WeakMap<
+  Prisma.TransactionClient,
+  ReturnType<typeof carregarContexto>
+>();
+
+export async function whereOrganizacaoVisivelNaTransacao(
+  model: "CalendarioInstitucional" | "RecessoForense",
+  tx: Prisma.TransactionClient,
+) {
+  let contexto = contextosPorTransacao.get(tx);
+  if (!contexto) {
+    contexto = carregarContexto(tx);
+    contextosPorTransacao.set(tx, contexto);
+  }
+  return whereOrganizacaoVisivel(model, await contexto);
+}
 
 /** Consultas da interface. Importações, autenticação e manutenção usam o cliente original. */
 function criarClienteConsulta(cadastro = false) {

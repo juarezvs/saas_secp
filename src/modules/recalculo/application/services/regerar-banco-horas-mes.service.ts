@@ -160,16 +160,20 @@ function alocarAutorizacoes(params: {
   };
 }
 
-export async function regerarBancoHorasMesService({
-  servidorId,
-  anoReferencia,
-  mesReferencia,
-  usuarioIdAuditoria,
-  origem = "REGERACAO_BANCO_HORAS_MES",
-}: RegerarBancoHorasMesParams) {
+export async function regerarBancoHorasMesService(
+  {
+    servidorId,
+    anoReferencia,
+    mesReferencia,
+    usuarioIdAuditoria,
+    origem = "REGERACAO_BANCO_HORAS_MES",
+  }: RegerarBancoHorasMesParams,
+  transacao?: Prisma.TransactionClient,
+) {
+  const db = transacao ?? prisma;
   const inicio = new Date(Date.UTC(anoReferencia, mesReferencia - 1, 1));
   const fim = new Date(Date.UTC(anoReferencia, mesReferencia, 1));
-  const saldoAtual = await prisma.bancoHorasSaldo.findUnique({
+  const saldoAtual = await db.bancoHorasSaldo.findUnique({
     where: {
       servidorId,
     },
@@ -190,14 +194,16 @@ export async function regerarBancoHorasMesService({
       apuracoesProcessadas: 0,
       autorizacoesConsideradas: 0,
       movimentosCriados: 0,
-      saldo: await recalcularSaldoAtual(servidorId, saldoAtual.competenciaInicioControle),
+      saldo: await recalcularSaldoAtual(
+        servidorId,
+        saldoAtual.competenciaInicioControle,
+        db,
+      ),
     };
   }
 
-  const fusoHorario = await resolverFusoHorarioServidorNoBanco({
-    servidorId,
-  });
-  const regulamentacao = await buscarRegulamentacaoPontoServidor(servidorId);
+  const fusoHorario = await resolverFusoHorarioServidorNoBanco({ servidorId }, db);
+  const regulamentacao = await buscarRegulamentacaoPontoServidor(servidorId, db);
   const competenciaAtual = `${anoReferencia}-${String(mesReferencia).padStart(2, "0")}`;
   const limiteMovimentos = dataLimiteMovimentos({
     anoReferencia,
@@ -206,7 +212,7 @@ export async function regerarBancoHorasMesService({
   });
 
   if (!bancoHorasAtivoNaCompetencia(regulamentacao, competenciaAtual)) {
-    return prisma.$transaction(async (tx) => {
+    const limparMovimentos = async (tx: Prisma.TransactionClient) => {
       await tx.movimentoBancoHoras.deleteMany({
         where: {
           servidorId,
@@ -260,10 +266,13 @@ export async function regerarBancoHorasMesService({
         movimentosCriados: 0,
         saldo,
       };
-    });
+    };
+    return transacao
+      ? limparMovimentos(transacao)
+      : prisma.$transaction(limparMovimentos);
   }
 
-  const apuracoes = await prisma.apuracaoDiaria.findMany({
+  const apuracoes = await db.apuracaoDiaria.findMany({
     where: {
       servidorId,
       dataReferencia: {
@@ -291,11 +300,11 @@ export async function regerarBancoHorasMesService({
       dataReferencia: "asc",
     },
   });
-  const calendario = await carregarCalendarioInstitucionalPeriodo({
-    inicio,
-    fimExclusivo: fim,
-  });
-  const afastamentosSarh = await prisma.afastamentoSarh.findMany({
+  const calendario = await carregarCalendarioInstitucionalPeriodo(
+    { inicio, fimExclusivo: fim },
+    transacao,
+  );
+  const afastamentosSarh = await db.afastamentoSarh.findMany({
     where: {
       servidorId,
       ativo: true,
@@ -312,7 +321,7 @@ export async function regerarBancoHorasMesService({
     },
   });
 
-  return prisma.$transaction(async (tx) => {
+  const regerarMovimentos = async (tx: Prisma.TransactionClient) => {
     await tx.movimentoBancoHoras.deleteMany({
       where: {
         servidorId,
@@ -493,6 +502,8 @@ export async function regerarBancoHorasMesService({
         apuracao.dataReferencia,
         calendario,
         servidorId,
+        undefined,
+        transacao,
       );
       const minutosCreditoPendentes = Math.max(
         0,
@@ -1045,7 +1056,10 @@ export async function regerarBancoHorasMesService({
       movimentosCriados,
       saldo,
     };
-  });
+  };
+  return transacao
+    ? regerarMovimentos(transacao)
+    : prisma.$transaction(regerarMovimentos);
 }
 
 function metadadosClassificacaoBancoHoras(params: {
@@ -1101,8 +1115,9 @@ function compararCompetencias(
 async function recalcularSaldoAtual(
   servidorId: string,
   competenciaInicioControle: string,
+  db: Prisma.TransactionClient,
 ) {
-  const movimentos = await prisma.movimentoBancoHoras.findMany({
+  const movimentos = await db.movimentoBancoHoras.findMany({
     where: {
       servidorId,
     },
@@ -1115,7 +1130,7 @@ async function recalcularSaldoAtual(
     competenciaInicioControle,
   });
 
-  await prisma.bancoHorasSaldo.upsert({
+  await db.bancoHorasSaldo.upsert({
     where: {
       servidorId,
     },

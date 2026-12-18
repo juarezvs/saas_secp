@@ -1,5 +1,9 @@
 import { prisma } from "@/shared/infrastructure/database/prisma";
-import { prismaListagem } from "@/shared/infrastructure/database/prisma-listagem";
+import type { Prisma } from "@/generated/prisma/client";
+import {
+  prismaListagem,
+  whereOrganizacaoVisivelNaTransacao,
+} from "@/shared/infrastructure/database/prisma-listagem";
 
 type EscopoServidoresRecesso = {
   servidorIdsPermitidos?: string[];
@@ -138,9 +142,12 @@ export async function listarRecessosForensesNoPeriodo(
   params: {
     orgaoIdsPermitidos?: string[];
   } = {},
+  tx?: Prisma.TransactionClient,
 ) {
-  return prismaListagem.recessoForense.findMany({
+  const db = tx ?? prismaListagem;
+  return db.recessoForense.findMany({
     where: {
+      ...(tx && await whereOrganizacaoVisivelNaTransacao("RecessoForense", tx)),
       ...filtroOrgaosPermitidos(params.orgaoIdsPermitidos),
       status: {
         not: "CANCELADO",

@@ -96,6 +96,10 @@ export function GestorUnidadeForm({
             Unidade
           </label>
 
+          {unidadeFixaId && (
+            <input type="hidden" name="unidadeId" value={unidadeFixaId} />
+          )}
+
           <SearchableSelect
             id="unidadeId"
             name="unidadeId"
