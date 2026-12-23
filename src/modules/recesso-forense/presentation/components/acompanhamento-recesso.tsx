@@ -16,7 +16,11 @@ import {
   horas,
   periodo,
 } from "../../application/services/apuracao-recesso";
-import { previsao } from "../../application/services/previsao-recesso";
+import {
+  basesPrevisao,
+  previsao,
+} from "../../application/services/previsao-recesso";
+import { RubricasConsideradas } from "./rubricas-consideradas";
 import { HomologacaoRecessoPanel } from "./homologacao-recesso-panel";
 import { AtualizacaoRecesso } from "./atualizacao-recesso";
 import { resolverFusoHorarioServidor } from "@/modules/servidores/application/services/fuso-horario-servidor.service";
@@ -114,6 +118,7 @@ export async function AcompanhamentoRecesso({
       servidor: {
         select: {
           ...pessoa.select,
+          orgaoId: true,
           lotacoes: {
             where: { status: "ATIVO" },
             take: 1,
@@ -138,7 +143,18 @@ export async function AcompanhamentoRecesso({
     grupos.set(key, grupo);
   }
   const servidorId = { in: [...new Set(dias.map((d) => d.servidorId))] };
-  const [pontos, fechamentos] = await Promise.all([
+  const financeiro =
+    geral &&
+    (p.permissoes.some((x) =>
+      [
+        "recesso:gerenciar:global",
+        "recesso:gerenciar:seccional",
+        "recesso:folha:seccional",
+      ].includes(x),
+    ) ||
+      (p.permissoes.includes("recesso:relatorio:global") &&
+        !p.permissoes.includes("recesso:relatorio:seccional")));
+  const [pontos, fechamentos, bases] = await Promise.all([
     prisma.apuracaoDiaria.findMany({
       where: {
         servidorId,
@@ -155,6 +171,7 @@ export async function AcompanhamentoRecesso({
     prisma.homologacaoRecesso.findMany({
       where: { recessoId: id, servidorId },
     }),
+    homologar ? null : basesPrevisao(recesso.orgaoId, grupos),
   ]);
   const linhas: ReactElement[] = [];
   const deliberacoes = [];
@@ -194,6 +211,7 @@ export async function AcompanhamentoRecesso({
       recessoId: id,
       mesReferencia: mes,
     };
+    const base = bases?.get(key);
     const centavos =
       homologar || !chefiaId
         ? null
@@ -206,6 +224,7 @@ export async function AcompanhamentoRecesso({
               intervalo: periodo(ano, mes),
             },
             recesso.orgaoId,
+            base,
             servidor.lotacoes[0]?.unidadeId,
           );
 
@@ -245,15 +264,24 @@ export async function AcompanhamentoRecesso({
           ))}
         </dl>
         {!homologar && (
-          <p className="font-semibold">
-            Pecúnia prevista ·{" "}
-            {centavos === null
-              ? "Indisponível — confira a escala, a política e o contracheque"
-              : (centavos / 100).toLocaleString("pt-BR", {
-                  style: "currency",
-                  currency: "BRL",
-                })}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">
+              Pecúnia prevista ·{" "}
+              {centavos === null
+                ? "Indisponível — confira a escala, a política e o contracheque"
+                : (centavos / 100).toLocaleString("pt-BR", {
+                    style: "currency",
+                    currency: "BRL",
+                  })}
+            </p>
+            {(financeiro || eu?.id === servidor.id) && (
+              <RubricasConsideradas
+                servidor={nomeServidor(servidor) + " · " + servidor.matricula}
+                periodo={(mes === 12 ? "Dezembro" : "Janeiro") + " / " + ano}
+                base={base}
+              />
+            )}
+          </div>
         )}
         {r.excesso > 0 && (
           <p

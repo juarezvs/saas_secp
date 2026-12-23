@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { previsao } from "./previsao-recesso";
+import { basesPrevisao, previsao } from "./previsao-recesso";
 import type { MesRecesso } from "./fechamento-recesso";
 import { apurarRecesso } from "./apuracao-recesso";
 const { remuneracao, politica } = vi.hoisted(() => ({
@@ -7,12 +7,8 @@ const { remuneracao, politica } = vi.hoisted(() => ({
   politica: vi.fn(),
 }));
 vi.mock(
-  "@/modules/horas-extras/infrastructure/integrations/contracheque-remuneracao.provider",
-  () => ({
-    ContrachequeSarhRemuneracaoProvider: class {
-      obterVigenciasRemuneratorias = remuneracao;
-    },
-  }),
+  "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
+  () => ({ rubricasHorasExtrasSarh: remuneracao }),
 );
 vi.mock(
   "@/modules/horas-extras/application/services/calcular-autorizacao-horas-extras.service",
@@ -52,24 +48,46 @@ it("estima apenas a pecúnia limitada usando percentual, divisor e vigência do 
     divisorMinutes: 12000,
     rateRules: [{ dayType: "RECESSO", ratePercent: 100 }],
   });
-  remuneracao.mockResolvedValue([
-    {
-      id: "v",
-      inicio: "2027-01-01",
-      fim: "2027-01-31",
-      origem: "SARH",
-      remuneracaoBaseCentavos: 1000000,
-    },
-  ]);
-  expect(await previsao(r, "o")).toBe(60000);
+  const servidor = { orgaoId: "o", matricula: "am1" };
+  const linha = {
+    matricula: "AM1",
+    codigo: 1,
+    descricao: "A",
+    folha: "NORMAL",
+  };
+  remuneracao
+    .mockResolvedValueOnce([
+      { ...linha, valor: 8000.25 },
+      { ...linha, codigo: 2, valor: 1999.75 },
+    ])
+    .mockResolvedValueOnce([]);
+  const bases = await basesPrevisao(
+    "o",
+    new Map([
+      ["jan", [{ dataConvocacao: data, servidor }]],
+      ["dez", [{ dataConvocacao: new Date("2026-12-20"), servidor }]],
+      [
+        "fora",
+        [{ dataConvocacao: data, servidor: { orgaoId: "x", matricula: "X" } }],
+      ],
+    ]),
+  );
+  expect(remuneracao).toHaveBeenCalledWith("o", "2027-01", ["AM1"]);
+  expect(bases.get("dez")).toBeNull();
+  expect(bases.has("fora")).toBe(false);
+  const base = bases.get("jan");
+  expect(base?.rubricas.map((r) => r.centavos)).toEqual([800025, 199975]);
+  expect(await previsao(r, "o", base)).toBe(60000);
   expect(politica).toHaveBeenCalledWith({
     orgaoId: "o",
     unidadeId: "u",
     competencia: "2027-01",
   });
-  remuneracao.mockRejectedValueOnce(new Error("Sem contracheque"));
-  expect(await previsao(r, "o")).toBeNull();
   expect(
-    await previsao({ ...r, resumo: { ...resumo, pecunia: [] } }, "o"),
+    await previsao(r, "o", { ...base!, competencia: "2026-12" }),
+  ).toBeNull();
+  expect(await previsao(r, "o", null)).toBeNull();
+  expect(
+    await previsao({ ...r, resumo: { ...resumo, pecunia: [] } }, "o", null),
   ).toBe(0);
 });

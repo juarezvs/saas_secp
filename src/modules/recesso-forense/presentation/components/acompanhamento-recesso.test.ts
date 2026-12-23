@@ -28,6 +28,7 @@ vi.mock("@/modules/auth/application/services/escopo-orgao.service", () => ({
   obterEscopoOrgaoDaSessao: async () => ({ global: false, orgaoIds: [] }),
 }));
 vi.mock("../../application/services/previsao-recesso", () => ({
+  basesPrevisao: async () => new Map(),
   previsao: async () => 0,
 }));
 vi.mock("./atualizacao-recesso", () => ({ AtualizacaoRecesso: () => null }));
@@ -59,6 +60,7 @@ async function renderizar(homologar = false) {
 it("agrupa por servidor e ordena dezembro e janeiro com chefias e limites independentes", async () => {
   consulta.mockResolvedValue([dia("eu", true), dia("eu"), dia("outro")]);
   const html = await renderizar();
+  expect(html.match(/Rubricas Consideradas/g)).toHaveLength(2);
   expect(html.match(/<article/g)).toHaveLength(2);
   expect(html.match(/<section/g)).toHaveLength(4);
   expect(html).toMatch(
@@ -74,5 +76,6 @@ it("mantém a coluna de dezembro quando só há convocação em janeiro", async 
 });
 it("mantém a homologação separada por competência", async () => {
   consulta.mockResolvedValue([dia("eu"), dia("eu", true)]);
+  expect(await renderizar(true)).not.toContain("Rubricas Consideradas");
   expect((await renderizar(true)).match(/<article/g)).toHaveLength(2);
 });

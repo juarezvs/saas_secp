@@ -140,6 +140,62 @@ async function executar<T extends OracleRow>(
   return resultado.rows ?? [];
 }
 
+// Uma folha ordinária por matrícula. A subconsulta de incidências evita
+// multiplicar lançamentos quando há várias versões da descrição da rubrica.
+export async function rubricasHorasExtrasSarh(
+  orgaoId: string,
+  competencia: string,
+  matriculas: string[],
+) {
+  const { connection } = await conectar(orgaoId);
+  try {
+    const binds: Record<string, string> = { competencia };
+    const lista = matriculas.map((matricula, i) => {
+      binds["m" + i] = matricula;
+      return ":m" + i;
+    });
+    return await executar<{
+      matricula: string;
+      codigo: number;
+      descricao: string;
+      valor: number;
+      folha: string;
+    }>(connection, `
+      with folhas as (
+        select upper(c.codiserv) as mat, c.chave_folha, c.sequdepe, c.sequpa, c.descricao,
+               row_number() over (partition by upper(c.codiserv)
+                 order by c.chave_folha desc, c.sequdepe, c.sequpa) as posicao
+          from spddba01.sfpt_contracheque c
+         where upper(c.codiserv) in (${lista.join(",")})
+           and c.chave_folha >= to_date(:competencia, 'YYYY-MM')
+           and c.chave_folha < add_months(to_date(:competencia, 'YYYY-MM'), 1)
+           and (upper(c.descricao) like '%ORDIN%' or upper(c.descricao) like '%NORMAL%')
+      )
+      select f.mat as "matricula", f.descricao as "folha",
+             r.cod_rubrica as "codigo", r.des_rubrica as "descricao",
+             r.valor_rubrica as "valor"
+        from folhas f
+        join spddba01.sfpv_rubricas_contracheque r
+          on upper(r.codiserv) = f.mat and r.chave_folha = f.chave_folha
+         and r.sequdepe = f.sequdepe and (f.sequpa = 0 or r.sequpa = f.sequpa)
+       where f.posicao = 1 and r.tip_rubrica = 'R'
+         and r.cod_rubrica in (
+           select a.cod_incidencia from spddba01.admfpt20 a
+             join spddba01.admfpt10 t on t.cod_rubrica = a.cod_incidencia
+            where a.cod_rubrica = 114050 and t.tip_rubrica = 'R'
+              and a.dat_rubrica = (
+                select max(x.dat_rubrica) from spddba01.admfpt20 x
+                 where x.cod_rubrica = 114050
+                   and x.dat_rubrica < add_months(to_date(:competencia, 'YYYY-MM'), 1)
+              )
+         )
+       order by f.mat, r.cod_rubrica, r.sequencial
+    `, binds);
+  } finally {
+    await connection.close();
+  }
+}
+
 export async function listarCompetenciasContrachequeSarh(params: {
   matricula: string;
   orgaoId?: string | null;

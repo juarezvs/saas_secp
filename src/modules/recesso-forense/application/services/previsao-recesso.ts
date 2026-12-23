@@ -1,21 +1,90 @@
-import { ContrachequeSarhRemuneracaoProvider } from "@/modules/horas-extras/infrastructure/integrations/contracheque-remuneracao.provider";
+import { rubricasHorasExtrasSarh } from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
+import type { BaseFolha } from "./folha-recesso";
 import { obterPoliticaFinanceira } from "@/modules/horas-extras/application/services/calcular-autorizacao-horas-extras.service";
 import { calcularValorHorasExtras } from "@/modules/horas-extras/application/services/calcular-valor-horas-extras.service";
 import type { MesRecesso } from "./fechamento-recesso";
 
+export async function basesPrevisao(
+  orgaoId: string,
+  grupos: Map<
+    string,
+    {
+      dataConvocacao: Date;
+      servidor: {
+        orgaoId: string | null;
+        matricula: string;
+      };
+    }[]
+  >,
+) {
+  const meses = new Map<string, Map<string, string>>();
+  const bases = new Map<string, BaseFolha | null>();
+  for (const [key, [dia]] of grupos) {
+    if (dia.servidor.orgaoId !== orgaoId) continue;
+    const mes = dia.dataConvocacao.toISOString().slice(0, 7);
+    const pessoas = meses.get(mes) ?? new Map<string, string>();
+    pessoas.set(dia.servidor.matricula.trim().toUpperCase(), key);
+    meses.set(mes, pessoas);
+  }
+  for (const [competencia, pessoas] of meses) {
+    const matriculas = [...pessoas.keys()];
+    for (let i = 0; i < matriculas.length; i += 250) {
+      const lote = matriculas.slice(i, i + 250);
+      try {
+        const linhas = await rubricasHorasExtrasSarh(
+          orgaoId,
+          competencia,
+          lote,
+        );
+        for (const matricula of lote) bases.set(pessoas.get(matricula)!, null);
+        for (const linha of linhas) {
+          const key = pessoas.get(linha.matricula.trim());
+          if (!key) continue;
+          const base: BaseFolha = bases.get(key) ?? {
+            competencia,
+            descricao: linha.folha,
+            centavos: 0,
+            rubricas: [],
+          };
+          const centavos = Math.round(linha.valor * 100);
+          base.rubricas.push({
+            codigo: linha.codigo,
+            descricao: linha.descricao,
+            centavos,
+          });
+          base.centavos += centavos;
+          bases.set(key, base);
+        }
+      } catch {
+        // Um lote indisponível não deve impedir a consulta dos pontos.
+        console.warn("SARH indisponível para a base 114050", competencia);
+      }
+    }
+  }
+  return bases;
+}
+
 export async function previsao(
   r: MesRecesso,
   orgaoId: string,
+  base: BaseFolha | null | undefined,
   lotacao?: string,
 ) {
   const { pecunia } = r.resumo;
   if (!pecunia.length) return 0;
   const competencia = pecunia[0].data.slice(0, 7);
   try {
-    const vigenciasRemuneratorias =
-      await new ContrachequeSarhRemuneracaoProvider().obterVigenciasRemuneratorias(
-        { orgaoId, servidorId: r.chave.servidorId, competencia },
-      );
+    if (!base || base.competencia !== competencia || base.centavos <= 0)
+      return null;
+    const vigenciasRemuneratorias = [
+      {
+        id: `SARH:114050:${competencia}`,
+        inicio: `${competencia}-01`,
+        fim: `${competencia}-31`,
+        remuneracaoBaseCentavos: base.centavos,
+        origem: "SARH" as const,
+      },
+    ];
     const grupos = new Map<string, typeof pecunia>();
     for (const d of pecunia) {
       const unidade =
