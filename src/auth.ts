@@ -49,14 +49,17 @@ function agendarRotinasPosLogin(usuario: UsuarioAutenticado) {
 
     if (deveIniciarSarhLoginWorkerAutomatico()) {
       atualizacoesSarhLogin.push(
-        import(
-          "@/modules/integracoes/sarh/application/workers/sarh-login-sync-worker-runtime"
-        ).then((mod) => mod.garantirSarhLoginSyncWorkerAutomatico()),
+        import("@/modules/integracoes/sarh/application/workers/sarh-login-sync-worker-runtime").then(
+          (mod) => mod.garantirSarhLoginSyncWorkerAutomatico(),
+        ),
       );
     }
 
     Promise.all(atualizacoesSarhLogin).catch((error) => {
-      console.error("[SARH LOGIN] Falha ao enfileirar atualizacao SARH:", error);
+      console.error(
+        "[SARH LOGIN] Falha ao enfileirar atualizacao SARH:",
+        error,
+      );
     });
   }, 0);
 }
@@ -76,6 +79,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     Credentials({
       name: "Matrícula e senha",
       credentials: {
+        seccionalId: { label: "Seccional", type: "text" },
         matricula: {
           label: "Matrícula",
           type: "text",
@@ -99,11 +103,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null;
         }
 
-        agendarRotinasPosLogin(usuario);
+        if (!usuario.seccionalId) agendarRotinasPosLogin(usuario);
 
         return {
           id: usuario.id,
           name: usuario.nome,
+          seccionalId: usuario.seccionalId,
           email: usuario.email,
           matricula: usuario.matricula,
           tipo: usuario.tipo,
@@ -121,6 +126,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         };
 
         token.id = usuario.id;
+        token.seccionalId = usuario.seccionalId;
         token.matricula = usuario.matricula;
         token.nome = usuario.nome ?? usuario.name ?? "";
         token.tipo = usuario.tipo;
@@ -133,7 +139,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async session({ session, token }) {
       const usuarioAtual = await buscarUsuarioParaLoginPorMatricula(
         String(token.matricula),
+        { seccionalId: token.seccionalId },
       );
+      if (
+        String(token.matricula).toUpperCase().startsWith("JU") &&
+        (!usuarioAtual || usuarioAtual.id !== token.id)
+      )
+        throw new Error("Sessão de magistrado inválida.");
+      session.user.seccionalId = usuarioAtual?.seccionalId;
       const perfis = usuarioAtual?.perfis ?? [];
       const perfilAtivoToken = usuarioAtual?.perfilAtivo ?? null;
       const perfilAtivoCookie = await obterCodigoPerfilAtivoCookie();
@@ -152,7 +165,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       });
 
       session.user.id = usuarioAtual?.id ?? String(token.id);
-      session.user.matricula = usuarioAtual?.matricula ?? String(token.matricula);
+      session.user.matricula =
+        usuarioAtual?.matricula ?? String(token.matricula);
       session.user.nome = usuarioAtual?.nome ?? String(token.nome);
       session.user.tipo = usuarioAtual?.tipo ?? String(token.tipo);
       session.user.preferenciasAcessibilidade =

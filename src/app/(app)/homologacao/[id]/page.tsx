@@ -30,7 +30,11 @@ export default async function HomologacaoDetalhePage({
   const { id } = await params;
   const fechamento = await buscarFechamentoPorId(id);
 
-  if (!fechamento) {
+  if (
+    !fechamento ||
+    (permissao.seccionalId &&
+      fechamento.unidade.orgaoId !== permissao.seccionalId)
+  ) {
     notFound();
   }
 
@@ -79,6 +83,7 @@ export default async function HomologacaoDetalhePage({
   const fechamentoEstaAbaixoDaChefia = unidadesSubordinadas.includes(
     fechamento.unidadeId,
   );
+  if (permissao.seccionalId && !fechamentoEstaAbaixoDaChefia) notFound();
   const servidorIdsAbaixoDaChefia = fechamento.servidores
     .filter((item) =>
       item.servidor.lotacoes.some((lotacao) =>
@@ -125,18 +130,30 @@ export default async function HomologacaoDetalhePage({
         fechamentoId={fechamento.id}
         anoReferencia={fechamento.anoReferencia}
         mesReferencia={fechamento.mesReferencia}
-        servidores={fechamento.servidores}
+        servidores={
+          permissao.seccionalId
+            ? fechamento.servidores.filter(
+                (item) =>
+                  item.servidor.orgaoId === permissao.seccionalId &&
+                  servidorIdsAbaixoDaChefia.includes(item.servidorId),
+              )
+            : fechamento.servidores
+        }
         podeRegistrarDecisao={podeRegistrarDecisao}
         assinatura={{
           orgao:
-            resolverSeccionalAssinatura(servidorAssinante) ??
+            (permissao.seccionalId
+              ? permissao.orgaoSiglas?.[0]
+              : resolverSeccionalAssinatura(servidorAssinante)) ??
             permissao.orgaoSiglas?.[0] ??
             fechamento.unidade.sigla,
           assinante:
             permissao.usuarioNome ??
             permissao.usuarioMatricula ??
             "Usuário logado",
-          cargoFuncoes: montarOpcoesCargoFuncaoAssinatura(servidorAssinante),
+          cargoFuncoes: permissao.seccionalId
+            ? ["Magistrado"]
+            : montarOpcoesCargoFuncaoAssinatura(servidorAssinante),
         }}
         servidorIdsPermitidosDecisao={
           podeGerenciarGlobal ? undefined : servidorIdsAbaixoDaChefia

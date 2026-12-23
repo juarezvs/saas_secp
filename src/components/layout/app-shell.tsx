@@ -135,10 +135,14 @@ export async function AppShell({ children }: AppShellProps) {
   }
 
   const [usuarioAtualizado, servidor] = await Promise.all([
-    buscarUsuarioParaLoginPorMatricula(session.user.matricula),
+    buscarUsuarioParaLoginPorMatricula(session.user.matricula, {
+      seccionalId: session.user.seccionalId,
+    }),
     buscarServidorPorUsuarioId(session.user.id, session.user.matricula),
   ]);
-  const lotacaoAtual = servidor?.lotacoes[0];
+  const lotacaoAtual = session.user.seccionalId
+    ? undefined
+    : servidor?.lotacoes[0];
   const perfisNavegacao = usuarioAtualizado?.perfis.length
     ? usuarioAtualizado.perfis
     : session.user.perfis;
@@ -214,7 +218,10 @@ export async function AppShell({ children }: AppShellProps) {
   const orgaoInstitucional =
     lotacaoAtual?.unidade.orgao ?? perfilAtivo.orgaos?.[0] ?? null;
   const orgaoIdInstitucional =
-    servidor?.orgaoId ?? perfilAtivo.orgaos?.[0]?.id ?? null;
+    session.user.seccionalId ??
+    servidor?.orgaoId ??
+    perfilAtivo.orgaos?.[0]?.id ??
+    null;
   const regulamentacaoSeccional =
     await buscarRegulamentacaoPontoOrgao(orgaoIdInstitucional);
   const siglaLotacao = montarSiglaLotacao({

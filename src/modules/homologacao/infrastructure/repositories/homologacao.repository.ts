@@ -45,7 +45,7 @@ export function montarWhereFechamentosMensais(
     ...(params.unidadeIdsPermitidos && unidadeIdsPermitidos?.length === 0
       ? {
           unidadeId: {
-            in: ["__sem_unidades_permitidas__"],
+            in: [],
           },
         }
       : unidadeIdsPermitidos && unidadeIdsPermitidos.length > 0

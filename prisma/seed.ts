@@ -496,6 +496,9 @@ const CODIGOS_PERMISSOES_USUARIO_COM_USO_PRATICO = [
   "programacao-ferias:analisar:subordinados",
   "programacao-ferias:executar-sarh:seccional",
   "programacao-ferias:executar-sarh:global",
+  "recesso:folha:seccional",
+  "recesso:relatorio:seccional",
+  "recesso:relatorio:global",
   "recesso:aceitar:seccional",
   "recesso:consultar:global",
   "recesso:consultar:proprio",
@@ -1604,6 +1607,12 @@ const permissoesIniciais = [
     descricao: "Importar arquivos AFD de equipamentos biométricos.",
   },
   // Recesso forense
+  {
+    recurso: "recesso",
+    acao: "folha",
+    escopo: "seccional",
+    descricao: "Consultar a folha de recesso aceita pela SECAD na seccional.",
+  },
   {
     recurso: "recesso",
     acao: "gerenciar",

@@ -142,8 +142,8 @@ export async function salvarProjetoCampanha(db:PrismaClient,ctx:ContextoCampanha
    if(minutes<=0)throw new Error("Intervalo não possui minutos de trabalho.");
    if(type.dayType==="SABADO"&&input.ordinaryImpossibility.length<40)throw new Error("Justifique a impossibilidade de realizar o serviço nos dias úteis.");
    if((type.dayType==="DOMINGO"||type.dayType.startsWith("FERIADO"))&&input.ordinaryImpossibility.length<60)throw new Error("Demonstre a impossibilidade de realização nos dias úteis e analise a alternativa do sábado.");
-   const recessCall=type.dayType==="RECESSO"?await tx.convocadoRecesso.findFirst({where:{servidorId:employee.id,dataConvocacao:date,status:{not:"CANCELADO"},convocacao:{status:"PUBLICADA"}}}):null;
-   if(type.dayType==="RECESSO"&&!recessCall)throw new Error("Serviço no recesso exige convocação publicada vinculada ao servidor e à data.");
+   const recessCall=type.dayType==="RECESSO"?await tx.convocadoRecesso.findFirst({where:{servidorId:employee.id,dataConvocacao:date,status:{not:"CANCELADO"},recesso:{emConferencia:false,status:{not:"CANCELADO"}},convocacao:{status:"PUBLICADA"}}}):null;
+   if(type.dayType==="RECESSO"&&!recessCall)throw new Error("Serviço no recesso exige convocação publicada e liberada da conferência para o servidor e a data.");
    if(recessCall&&recessCall.minutosTrabalhados>0)throw new Error("Convocação já possui execução no módulo de recesso; concilie a origem para não processar duas vezes.");
    const binding=await jornadaDia(tx,employee.id,date,type.dayType);
    if(!binding)throw new Error(`Jornada vigente não encontrada para ${employee.matricula}.`);

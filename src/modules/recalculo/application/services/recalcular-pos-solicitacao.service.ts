@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { normalizarDataReferencia } from "@/modules/apuracao/application/services/calcular-tempo.service";
 import { resolverFusoHorarioServidorNoBanco } from "@/modules/servidores/application/services/fuso-horario-servidor.service";
@@ -29,11 +30,12 @@ function obterDataImpactada(solicitacao: {
   return normalizarDataReferencia(solicitacao.criadoEm);
 }
 
-export async function recalcularPosSolicitacaoService({
-  solicitacaoId,
-  usuarioIdAuditoria,
-}: RecalcularPosSolicitacaoParams) {
-  const solicitacao = await prisma.solicitacao.findUnique({
+export async function recalcularPosSolicitacaoService(
+  { solicitacaoId, usuarioIdAuditoria }: RecalcularPosSolicitacaoParams,
+  transacao?: Prisma.TransactionClient,
+) {
+  const db = transacao ?? prisma;
+  const solicitacao = await db.solicitacao.findUnique({
     where: {
       id: solicitacaoId,
     },
@@ -51,23 +53,26 @@ export async function recalcularPosSolicitacaoService({
 
   if (!solicitacao) {
     return {
-      sucesso: false,
+      sucesso: false as const,
       mensagem: "Solicitacao nao encontrada para recalculo.",
     };
   }
 
   if (solicitacao.status !== "DEFERIDA") {
     return {
-      sucesso: false,
+      sucesso: false as const,
       mensagem: "Somente solicitacoes deferidas geram recalculo automatico.",
     };
   }
 
   const dataImpactada = obterDataImpactada(solicitacao);
-  const fusoHorario = await resolverFusoHorarioServidorNoBanco({
-    servidorId: solicitacao.servidorId,
-    dataReferencia: dataImpactada,
-  });
+  const fusoHorario = await resolverFusoHorarioServidorNoBanco(
+    {
+      servidorId: solicitacao.servidorId,
+      dataReferencia: solicitacao.dataReferencia ?? solicitacao.dataInicio ?? dataImpactada,
+    },
+    db,
+  );
   const deveRecalcularApuracao =
     TIPOS_SOLICITACAO_COM_RECALCULO_APOS_DEFERIMENTO.includes(
       solicitacao.tipo as (typeof TIPOS_SOLICITACAO_COM_RECALCULO_APOS_DEFERIMENTO)[number],
@@ -75,42 +80,39 @@ export async function recalcularPosSolicitacaoService({
   const datasImpactadas = deveRecalcularApuracao
     ? listarDatasImpactadasSolicitacao(solicitacao, fusoHorario)
     : [];
+  if (deveRecalcularApuracao && datasImpactadas.length === 0) {
+    return {
+      sucesso: false as const,
+      mensagem: "A solicitação precisa de um período válido para recalcular a apuração.",
+    };
+  }
   const resultadosDias: Array<
     Awaited<ReturnType<typeof recalcularDiaServidorService>>
   > = [];
 
   for (const dataReferencia of datasImpactadas) {
     resultadosDias.push(
-      await recalcularDiaServidorService({
-        servidorId: solicitacao.servidorId,
-        dataReferencia,
-        usuarioIdAuditoria,
-        origem: "RECALCULO_POS_SOLICITACAO",
-      }),
+      await recalcularDiaServidorService(
+        {
+          servidorId: solicitacao.servidorId,
+          dataReferencia,
+          usuarioIdAuditoria,
+          origem: "RECALCULO_POS_SOLICITACAO",
+        },
+        transacao,
+      ),
     );
   }
 
   const resultadoDia = resultadosDias.length === 1 ? resultadosDias[0] : null;
-  const inicioPeriodo = normalizarDataReferencia(
-    solicitacao.dataInicio ?? dataImpactada,
-  );
-  const fimPeriodo = normalizarDataReferencia(solicitacao.dataFim ?? inicioPeriodo);
   const meses = new Map<string, { anoReferencia: number; mesReferencia: number }>();
-  const cursor = new Date(
-    Date.UTC(inicioPeriodo.getUTCFullYear(), inicioPeriodo.getUTCMonth(), 1),
-  );
-  const limite = new Date(
-    Date.UTC(fimPeriodo.getUTCFullYear(), fimPeriodo.getUTCMonth(), 1),
-  );
-
-  while (cursor <= limite) {
-    const anoReferencia = cursor.getUTCFullYear();
-    const mesReferencia = cursor.getUTCMonth() + 1;
+  for (const data of datasImpactadas.length > 0 ? datasImpactadas : [dataImpactada]) {
+    const anoReferencia = data.getUTCFullYear();
+    const mesReferencia = data.getUTCMonth() + 1;
     meses.set(`${anoReferencia}-${mesReferencia}`, {
       anoReferencia,
       mesReferencia,
     });
-    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
 
   const resultadosBanco: Array<{
@@ -122,16 +124,19 @@ export async function recalcularPosSolicitacaoService({
   for (const competencia of meses.values()) {
     resultadosBanco.push({
       ...competencia,
-      resultado: await regerarBancoHorasMesService({
-        servidorId: solicitacao.servidorId,
-        ...competencia,
-        usuarioIdAuditoria,
-        origem: "RECALCULO_POS_SOLICITACAO",
-      }),
+      resultado: await regerarBancoHorasMesService(
+        {
+          servidorId: solicitacao.servidorId,
+          ...competencia,
+          usuarioIdAuditoria,
+          origem: "RECALCULO_POS_SOLICITACAO",
+        },
+        transacao,
+      ),
     });
   }
 
-  await prisma.$transaction(async (tx) => {
+  const registrarRecalculo = async (tx: Prisma.TransactionClient) => {
     await tx.solicitacaoEvento.create({
       data: {
         solicitacaoId: solicitacao.id,
@@ -182,10 +187,15 @@ export async function recalcularPosSolicitacaoService({
         },
       },
     });
-  });
+  };
+  if (transacao) {
+    await registrarRecalculo(transacao);
+  } else {
+    await prisma.$transaction(registrarRecalculo);
+  }
 
   return {
-    sucesso: true,
+    sucesso: true as const,
     mensagem: "Recalculo pos-solicitacao executado com sucesso.",
     servidorId: solicitacao.servidorId,
     dataImpactada,

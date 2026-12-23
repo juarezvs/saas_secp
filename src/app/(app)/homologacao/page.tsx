@@ -1,3 +1,4 @@
+import { EntradasRecesso } from "@/modules/recesso-forense/presentation/components/entradas-recesso";
 import Link from "next/link";
 import { ShieldCheck, Eye } from "lucide-react";
 import { Breadcrumb } from "@/components/layout/breadcrumb";
@@ -170,14 +171,21 @@ export default async function HomologacaoPage({
       <Breadcrumb items={[{ label: "Homologação" }]} />
 
       <PageHeader
-          icon={ShieldCheck}
-          titulo="Fechamentos mensais"
-          descricao="Acompanhe fechamentos de frequência por unidade, competência, status e servidores vinculados."
-          artigo="Art. 16"
-          regraTitulo="Prazo de homologação"
-          regraDescricao="A chefia deve homologar mensalmente a frequência ate o segundo dia util do mês subsequente, permitindo a consolidacao do boletim de frequência."
+        icon={ShieldCheck}
+        titulo="Fechamentos mensais"
+        descricao="Acompanhe fechamentos de frequência por unidade, competência, status e servidores vinculados."
+        artigo="Art. 16"
+        regraTitulo="Prazo de homologação"
+        regraDescricao="A chefia deve homologar mensalmente a frequência ate o segundo dia util do mês subsequente, permitindo a consolidacao do boletim de frequência."
       />
 
+      {(acesso.seccionalId ||
+        acesso.permissoes.includes("recesso:homologar:chefia")) && (
+        <EntradasRecesso
+          usuarioId={acesso.usuarioId}
+          seccionalId={acesso.seccionalId}
+        />
+      )}
       <DataTableShell
         title="Fechamentos para homologação"
         description="Use a pesquisa geral ou filtre por competência, unidade e status."

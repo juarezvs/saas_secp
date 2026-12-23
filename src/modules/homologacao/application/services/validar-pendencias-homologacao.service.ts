@@ -1,3 +1,4 @@
+import { intervaloRecessoConvocado } from "@/modules/recesso-forense/application/services/intervalo-recesso";
 import {
   listarApuracoesServidorMes,
   listarHorasExtrasNaoAutorizadasMes,
@@ -31,18 +32,27 @@ export async function validarPendenciasHomologacaoServidor(params: {
   mesReferencia: number;
 }) {
   const [
-    apuracoes,
+    todasApuracoes,
     solicitacoesPendentes,
-    movimentosPendentes,
-    horasExtrasNaoAutorizadas,
+    todosMovimentos,
+    todasExtras,
     jornadas,
   ] = await Promise.all([
-      listarApuracoesServidorMes(params),
-      listarSolicitacoesPendentesServidorMes(params),
-      listarMovimentosPendentesBancoHorasMes(params),
-      listarHorasExtrasNaoAutorizadasMes(params),
-      listarJornadasServidorMes(params),
-    ]);
+    listarApuracoesServidorMes(params),
+    listarSolicitacoesPendentesServidorMes(params),
+    listarMovimentosPendentesBancoHorasMes(params),
+    listarHorasExtrasNaoAutorizadasMes(params),
+    listarJornadasServidorMes(params),
+  ]);
+  const intervalo = await intervaloRecessoConvocado(params);
+  const regular = (item: { dataReferencia: Date | null }) =>
+    !intervalo ||
+    !item.dataReferencia ||
+    item.dataReferencia < intervalo.gte ||
+    item.dataReferencia > intervalo.lte;
+  const apuracoes = todasApuracoes.filter(regular);
+  const movimentosPendentes = todosMovimentos.filter(regular);
+  const horasExtrasNaoAutorizadas = todasExtras.filter(regular);
   const cargaEsperada = await calcularCargaMensalEsperada({
     anoReferencia: params.anoReferencia,
     mesReferencia: params.mesReferencia,
@@ -58,7 +68,8 @@ export async function validarPendenciasHomologacaoServidor(params: {
     ]),
   );
   const diasUteisEsperadosSemApuracao = cargaEsperada.dias.filter(
-    (dia) => !apuracoesPorData.has(dia.dataReferencia.toISOString().slice(0, 10)),
+    (dia) =>
+      !apuracoesPorData.has(dia.dataReferencia.toISOString().slice(0, 10)),
   );
   const cargasDivergentes = cargaEsperada.dias.filter((dia) => {
     const apuracao = apuracoesPorData.get(
@@ -66,8 +77,7 @@ export async function validarPendenciasHomologacaoServidor(params: {
     );
 
     return (
-      apuracao &&
-      apuracao.cargaPrevistaMinutos !== dia.cargaPrevistaMinutos
+      apuracao && apuracao.cargaPrevistaMinutos !== dia.cargaPrevistaMinutos
     );
   });
 

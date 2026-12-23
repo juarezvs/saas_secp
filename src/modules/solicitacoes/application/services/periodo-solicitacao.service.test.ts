@@ -7,6 +7,13 @@ import {
 
 describe("periodo-solicitacao.service", () => {
   it("trata dataReferencia como data civil UTC ao calcular cobertura diaria", () => {
+    const dataReferencia = new Date("2026-06-01T00:00:00.000Z");
+    expect(
+      calcularMinutosCoberturaSolicitacaoNoDia({ dataReferencia }, dataReferencia, "America/Manaus"),
+    ).toBe(24 * 60);
+  });
+
+  it("calcula a cobertura de períodos no fuso do servidor", () => {
     const periodo = {
       dataInicio: new Date("2026-06-01T04:00:00.000Z"),
       dataFim: new Date("2026-06-04T04:00:00.000Z"),

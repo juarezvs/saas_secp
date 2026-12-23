@@ -1,3 +1,4 @@
+import { escopoDeChefia } from "@/modules/chefias/application/services/escopo-juiz";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { prismaListagem } from "@/shared/infrastructure/database/prisma-listagem";
 import { resolverFusoHorarioServidorNoBanco } from "@/modules/servidores/application/services/fuso-horario-servidor.service";
@@ -371,52 +372,109 @@ export async function listarMarcacoesDoServidorNoMes(params: {
   });
 
   const metadadosDasMarcacoes = marcacoes.map((marcacao) => {
-    return marcacao.metadados && typeof marcacao.metadados === "object" && !Array.isArray(marcacao.metadados)
-      ? marcacao.metadados as Record<string, unknown> : {};
+    return marcacao.metadados &&
+      typeof marcacao.metadados === "object" &&
+      !Array.isArray(marcacao.metadados)
+      ? (marcacao.metadados as Record<string, unknown>)
+      : {};
   });
   // Registros antigos podem guardar o vínculo apenas nos metadados.
-  const idsBrutasLegadas = [...new Set(metadadosDasMarcacoes.flatMap((metadados) => {
-    const id = metadados.marcacaoBrutaId;
-    return typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? [id] : [];
-  }))];
+  const idsBrutasLegadas = [
+    ...new Set(
+      metadadosDasMarcacoes.flatMap((metadados) => {
+        const id = metadados.marcacaoBrutaId;
+        return typeof id === "string" &&
+          /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
+          ? [id]
+          : [];
+      }),
+    ),
+  ];
   const brutasLegadas = idsBrutasLegadas.length
     ? await prismaListagem.marcacaoBruta.findMany({
         where: { id: { in: idsBrutasLegadas }, servidorId: params.servidorId },
-        select: { id: true, equipamentoId: true, equipamentoCodigo: true, arquivoAfd: { select: { equipamentoCodigo: true } } },
-      }) : [];
+        select: {
+          id: true,
+          equipamentoId: true,
+          equipamentoCodigo: true,
+          arquivoAfd: { select: { equipamentoCodigo: true } },
+        },
+      })
+    : [];
   const brutasPorId = new Map(brutasLegadas.map((bruta) => [bruta.id, bruta]));
   const referencias = marcacoes.map((marcacao, indice) => {
     const metadados = metadadosDasMarcacoes[indice];
-    const brutaLegada = typeof metadados.marcacaoBrutaId === "string" ? brutasPorId.get(metadados.marcacaoBrutaId) : undefined;
+    const brutaLegada =
+      typeof metadados.marcacaoBrutaId === "string"
+        ? brutasPorId.get(metadados.marcacaoBrutaId)
+        : undefined;
     return {
-      id: marcacao.marcacoesBrutas.find((bruta) => bruta.equipamentoId)?.equipamentoId
-        ?? marcacao.eventosEquipamentoBiometrico[0]?.equipamentoId
-        ?? brutaLegada?.equipamentoId,
-      codigo: marcacao.marcacoesBrutas.find((bruta) => bruta.equipamentoCodigo)?.equipamentoCodigo
-        ?? (typeof metadados.equipamentoCodigo === "string" ? metadados.equipamentoCodigo : undefined)
-        ?? brutaLegada?.equipamentoCodigo
-        ?? marcacao.marcacoesBrutas.find((bruta) => bruta.arquivoAfd?.equipamentoCodigo)?.arquivoAfd?.equipamentoCodigo
-        ?? brutaLegada?.arquivoAfd?.equipamentoCodigo,
+      id:
+        marcacao.marcacoesBrutas.find((bruta) => bruta.equipamentoId)
+          ?.equipamentoId ??
+        marcacao.eventosEquipamentoBiometrico[0]?.equipamentoId ??
+        brutaLegada?.equipamentoId,
+      codigo:
+        marcacao.marcacoesBrutas.find((bruta) => bruta.equipamentoCodigo)
+          ?.equipamentoCodigo ??
+        (typeof metadados.equipamentoCodigo === "string"
+          ? metadados.equipamentoCodigo
+          : undefined) ??
+        brutaLegada?.equipamentoCodigo ??
+        marcacao.marcacoesBrutas.find(
+          (bruta) => bruta.arquivoAfd?.equipamentoCodigo,
+        )?.arquivoAfd?.equipamentoCodigo ??
+        brutaLegada?.arquivoAfd?.equipamentoCodigo,
     };
   });
-  const ids = [...new Set(referencias.flatMap((ref) => ref.id ? [ref.id] : []))];
-  const codigos = [...new Set(referencias.flatMap((ref) => ref.codigo ? [ref.codigo] : []))];
-  const equipamentos = ids.length || codigos.length
-    ? await prismaListagem.equipamentoBiometrico.findMany({
-        where: { OR: [{ id: { in: ids } }, { codigo: { in: codigos } }] },
-        // Nunca enviar a configuração do equipamento, que contém credenciais, ao navegador.
-        select: { id: true, nome: true, codigo: true, ip: true, porta: true, localizacao: true, fabricante: true, modelo: true, numeroSerie: true },
-      }) : [];
-  const porId = new Map(equipamentos.map((equipamento) => [equipamento.id, equipamento]));
-  const porCodigo = new Map(equipamentos.map((equipamento) => [equipamento.codigo, equipamento]));
-  return marcacoes.map(({ marcacoesBrutas: _brutas, eventosEquipamentoBiometrico: _eventos, ...marcacao }, indice) => {
-    void _brutas;
-    void _eventos;
-    const ref = referencias[indice];
-    const equipamento = (ref.id ? porId.get(ref.id) : undefined)
-      ?? (ref.codigo ? porCodigo.get(ref.codigo) : undefined);
-    return { ...marcacao, equipamentoOrigem: equipamento ?? null };
-  });
+  const ids = [
+    ...new Set(referencias.flatMap((ref) => (ref.id ? [ref.id] : []))),
+  ];
+  const codigos = [
+    ...new Set(referencias.flatMap((ref) => (ref.codigo ? [ref.codigo] : []))),
+  ];
+  const equipamentos =
+    ids.length || codigos.length
+      ? await prismaListagem.equipamentoBiometrico.findMany({
+          where: { OR: [{ id: { in: ids } }, { codigo: { in: codigos } }] },
+          // Nunca enviar a configuração do equipamento, que contém credenciais, ao navegador.
+          select: {
+            id: true,
+            nome: true,
+            codigo: true,
+            ip: true,
+            porta: true,
+            localizacao: true,
+            fabricante: true,
+            modelo: true,
+            numeroSerie: true,
+          },
+        })
+      : [];
+  const porId = new Map(
+    equipamentos.map((equipamento) => [equipamento.id, equipamento]),
+  );
+  const porCodigo = new Map(
+    equipamentos.map((equipamento) => [equipamento.codigo, equipamento]),
+  );
+  return marcacoes.map(
+    (
+      {
+        marcacoesBrutas: _brutas,
+        eventosEquipamentoBiometrico: _eventos,
+        ...marcacao
+      },
+      indice,
+    ) => {
+      void _brutas;
+      void _eventos;
+      const ref = referencias[indice];
+      const equipamento =
+        (ref.id ? porId.get(ref.id) : undefined) ??
+        (ref.codigo ? porCodigo.get(ref.codigo) : undefined);
+      return { ...marcacao, equipamentoOrigem: equipamento ?? null };
+    },
+  );
 }
 
 type ListarServidoresParaEspelhoPontoParams = {
@@ -480,16 +538,20 @@ async function listarIdsUnidadesSubordinadasParaEspelho(params: {
     },
     select: {
       unidadeId: true,
+      servidor: { select: { matricula: true } },
+      unidade: { select: { orgaoId: true } },
     },
   });
 
-  const visitadas = new Set(gestores.map((gestor) => gestor.unidadeId));
+  const escopoChefia = await escopoDeChefia(gestores, params.usuarioId);
+  const visitadas = new Set(escopoChefia.ids);
   let fronteira = Array.from(visitadas);
 
   while (fronteira.length > 0) {
     const filhas = await prismaListagem.unidadeOrganizacional.findMany({
       where: {
         ativo: true,
+        ...(escopoChefia.orgaoId ? { orgaoId: escopoChefia.orgaoId } : {}),
         unidadePaiId: {
           in: fronteira,
         },

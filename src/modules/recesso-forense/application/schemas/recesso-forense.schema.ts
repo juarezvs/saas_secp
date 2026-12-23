@@ -35,6 +35,7 @@ export const recessoForenseSchema = z
 
 export const convocacaoRecessoSchema = z.object({
   recessoId: z.string().uuid("Recesso inválido."),
+  limiteDiario: z.iso.time({ precision: -1 }).refine((v) => v !== "00:00"),
   numeroPortaria: z
     .string()
     .trim()
@@ -88,10 +89,13 @@ export const convocadoRecessoLoteSchema = z
       .max(1440, "Minutos previstos inválidos."),
     observacao: z.string().trim().max(1000).optional().or(z.literal("")),
     anoRecesso: z.coerce.number().int(),
+    chefia12: z.string().uuid().or(z.literal("")),
+    chefia1: z.string().uuid().or(z.literal("")),
     diasConvocados: z
       .array(
         z.object({
-          dataConvocacao: z.string().min(10, "Data convocada inválida."),
+          dataConvocacao: z.iso.date(),
+          minutosPrevistos: z.number().int().min(1).max(1439),
           escolha: z.enum(["PECUNIA", "FOLGA"], {
             error: "Escolha pecúnia ou folga.",
           }),

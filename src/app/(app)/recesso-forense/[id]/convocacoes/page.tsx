@@ -1,9 +1,13 @@
+import { JuizesSarh } from "@/modules/chefias/presentation/components/juizes-sarh";
+import { filtroChefiaAtiva } from "@/modules/chefias/application/services/filtro-magistrado";
 import Link from "next/link";
+import {
+  minutosDoEspelho,
+  cargaConvocada,
+} from "@/modules/recesso-forense/application/services/apuracao-recesso";
+import { prisma } from "@/shared/infrastructure/database/prisma";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarRange } from "lucide-react";
 
-import { Breadcrumb } from "@/components/layout/breadcrumb";
-import { PageHeader } from "@/components/layout/page-header";
 import { obterEscopoOrgaoDaSessao } from "@/modules/auth/application/services/escopo-orgao.service";
 import { exigirUmaDasPermissoesOuRedirecionar } from "@/modules/auth/application/services/permissao.service";
 import { resolverEscopoServidoresRecesso } from "@/modules/recesso-forense/application/services/escopo-recesso-forense.service";
@@ -22,6 +26,11 @@ import { ConvocacoesRecessoPanel } from "@/modules/recesso-forense/presentation/
 type RecessoConvocacoesPageProps = {
   params: Promise<{ id: string }>;
   searchParams: Promise<{
+    janela?: string;
+    chefia?: string;
+    nova?: string;
+    lote?: string;
+    portaria?: string;
     convocacao?: string;
     servidor?: string;
   }>;
@@ -71,61 +80,129 @@ export default async function RecessoConvocacoesPage({
     notFound();
   }
 
-  const convocacaoSelecionada = podeGerenciarPortarias
-    ? (recesso.convocacoes.find(
-        (convocacao) => convocacao.id === filtros.convocacao,
-      ) ?? null)
-    : null;
+  const ids = [
+    ...new Set(
+      recesso.convocacoes
+        .filter((p) => p.status === "PUBLICADA")
+        .flatMap((p) =>
+          p.convocados
+            .filter((d) => d.status !== "CANCELADO")
+            .map((d) => d.servidor.id),
+        ),
+    ),
+  ];
+  const pontos = ids.length
+    ? await prisma.apuracaoDiaria.findMany({
+        where: {
+          servidorId: { in: ids },
+          dataReferencia: { gte: recesso.dataInicio, lte: recesso.dataFim },
+        },
+        select: {
+          servidorId: true,
+          dataReferencia: true,
+          primeiraEntrada: true,
+          ultimaSaida: true,
+          minutosTrabalhados: true,
+        },
+      })
+    : [];
+  const porDia = new Map(
+    pontos.map((p) => [
+      p.servidorId + ":" + p.dataReferencia.getTime(),
+      minutosDoEspelho(p),
+    ]),
+  );
+  const convocacoes = recesso.convocacoes.map((p) => ({
+    ...p,
+    convocados: p.convocados.map((d) => ({
+      ...d,
+      carga: cargaConvocada(
+        d,
+        p.limiteDiarioMinutos,
+        porDia.get(d.servidor.id + ":" + d.dataConvocacao.getTime()) ?? 0,
+      ),
+    })),
+  }));
+  const chefias = recesso.orgaoId
+    ? await prisma.servidor.findMany({
+        where: filtroChefiaAtiva(recesso.orgaoId),
+        select: {
+          id: true,
+          nomeFuncional: true,
+          matricula: true,
+          usuario: { select: { nome: true } },
+        },
+        orderBy: { usuario: { nome: "asc" } },
+      })
+    : [];
+  const convocacaoSelecionada =
+    podeGerenciarPortarias && !filtros.servidor
+      ? (recesso.convocacoes.find(
+          (convocacao) => convocacao.id === filtros.convocacao,
+        ) ?? null)
+      : null;
 
   return (
     <div className="space-y-6">
-      <Breadcrumb
-        items={[
-          { label: "Recesso forense", href: "/recesso-forense" },
-          {
-            label: String(recesso.ano),
-            href: `/recesso-forense/${recesso.id}`,
-          },
-          { label: "Convocações" },
-        ]}
-      />
-
-      <PageHeader
-        icon={CalendarRange}
-        titulo={`Convocacoes do recesso ${recesso.ano}`}
-        descricao="Cadastre portarias, servidores convocados por dia e chefia especifica do recesso."
-        artigo="Recesso forense"
-        regraTitulo="Convocação por data"
-        regraDescricao="O servidor pode ser convocado em dias específicos do período de 20/12 a 06/01, com escolha entre pecúnia e folga quando aplicável."
-        actions={
-          <Link
-            href={`/recesso-forense/${recesso.id}`}
-            className="inline-flex items-center justify-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold transition hover:bg-[var(--muted)]"
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            Voltar ao recesso
-          </Link>
-        }
-      />
-
-      {podeGerenciarPortarias && (
-        <ConvocacaoRecessoForm
-          key={convocacaoSelecionada?.id ?? "nova"}
-          recessoId={recesso.id}
-          action={
-            convocacaoSelecionada
-              ? atualizarConvocacaoRecessoAction
-              : criarConvocacaoRecessoAction
-          }
-          unidades={unidades}
-          servidores={servidores}
-          convocacao={convocacaoSelecionada ?? undefined}
-        />
+      {recesso.orgaoId && podeGerenciarPortarias && (
+        <JuizesSarh key={recesso.orgaoId} orgaoId={recesso.orgaoId} />
       )}
+      {!filtros.janela && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-[var(--card)] p-4 shadow-sm">
+          <div>
+            <h2 className="font-extrabold text-[#002f6c] dark:text-blue-200">
+              Portarias de Convocação do Recesso
+            </h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Cadastre a portaria original e as retificações antes de convocar
+              os servidores.
+            </p>
+          </div>
+          {podeGerenciarPortarias && (
+            <Link
+              className="rounded-xl bg-[#007a33] px-4 py-2 text-xs font-bold text-white"
+              href={`/recesso-forense/${id}/convocacoes?nova=1#portaria`}
+            >
+              + Nova portaria
+            </Link>
+          )}
+        </div>
+      )}
+      {podeGerenciarPortarias &&
+        (filtros.nova ||
+          convocacaoSelecionada ||
+          !recesso.convocacoes.length) && (
+          <div id="portaria" className="scroll-mt-24">
+            <ConvocacaoRecessoForm
+              key={convocacaoSelecionada?.id ?? "nova"}
+              recessoId={recesso.id}
+              action={
+                convocacaoSelecionada
+                  ? atualizarConvocacaoRecessoAction
+                  : criarConvocacaoRecessoAction
+              }
+              anteriores={recesso.convocacoes
+                .filter(
+                  (p) =>
+                    p.id !== convocacaoSelecionada?.id &&
+                    p.status === "PUBLICADA",
+                )
+                .map((p) => p.numeroPortaria)}
+              unidades={unidades}
+              servidores={chefias}
+              convocacao={convocacaoSelecionada ?? undefined}
+            />
+          </div>
+        )}
 
       <ConvocacoesRecessoPanel
-        recesso={recesso}
+        janela={filtros.janela}
+        mostrarLote={!!(filtros.portaria || filtros.lote)}
+        alterarChefiaDe={podeGerenciarPortarias ? filtros.chefia : undefined}
+        portariaInicial={filtros.portaria}
+        recesso={{ ...recesso, convocacoes }}
         servidores={servidores}
+        chefias={chefias}
         podeEditarPortaria={podeGerenciarPortarias}
         podeGerenciarConvocados={!escopoRecesso.perfilServidor}
         edicao={{

@@ -1,7 +1,8 @@
 "use client";
 
+import { horas } from "../../application/services/apuracao-recesso";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Loader2, Pencil, Save, UserPlus } from "lucide-react";
 import { SearchableSelect } from "@/components/ui";
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
@@ -24,6 +25,7 @@ type ServidorOption = {
 };
 
 type ConvocacaoRecessoFormProps = {
+  anteriores?: string[];
   recessoId: string;
   action: (
     state: RecessoFormState,
@@ -36,6 +38,7 @@ type ConvocacaoRecessoFormProps = {
     numeroPortaria: string;
     dataPortaria: Date | null;
     unidadeId: string | null;
+    limiteDiarioMinutos: number;
     chefiaResponsavelId: string | null;
     descricao: string | null;
   };
@@ -54,6 +57,7 @@ export function ConvocacaoRecessoForm({
   recessoId,
   action,
   unidades,
+  anteriores = [],
   servidores,
   convocacao,
 }: ConvocacaoRecessoFormProps) {
@@ -71,16 +75,23 @@ export function ConvocacaoRecessoForm({
     estado.campos?.unidadeId ?? convocacao?.unidadeId ?? "",
   );
   const chefiaResponsavelId = String(
-    estado.campos?.chefiaResponsavelId ??
-      convocacao?.chefiaResponsavelId ??
-      "",
+    estado.campos?.chefiaResponsavelId ?? convocacao?.chefiaResponsavelId ?? "",
   );
   const descricao = String(
     estado.campos?.descricao ?? convocacao?.descricao ?? "",
   );
 
+  const prefixo = descricao.match(/^\[RETIFICADORA(?: de ([^\]]+))?\]\s*/i);
+  const [retifica, setRetifica] = useState(Boolean(prefixo));
+  const [origem, setOrigem] = useState(prefixo?.[1] ?? "");
+  const [ementa, setEmenta] = useState(
+    descricao.slice(prefixo?.[0].length ?? 0),
+  );
   return (
-    <form action={formAction} className="rounded-xl border bg-[var(--card)] p-6 shadow-sm">
+    <form
+      action={formAction}
+      className="rounded-xl border bg-[var(--card)] p-6 shadow-sm"
+    >
       <input type="hidden" name="recessoId" value={recessoId} />
       {convocacao && (
         <input type="hidden" name="convocacaoId" value={convocacao.id} />
@@ -93,17 +104,69 @@ export function ConvocacaoRecessoForm({
           <UserPlus className="size-5 text-blue-900 dark:text-blue-300" />
         )}
         <h2 className="text-lg font-bold">
-          {editando ? "Editar portaria de convocação" : "Portaria de convocação"}
+          {editando
+            ? "Editar portaria de convocação"
+            : "Nova portaria de convocação"}
         </h2>
       </div>
 
+      {!editando && (
+        <p className="mt-2 text-sm">
+          Cadastre cada nova portaria, inclusive as de alteração, sem substituir
+          o ato anterior.
+        </p>
+      )}
       {estado.mensagem && (
         <p className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {estado.mensagem}
         </p>
       )}
 
+      <input
+        type="hidden"
+        name="descricao"
+        value={
+          (retifica
+            ? "[RETIFICADORA" + (origem ? " de " + origem : "") + "] "
+            : "") + ementa
+        }
+      />
       <div className="mt-5 grid gap-4 md:grid-cols-2">
+        <label className="text-sm font-semibold">
+          Natureza da portaria
+          <select
+            value={retifica ? "retificadora" : "original"}
+            onChange={(e) => setRetifica(e.target.value === "retificadora")}
+            className="mt-2 block h-11 w-full rounded-xl border bg-[var(--card)] px-3"
+          >
+            <option value="original">Portaria original</option>
+            <option value="retificadora">Portaria retificadora</option>
+          </select>
+        </label>
+        {retifica ? (
+          <label className="text-sm font-semibold">
+            Retifica qual portaria?
+            <select
+              className="mt-2 block h-11 w-full rounded-xl border bg-[var(--card)] px-3"
+              value={origem}
+              onChange={(e) => setOrigem(e.target.value)}
+            >
+              <option value="">Não informada</option>
+              {[
+                ...new Set([
+                  ...anteriores,
+                  ...(prefixo?.[1] ? [prefixo[1]] : []),
+                ]),
+              ].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <div />
+        )}
         <div className="space-y-2">
           <label htmlFor="numeroPortaria" className="text-sm font-semibold">
             Número da portaria
@@ -156,7 +219,10 @@ export function ConvocacaoRecessoForm({
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="chefiaResponsavelId" className="text-sm font-semibold">
+          <label
+            htmlFor="chefiaResponsavelId"
+            className="text-sm font-semibold"
+          >
             Chefia do recesso
           </label>
           <SearchableSelect
@@ -174,35 +240,53 @@ export function ConvocacaoRecessoForm({
         </div>
 
         <div className="space-y-2 md:col-span-2">
+          <label className="block text-sm font-semibold">
+            Limite diário por servidor
+            <input
+              className="ml-3 rounded-md border p-2"
+              type="time"
+              name="limiteDiario"
+              min="00:01"
+              required
+              defaultValue={String(
+                estado.campos?.limiteDiario ??
+                  horas(convocacao?.limiteDiarioMinutos ?? 420),
+              )}
+            />
+          </label>
           <label htmlFor="descricao" className="text-sm font-semibold">
-            Descrição
+            Ementa / Observação
           </label>
           <textarea
             id="descricao"
-            name="descricao"
+            onChange={(e) => setEmenta(e.target.value)}
             rows={3}
-            defaultValue={descricao}
+            value={ementa}
             className="w-full rounded-md border bg-[var(--card)] px-3 py-2 text-sm"
           />
         </div>
       </div>
 
       <div className="mt-5 flex justify-end gap-3">
-        {editando && (
+        {
           <Link
             href={`/recesso-forense/${recessoId}/convocacoes`}
             className="inline-flex items-center rounded-md border px-4 py-2 text-sm font-semibold transition hover:bg-[var(--muted)]"
           >
-            Cancelar edição
+            Cancelar
           </Link>
-        )}
+        }
         <button
           type="submit"
           disabled={pendente}
           className="inline-flex items-center gap-2 rounded-md bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950 disabled:opacity-70"
         >
-          {pendente ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-          {editando ? "Atualizar portaria" : "Criar convocação"}
+          {pendente ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Save className="size-4" />
+          )}
+          {editando ? "Atualizar portaria" : "Cadastrar nova portaria"}
         </button>
       </div>
     </form>

@@ -1,5 +1,9 @@
 import { prisma } from "@/shared/infrastructure/database/prisma";
-import { prismaListagem } from "@/shared/infrastructure/database/prisma-listagem";
+import type { Prisma } from "@/generated/prisma/client";
+import {
+  prismaListagem,
+  whereOrganizacaoVisivelNaTransacao,
+} from "@/shared/infrastructure/database/prisma-listagem";
 
 type EscopoServidoresRecesso = {
   servidorIdsPermitidos?: string[];
@@ -138,9 +142,13 @@ export async function listarRecessosForensesNoPeriodo(
   params: {
     orgaoIdsPermitidos?: string[];
   } = {},
+  tx?: Prisma.TransactionClient,
 ) {
-  return prismaListagem.recessoForense.findMany({
+  const db = tx ?? prismaListagem;
+  return db.recessoForense.findMany({
     where: {
+      ...(tx &&
+        (await whereOrganizacaoVisivelNaTransacao("RecessoForense", tx))),
       ...filtroOrgaosPermitidos(params.orgaoIdsPermitidos),
       status: {
         not: "CANCELADO",
@@ -274,6 +282,7 @@ export async function listarRecessosPorServidores(
       ],
     },
     include: {
+      orgao: { select: { sigla: true } },
       convocacoes: {
         where: {
           convocados: {
@@ -308,6 +317,13 @@ export async function listarEspelhoRecessoPorServidor(
   recessoId: string,
   servidorId: string,
 ) {
+  const pessoa = {
+    select: {
+      id: true,
+      nomeFuncional: true,
+      usuario: { select: { nome: true } },
+    },
+  };
   return prismaListagem.espelhoRecesso.findMany({
     where: {
       recessoId,
@@ -316,7 +332,8 @@ export async function listarEspelhoRecessoPorServidor(
     include: {
       convocado: {
         include: {
-          convocacao: true,
+          chefia: pessoa,
+          convocacao: { include: { chefiaResponsavel: pessoa } },
         },
       },
     },

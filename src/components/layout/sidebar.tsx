@@ -592,7 +592,7 @@ export const MENU_ITEMS: MenuItem[] = [
         href: "/recesso-forense",
         icon: CalendarRange,
         permissoes: [
-          "recesso:consultar:proprio",
+          "recesso:consultar:proprio", "recesso:relatorio:global", "recesso:relatorio:seccional", "recesso:folha:seccional",
           "recesso:consultar:global",
           "recesso:gerenciar:global",
           "recesso:homologar:chefia",
@@ -677,7 +677,7 @@ export const MENU_ITEMS: MenuItem[] = [
     href: "/recesso-forense",
     icon: CalendarRange,
     permissoes: [
-      "recesso:consultar:proprio",
+      "recesso:consultar:proprio", "recesso:relatorio:global", "recesso:relatorio:seccional", "recesso:folha:seccional",
       "recesso:consultar:global",
       "recesso:gerenciar:global",
       "recesso:homologar:chefia",

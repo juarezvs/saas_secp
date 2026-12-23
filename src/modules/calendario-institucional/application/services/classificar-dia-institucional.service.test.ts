@@ -183,6 +183,7 @@ describe("classificarDiaInstitucional", () => {
     expect(listarEventosCalendarioInstitucionalNoPeriodo).toHaveBeenCalledWith(
       new Date("2026-06-01T00:00:00.000Z"),
       new Date("2026-07-01T00:00:00.000Z"),
+      undefined,
     );
   });
 });

@@ -1,0 +1,117 @@
+import { expect, it, vi } from "vitest";
+import { filtrarFolha, folhaServidor, type PessoaFolha } from "./folha-recesso";
+import { csv, tabelasFolha, planilha } from "./exportar-folha";
+import { strFromU8, unzipSync } from "fflate";
+import { calcularBase } from "./base-folha";
+vi.mock(
+  "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
+  () => ({}),
+);
+const dia = {
+  data: "2026-12-22",
+  escolha: "PECUNIA",
+  previsto: 360,
+  trabalhado: 480,
+  portaria: "A & B",
+  chefia: "Chefia",
+  status: "ACEITO_SECAD",
+  fluxo: "ACEITO_SECAD",
+};
+const p: PessoaFolha = {
+  id: "1",
+  nome: "João",
+  matricula: "AM001",
+  unidade: "SJAM",
+  cargo: "Técnico",
+  base: {
+    centavos: 1000000,
+    competencia: "2026-12",
+    descricao: "Ordinária",
+    rubricas: [],
+  },
+  dias: [
+    dia,
+    { ...dia, data: "2026-12-23", escolha: "FOLGA", trabalhado: 5 },
+    { ...dia, data: "2026-12-24", trabalhado: 0 },
+    { ...dia, data: "2026-12-25", escolha: "FOLGA", trabalhado: 0 },
+    {
+      ...dia,
+      data: "2027-01-02",
+      trabalhado: 30,
+      status: "HOMOLOGADO",
+      fluxo: "HOMOLOGADO",
+    },
+  ],
+};
+it("consolida o aceite por competência, limita o excesso e não paga faltas", () => {
+  const [l] = filtrarFolha([p], 100, 0, true, false, "joao");
+  expect(l).toMatchObject({
+    minPecunia: 360,
+    pecunia: 1,
+    dezembro: 60000,
+    janeiro: 0,
+    total: 60000,
+    folgas: 1,
+    minFolga: 5,
+  });
+  expect(l.dias).toHaveLength(4);
+  expect(filtrarFolha([p], 100, 1, true, false, "")).toHaveLength(0);
+  expect(filtrarFolha([p], 100, 1, false, false, "001")[0].total).toBe(5000);
+});
+it("não libera dia nem competência isoladamente sem o outro aceite", () => {
+  const falha = {
+    ...p,
+    dias: [
+      { ...dia, fluxo: "PENDENTE" },
+      { ...dia, status: "FECHADO" },
+    ],
+  };
+  expect(filtrarFolha([falha], 100, 0, true, false, "")).toEqual([]);
+});
+it("isola horas previstas e crédito extra de folgas na simulação", () => {
+  const sim = folhaServidor(p, 100, true);
+  expect(sim).toMatchObject({
+    total: 125000,
+    folgas: 2,
+    folgasComAdicional: 4,
+  });
+  expect(folhaServidor(p, 100, false)).toMatchObject({
+    total: 65000,
+    folgas: 1,
+  });
+  expect(folhaServidor({ ...p, base: null }, 100, false).total).toBeNull();
+});
+it("calcula base bruta com precedência para total explícito e exclui descontos", () => {
+  const item = {
+    descricao: "Vencimento",
+    valor: 1000,
+    codigo: 1,
+    sequencial: 0,
+    tipo: "R",
+    prazo: null,
+    anoReferencia: null,
+    mesReferencia: null,
+  };
+  const itens = [
+    item,
+    { ...item, tipo: "D" },
+    { ...item, descricao: "LÍQUIDO" },
+  ];
+  expect(calcularBase(itens).centavos).toBe(100000);
+  expect(
+    calcularBase([...itens, { ...item, descricao: "BRUTO", valor: 2000 }])
+      .centavos,
+  ).toBe(200000);
+});
+it("exporta duas abas e restringe o relatório de folga", () => {
+  const linhas = filtrarFolha([p], 100, 0, true, false, "");
+  const tabelas = tabelasFolha(linhas, "ACEITO SECAD", 100, true, false);
+  const zip = unzipSync(planilha(tabelas));
+  expect(strFromU8(zip["xl/worksheets/sheet2.xml"])).toContain("A &amp; B");
+  expect(strFromU8(zip["xl/workbook.xml"])).toContain("Memória diária");
+  expect(csv(tabelas.Consolidado)).not.toContain("Dias projetados");
+  expect(csv([["=1+1"]])).toContain("'=1+1");
+  expect(
+    csv(tabelasFolha(linhas, "SECAP", 100, false, false).Consolidado),
+  ).not.toContain("Base (R$)");
+});

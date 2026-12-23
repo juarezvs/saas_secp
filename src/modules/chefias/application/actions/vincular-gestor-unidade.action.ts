@@ -1,5 +1,6 @@
 "use server";
 
+import { filtroChefiaAtiva } from "../services/filtro-magistrado";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { obterEscopoOrgaoDaSessao } from "@/modules/auth/application/services/escopo-orgao.service";
@@ -54,8 +55,12 @@ export async function vincularGestorUnidadeAction(
       select: { orgaoId: true },
     }),
     prisma.servidor.findUnique({
-      where: { id: parsed.data.servidorId },
-      select: { orgaoId: true },
+      where: {
+        id: parsed.data.servidorId,
+        ativo: true,
+        usuario: { ativo: true },
+      },
+      select: { orgaoId: true, matricula: true },
     }),
   ]);
 
@@ -67,10 +72,26 @@ export async function vincularGestorUnidadeAction(
     };
   }
 
+  const juiz = servidor.matricula.startsWith("JU");
+  if (
+    juiz &&
+    !(await prisma.servidor.findFirst({
+      where: {
+        id: parsed.data.servidorId,
+        ...filtroChefiaAtiva(unidade.orgaoId),
+      },
+      select: { id: true },
+    }))
+  )
+    return {
+      sucesso: false,
+      mensagem: "Consulte o juiz ativo no SARH desta seccional.",
+      campos: dados,
+    };
   if (
     !escopoOrgao.global &&
     (!escopoOrgao.orgaoIds.includes(unidade.orgaoId) ||
-      !escopoOrgao.orgaoIds.includes(servidor.orgaoId))
+      (!juiz && !escopoOrgao.orgaoIds.includes(servidor.orgaoId)))
   ) {
     return {
       sucesso: false,

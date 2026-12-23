@@ -13,7 +13,7 @@ const statusLabel = {
   convocado: "Convocado",
   fechado: "Fechado pelo servidor",
   homologado: "Homologado pela chefia",
-  aceito: "Aceito pela SECAD",
+  aceito: "Autorizado pela SECAD",
 };
 
 export function PeriodoRecessoCard({ periodo }: PeriodoRecessoCardProps) {
@@ -22,12 +22,19 @@ export function PeriodoRecessoCard({ periodo }: PeriodoRecessoCardProps) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <CalendarRange className="size-5 text-secp-blue-700" aria-hidden="true" />
+            <CalendarRange
+              className="size-5 text-secp-blue-700"
+              aria-hidden="true"
+            />
             <h2 className="text-lg font-semibold">{periodo.titulo}</h2>
           </div>
-          <p className="mt-2 text-sm text-muted-foreground">{periodo.intervalo}</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {periodo.intervalo}
+          </p>
         </div>
-        <Badge variant={periodo.status === "homologado" ? "homologado" : "pendente"}>
+        <Badge
+          variant={periodo.status === "homologado" ? "homologado" : "pendente"}
+        >
           {statusLabel[periodo.status]}
         </Badge>
       </div>
@@ -56,4 +63,3 @@ function Resumo({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-

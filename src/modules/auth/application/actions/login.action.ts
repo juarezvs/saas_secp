@@ -16,10 +16,11 @@ export type LoginActionState = {
 
 export async function loginAction(
   _estadoAnterior: LoginActionState,
-  formData: FormData
+  formData: FormData,
 ): Promise<LoginActionState> {
   const dados = {
     matricula: String(formData.get("matricula") ?? ""),
+    seccionalId: String(formData.get("seccionalId") ?? ""),
     senha: String(formData.get("senha") ?? ""),
   };
 
@@ -41,6 +42,7 @@ export async function loginAction(
 
     await signIn("credentials", {
       matricula: parsed.data.matricula,
+      seccionalId: parsed.data.seccionalId,
       senha: parsed.data.senha,
       redirectTo: "/dashboard",
     });

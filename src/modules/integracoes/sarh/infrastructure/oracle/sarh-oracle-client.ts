@@ -50,7 +50,9 @@ type SarhFiltroMatricula = {
 
 function filtroOracleMatriculas(matriculas: string[]) {
   const normalizadas = Array.from(
-    new Set(matriculas.map((item) => item.trim().toUpperCase()).filter(Boolean)),
+    new Set(
+      matriculas.map((item) => item.trim().toUpperCase()).filter(Boolean),
+    ),
   );
 
   if (normalizadas.length === 0) {
@@ -156,6 +158,18 @@ export class SarhOracleClient {
     `);
 
     return rows;
+  }
+
+  async listarJuizesAtivos(matricula?: string) {
+    return this.query<{ matricula: string; nome: string }>(
+      `
+      select upper(trim(nu_matr_servidor)) as "matricula",max(trim(no_servidor)) as "nome"
+      from sarh.serv_pessoal
+      where flag_ativo=1 and upper(nu_matr_servidor) like 'JU%' and no_servidor is not null
+        and (:matricula is null or upper(trim(nu_matr_servidor))=:matricula)
+      group by upper(trim(nu_matr_servidor)) order by 2`,
+      { matricula: matricula ?? null },
+    );
   }
 
   async buscarServidores(
@@ -788,7 +802,9 @@ export class SarhOracleClient {
     }));
   }
 
-  async buscarChefias(filtro: SarhFiltroMatricula = {}): Promise<SarhChefiaDto[]> {
+  async buscarChefias(
+    filtro: SarhFiltroMatricula = {},
+  ): Promise<SarhChefiaDto[]> {
     const rows = await this.query<OracleRow>(
       `
       select
@@ -850,7 +866,10 @@ export class SarhOracleClient {
         )
       order by l.lota_sigla_lotacao, hifc.hifc_fcon_categ_func_conf desc, f.nfun_dsc_funcao
       `,
-      { siglaLocalidade: this.siglaLocalidade, matricula: filtro.matricula?.trim().toUpperCase() || null },
+      {
+        siglaLocalidade: this.siglaLocalidade,
+        matricula: filtro.matricula?.trim().toUpperCase() || null,
+      },
     );
 
     return rows
@@ -876,7 +895,9 @@ export class SarhOracleClient {
       }));
   }
 
-  async buscarSubstituicoes(filtro: SarhFiltroMatricula = {}): Promise<SarhSubstituicaoFuncaoDto[]> {
+  async buscarSubstituicoes(
+    filtro: SarhFiltroMatricula = {},
+  ): Promise<SarhSubstituicaoFuncaoDto[]> {
     const rows = await this.query<OracleRow>(
       `
       with movimentacao_vigente as (
@@ -1078,7 +1099,10 @@ export class SarhOracleClient {
         or upper(substr("substitutoMatricula", 1, 2)) || ltrim(substr("substitutoMatricula", 3), '0') = :matricula)
       order by "dataInicio" desc nulls last, "origemTabela", "id"
       `,
-      { siglaLocalidade: this.siglaLocalidade, matricula: filtro.matricula?.trim().toUpperCase() || null },
+      {
+        siglaLocalidade: this.siglaLocalidade,
+        matricula: filtro.matricula?.trim().toUpperCase() || null,
+      },
     );
 
     return rows.map((row) => ({
@@ -1150,7 +1174,8 @@ export class SarhOracleClient {
         const descricao = String(row.descricao ?? "").trim();
         const localidadeDescricao =
           this.extrairLocalidadeDescricaoCalendario(descricao);
-        const uf = this.toStringOrNull(row.uf) ?? localidadeDescricao?.uf ?? null;
+        const uf =
+          this.toStringOrNull(row.uf) ?? localidadeDescricao?.uf ?? null;
         const municipio =
           this.toStringOrNull(row.municipio) ??
           localidadeDescricao?.municipio ??

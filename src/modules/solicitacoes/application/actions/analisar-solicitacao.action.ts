@@ -338,11 +338,16 @@ export async function analisarSolicitacaoAction(
     }
   }
 
+  let resultadoRecalculo;
   try {
-    await prisma.$transaction(async (tx) => {
+    resultadoRecalculo = await prisma.$transaction(async (tx) => {
       let dadosResultado: JsonInputValue | undefined;
 
       if (novoStatus === "DEFERIDA") {
+        const chaveServidor = `deferimento-solicitacao:${solicitacaoAtual.servidorId}`;
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(hashtextextended(${chaveServidor}, 0))
+        `;
         const procedimento = await validarERegistrarProcedimentoFrequencia({
           tx,
           categoria: categoriaProcedimentoSolicitacao(solicitacaoAtual.tipo),
@@ -388,36 +393,36 @@ export async function analisarSolicitacaoAction(
           justificativaAnalise: parsed.data.justificativaAnalise,
         });
 
-        if (!efeito.efeitosAplicados) {
+        if (!efeito.efeitosAplicados && !efeito.aplicarNoRecalculo) {
           throw new EfeitoSolicitacaoError(efeito.mensagem);
         }
 
-        dadosResultado = converterParaJsonInput(efeito);
         dadosResultado = converterParaJsonInput({
-          ...(dadosResultado &&
-          typeof dadosResultado === "object" &&
-          !Array.isArray(dadosResultado)
-            ? dadosResultado
-            : { efeito: dadosResultado ?? null }),
+          ...efeito,
+          efeitosAplicados: true,
           procedimentoFrequenciaId: procedimento.procedimento.id,
           procedimentoFrequenciaExecucaoId: procedimento.execucao?.id ?? null,
           procedimentoFrequenciaCodigo: procedimento.procedimento.codigo,
         });
 
-        await tx.solicitacaoEvento.create({
-          data: {
-            solicitacaoId,
-            usuarioId: session.user.id,
-            tipo: "EFEITO_APLICADO",
-            descricao: efeito.mensagem,
-            metadados: dadosResultado ?? {},
-          },
-        });
+        if (efeito.efeitosAplicados) {
+          await tx.solicitacaoEvento.create({
+            data: {
+              solicitacaoId,
+              usuarioId: session.user.id,
+              tipo: "EFEITO_APLICADO",
+              descricao: efeito.mensagem,
+              metadados: dadosResultado ?? {},
+            },
+          });
+        }
       }
 
-      await tx.solicitacao.update({
+      const atualizacao = await tx.solicitacao.updateMany({
         where: {
           id: solicitacaoId,
+          status: solicitacaoAtual.status,
+          atualizadoEm: solicitacaoAtual.atualizadoEm,
         },
         data: {
           status: novoStatus,
@@ -427,6 +432,12 @@ export async function analisarSolicitacaoAction(
           dadosResultado,
         },
       });
+
+      if (atualizacao.count === 0) {
+        throw new EfeitoSolicitacaoError(
+          "A solicitação foi alterada durante a análise. Atualize a página e confira o status.",
+        );
+      }
 
       await tx.solicitacaoEvento.create({
         data: {
@@ -471,11 +482,26 @@ export async function analisarSolicitacaoAction(
           },
         },
       });
-    });
+
+      if (novoStatus !== "DEFERIDA") {
+        return null;
+      }
+
+      const recalculo = await recalcularPosSolicitacaoService(
+        { solicitacaoId, usuarioIdAuditoria: session.user.id },
+        tx,
+      );
+      if (!recalculo.sucesso) {
+        throw new EfeitoSolicitacaoError(recalculo.mensagem);
+      }
+
+      return recalculo;
+    }, { timeout: 60_000 });
   } catch (error) {
     if (
       error instanceof ProcedimentoFrequenciaError ||
-      error instanceof EfeitoSolicitacaoError
+      error instanceof EfeitoSolicitacaoError ||
+      error instanceof PeriodoHomologadoError
     ) {
       return {
         sucesso: false,
@@ -484,17 +510,18 @@ export async function analisarSolicitacaoAction(
       };
     }
 
+    if (novoStatus === "DEFERIDA") {
+      console.error("Falha ao concluir o deferimento da solicitação", solicitacaoId, error);
+      return {
+        sucesso: false,
+        mensagem:
+          "Não foi possível concluir o deferimento e o recálculo. Confira o status da solicitação antes de tentar novamente.",
+        campos: parsed.data,
+      };
+    }
+
     throw error;
   }
-
-  const resultadoRecalculo =
-    novoStatus === "DEFERIDA" &&
-    deveRecalcularPosDeferimento(solicitacaoAtual.tipo)
-      ? await recalcularPosSolicitacaoService({
-          solicitacaoId,
-          usuarioIdAuditoria: session.user.id,
-        })
-      : null;
 
   revalidatePath("/solicitacoes");
   revalidatePath(`/solicitacoes/${solicitacaoId}`);
@@ -515,7 +542,7 @@ export async function analisarSolicitacaoAction(
     sucesso: true,
     mensagem:
       novoStatus === "DEFERIDA"
-        ? "Solicitacao deferida e recalculo executado com sucesso."
+        ? "Solicitação deferida. A apuração e o banco de horas foram recalculados."
         : novoStatus === "INDEFERIDA"
           ? "Solicitacao indeferida com sucesso."
           : "Solicitacao devolvida para ajustes com sucesso.",

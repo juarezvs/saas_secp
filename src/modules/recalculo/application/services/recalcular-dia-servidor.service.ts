@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { calcularApuracaoDiaria } from "@/modules/apuracao/application/services/calcular-apuracao-diaria.service";
 import { normalizarDataReferencia } from "@/modules/apuracao/application/services/calcular-tempo.service";
@@ -10,6 +11,7 @@ import {
   type CalendarioInstitucionalPrecarregado,
 } from "@/modules/calendario-institucional/application/services/classificar-dia-institucional.service";
 import { normalizarMarcacoesSemIntervaloService } from "@/modules/marcacoes/application/services/normalizar-marcacoes-sem-intervalo.service";
+import { dataHoraLocalParaUtc } from "@/modules/marcacoes/application/services/data-marcacao.service";
 import { buscarRegulamentacaoPontoServidor } from "@/modules/regulamentacao-ponto/application/services/regulamentacao-ponto.service";
 import { resolverFusoHorarioUnidade } from "@/modules/servidores/application/services/fuso-horario-servidor.service";
 import { servidorExigeDedicacaoIntegral } from "@/modules/jornadas/application/services/dedicacao-integral.service";
@@ -29,6 +31,7 @@ export type RecalcularDiaServidorParams = {
 
 export async function recalcularDiaServidorService(
   params: RecalcularDiaServidorParams,
+  transacao?: Prisma.TransactionClient,
 ) {
   const {
     servidorId,
@@ -36,16 +39,17 @@ export async function recalcularDiaServidorService(
     usuarioIdAuditoria,
     origem = "RECALCULO_SERVICO",
   } = params;
+  const db = transacao ?? prisma;
 
   const dataNormalizada = normalizarDataReferencia(dataReferencia);
   const fimDoDia = new Date(dataNormalizada);
   fimDoDia.setUTCDate(fimDoDia.getUTCDate() + 1);
 
   if (!params.ignorarBloqueioHomologacao) {
-    await verificarPeriodoHomologado({
-      servidorId,
-      dataReferencia: dataNormalizada,
-    });
+    await verificarPeriodoHomologado(
+      { servidorId, dataReferencia: dataNormalizada },
+      db,
+    );
   }
 
   const [
@@ -54,11 +58,10 @@ export async function recalcularDiaServidorService(
     lotacaoVigente,
     servidor,
     dispensaAdministrativa,
-    solicitacoesDeferidas,
     diaInstitucional,
   ] =
     await Promise.all([
-      prisma.marcacao.findMany({
+      db.marcacao.findMany({
         where: {
           servidorId,
           dataReferencia: dataNormalizada,
@@ -71,7 +74,7 @@ export async function recalcularDiaServidorService(
         },
       }),
 
-      prisma.jornadaServidor.findFirst({
+      db.jornadaServidor.findFirst({
         where: {
           servidorId,
           ativo: true,
@@ -114,7 +117,7 @@ export async function recalcularDiaServidorService(
           dataInicio: "desc",
         },
       }),
-      prisma.lotacao.findFirst({
+      db.lotacao.findFirst({
         where: {
           servidorId,
           status: "ATIVO",
@@ -173,7 +176,7 @@ export async function recalcularDiaServidorService(
           dataInicio: "desc",
         },
       }),
-      prisma.servidor.findUnique({
+      db.servidor.findUnique({
         where: {
           id: servidorId,
         },
@@ -189,7 +192,7 @@ export async function recalcularDiaServidorService(
           },
         },
       }),
-      prisma.dispensaPontoServidor.findFirst({
+      db.dispensaPontoServidor.findFirst({
         where: {
           servidorId,
           status: "ATIVO",
@@ -218,42 +221,12 @@ export async function recalcularDiaServidorService(
           dataFim: true,
         },
       }),
-      prisma.solicitacao.findMany({
-        where: {
-          servidorId,
-          status: "DEFERIDA",
-          tipo: {
-            in: [...TIPOS_SOLICITACAO_COM_EFEITO_APURACAO],
-          },
-          OR: [
-            {
-              dataReferencia: dataNormalizada,
-            },
-            {
-              dataInicio: {
-                lt: fimDoDia,
-              },
-              dataFim: {
-                gte: dataNormalizada,
-              },
-            },
-          ],
-        },
-        select: {
-          id: true,
-          tipo: true,
-          titulo: true,
-          descricao: true,
-          dataReferencia: true,
-          dataInicio: true,
-          dataFim: true,
-          dadosSolicitados: true,
-        },
-      }),
       classificarDiaInstitucional(
         dataNormalizada,
         params.calendario,
         servidorId,
+        undefined,
+        transacao,
       ),
     ]);
 
@@ -261,7 +234,46 @@ export async function recalcularDiaServidorService(
     lotacaoVigente?.unidade ?? null,
   );
   const fusoHorario = resolverFusoHorarioUnidade(lotacaoVigente?.unidade);
-  const regulamentacao = await buscarRegulamentacaoPontoServidor(servidorId);
+  const [regulamentacao, solicitacoesDeferidas] = await Promise.all([
+    buscarRegulamentacaoPontoServidor(servidorId, db),
+    db.solicitacao.findMany({
+      where: {
+        servidorId,
+        status: "DEFERIDA",
+        tipo: { in: [...TIPOS_SOLICITACAO_COM_EFEITO_APURACAO] },
+        OR: [
+          { dataReferencia: dataNormalizada },
+          {
+            dataReferencia: null,
+            dataInicio: {
+              lt: dataHoraLocalParaUtc({
+                dataReferencia: fimDoDia,
+                hora: "00:00",
+                fusoHorario,
+              }),
+            },
+            dataFim: {
+              gt: dataHoraLocalParaUtc({
+                dataReferencia: dataNormalizada,
+                hora: "00:00",
+                fusoHorario,
+              }),
+            },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        tipo: true,
+        titulo: true,
+        descricao: true,
+        dataReferencia: true,
+        dataInicio: true,
+        dataFim: true,
+        dadosSolicitados: true,
+      },
+    }),
+  ]);
   const servidorDedicacaoIntegral = servidorExigeDedicacaoIntegral({
     descricaoCargoServidor:
       [
@@ -277,7 +289,7 @@ export async function recalcularDiaServidorService(
     lotacaoVigente?.unidade?.equipamentosBiometricos.length ?? null;
   const quantidadeEquipamentosAtivosOrgao =
     quantidadeEquipamentosAtivosUnidade === 0 && servidor?.orgaoId
-      ? await prisma.equipamentoBiometrico.count({
+      ? await db.equipamentoBiometrico.count({
           where: {
             ativo: true,
             orgaoId: servidor.orgaoId,
@@ -368,7 +380,7 @@ export async function recalcularDiaServidorService(
 
   const marcacoesNormalizadas =
     jornadaServidor && !jornadaServidor.jornada.exigeIntervalo
-      ? await normalizarMarcacoesSemIntervaloService(prisma, marcacoes)
+      ? await normalizarMarcacoesSemIntervaloService(db, marcacoes)
       : marcacoes;
 
   const calculoBase = calcularApuracaoDiaria({
@@ -459,7 +471,7 @@ export async function recalcularDiaServidorService(
       ]
     : calculo.ocorrencias;
 
-  const apuracao = await prisma.$transaction(async (tx) => {
+  const persistirApuracao = async (tx: Prisma.TransactionClient) => {
     const apuracaoAtualizada = await tx.apuracaoDiaria.upsert({
       where: {
         servidorId_dataReferencia: {
@@ -630,7 +642,10 @@ export async function recalcularDiaServidorService(
     }
 
     return apuracaoAtualizada;
-  });
+  };
+  const apuracao = transacao
+    ? await persistirApuracao(transacao)
+    : await prisma.$transaction(persistirApuracao);
 
   return {
     apuracao,

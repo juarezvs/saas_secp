@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 
 export class PeriodoHomologadoError extends Error {
@@ -16,17 +17,17 @@ export class PeriodoHomologadoError extends Error {
   }
 }
 
-export async function verificarPeriodoHomologado(params: {
-  servidorId: string;
-  dataReferencia: Date;
-}) {
+export async function verificarPeriodoHomologado(
+  params: { servidorId: string; dataReferencia: Date },
+  db: Pick<Prisma.TransactionClient, "homologacaoServidorMes"> = prisma,
+) {
   const anoReferencia = params.dataReferencia.getUTCFullYear();
   const mesReferencia = params.dataReferencia.getUTCMonth() + 1;
 
   const inicio = new Date(Date.UTC(anoReferencia, mesReferencia - 1, 1));
   const fim = new Date(Date.UTC(anoReferencia, mesReferencia, 1));
 
-  const homologacao = await prisma.homologacaoServidorMes.findFirst({
+  const homologacao = await db.homologacaoServidorMes.findFirst({
     where: {
       servidorId: params.servidorId,
       status: {

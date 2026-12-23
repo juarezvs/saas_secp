@@ -74,13 +74,13 @@ export function resolverFusoHorarioServidor(
   return resolverFusoHorarioUnidade(servidor?.lotacoes?.[0]?.unidade);
 }
 
-export async function resolverFusoHorarioServidorNoBanco(params: {
-  servidorId: string;
-  dataReferencia?: Date;
-}) {
+export async function resolverFusoHorarioServidorNoBanco(
+  params: { servidorId: string; dataReferencia?: Date },
+  db: Pick<typeof prisma, "lotacao"> = prisma,
+) {
   const dataReferencia = params.dataReferencia;
 
-  const lotacao = await prisma.lotacao.findFirst({
+  const lotacao = await db.lotacao.findFirst({
     where: {
       servidorId: params.servidorId,
       status: "ATIVO",

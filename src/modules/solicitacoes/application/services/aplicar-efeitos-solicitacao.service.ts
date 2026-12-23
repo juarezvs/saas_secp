@@ -10,7 +10,10 @@ import {
 import { resolverFusoHorarioUnidade } from "@/modules/servidores/application/services/fuso-horario-servidor.service";
 import { buscarRegulamentacaoPontoServidor } from "@/modules/regulamentacao-ponto/application/services/regulamentacao-ponto.service";
 
-import { listarDatasImpactadasSolicitacao } from "./periodo-solicitacao.service";
+import {
+  listarDatasImpactadasSolicitacao,
+  TIPOS_SOLICITACAO_COM_EFEITO_APURACAO,
+} from "./periodo-solicitacao.service";
 
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 
@@ -104,7 +107,13 @@ async function calcularMinutosFolgaBancoHoras(params: {
   let total = 0;
 
   for (const dataReferencia of datas) {
-    const classificacao = await classificarDiaInstitucional(dataReferencia);
+    const classificacao = await classificarDiaInstitucional(
+      dataReferencia,
+      undefined,
+      undefined,
+      undefined,
+      params.tx,
+    );
 
     if (!classificacao.contaComoDiaUtil || !classificacao.geraApuracaoRegular) {
       continue;
@@ -165,6 +174,8 @@ async function calcularTrabalhoDiaEspecial(params: {
     dataReferencia,
     undefined,
     params.servidorId,
+    undefined,
+    params.tx,
   );
 
   if (!TIPOS_DIA_ELEGIVEIS_CONVERSAO.has(classificacao.tipo)) {
@@ -231,7 +242,13 @@ async function calcularExcedenteDia(params: {
   }
 
   const [classificacaoDia, regulamentacao] = await Promise.all([
-    classificarDiaInstitucional(dataReferencia, undefined, params.servidorId),
+    classificarDiaInstitucional(
+      dataReferencia,
+      undefined,
+      params.servidorId,
+      undefined,
+      params.tx,
+    ),
     buscarRegulamentacaoPontoServidor(params.servidorId, params.tx),
   ]);
   const minutos = calcularExcedenteElegivelBancoHoras({
@@ -513,11 +530,19 @@ export async function aplicarEfeitosSolicitacaoDeferida(params: {
     };
   }
 
+  if (TIPOS_SOLICITACAO_COM_EFEITO_APURACAO.some((tipo) => tipo === solicitacao.tipo)) {
+    return {
+      efeitosAplicados: false,
+      aplicarNoRecalculo: true,
+      mensagem: "Efeito aplicado pelo recálculo da apuração diária.",
+    };
+  }
+
   if (solicitacao.tipo !== "AJUSTE_PONTO") {
     return {
       efeitosAplicados: false,
       mensagem:
-        "Tipo de solicitação deferido sem efeito automático nesta etapa. Será tratado em módulo específico.",
+        "Este tipo de solicitação não tem um efeito de deferimento configurado.",
     };
   }
 

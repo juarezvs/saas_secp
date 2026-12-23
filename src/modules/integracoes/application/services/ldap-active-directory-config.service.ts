@@ -163,6 +163,37 @@ export async function obterConfiguracaoLdapActiveDirectory(
     : fallback;
 }
 
+// Para JU, nenhum endereço, domínio ou segredo pode vir do AD de outra seccional.
+export async function configuracaoAdExclusiva(orgaoId: string) {
+  const integracao = await prisma.integracaoSistema.findFirst({
+    where: { tipo: "LDAP", orgaoId, orgao: { ativo: true } },
+    orderBy: { atualizadoEm: "desc" },
+  });
+  if (!integracao || !integracao.ativo || integracao.status !== "ATIVA")
+    return null;
+  const modo = lerString(
+    normalizarConfiguracao(integracao.configuracao),
+    "modoAutenticacao",
+  );
+  if (modo !== "LDAP_BIND" && modo !== "HTTP_AD_API") return null;
+  const config = await montarConfiguracaoDaIntegracao(integracao, {
+    orgaoId,
+    nome: "AD",
+    ativo: false,
+    modoAutenticacao: modo,
+    ldapUrl: "",
+    authUrl: "",
+    dominio: "",
+    baseDn: "",
+    bindDn: "",
+    bindPassword: "",
+    userDnPattern: "",
+    searchFilter: "(sAMAccountName={{matricula}})",
+    timeoutMs: LDAP_TIMEOUT_PADRAO_MS,
+  });
+  return configuracaoEstaOperacional(config) ? config : null;
+}
+
 export async function obterConfiguracaoLdapActiveDirectoryFormulario(
   orgaoId?: string | null,
 ): Promise<LdapActiveDirectoryConfig> {
