@@ -98,7 +98,7 @@ RUN groupadd --system --gid 1001 nodejs \
 RUN mkdir -p /app/.storage/relatorios /app/.storage/solicitacoes \
   && chown -R nextjs:nodejs /app/.storage
 
-COPY --from=builder /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/oracledb ./node_modules/oracledb
