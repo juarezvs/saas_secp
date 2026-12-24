@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { RubricasConsideradas } from "./rubricas-consideradas";
+import type { BaseFolha } from "../../application/services/folha-recesso";
+import { use, useEffect, useState, type ReactNode } from "react";
 import {
   horas,
+  diasDeFolga,
   type apurarRecesso,
 } from "../../application/services/apuracao-recesso";
 import {
@@ -17,6 +20,45 @@ const cores: Record<string, string> = {
   Falta: "bg-red-600",
 };
 
+export function DemonstrativoFinanceiro({
+  resumo,
+  agora,
+  turno,
+  valores,
+  servidor,
+  periodo,
+}: {
+  resumo: ReturnType<typeof apurarRecesso>;
+  agora: number;
+  turno: RelogioRecesso | null;
+  valores: Promise<{
+    centavos: number | null;
+    taxa: number | null;
+    base: BaseFolha | null | undefined;
+  }>;
+  servidor: string | null;
+  periodo: string;
+}) {
+  const { centavos, taxa, base } = use(valores);
+  return (
+    <DemonstrativoRecesso
+      resumo={resumo}
+      valor={centavos}
+      homologar={false}
+      agora={agora}
+      turno={turno && { ...turno, taxa }}
+    >
+      {servidor && (
+        <RubricasConsideradas
+          servidor={servidor}
+          periodo={periodo}
+          base={base}
+        />
+      )}
+    </DemonstrativoRecesso>
+  );
+}
+
 export function DemonstrativoRecesso({
   resumo,
   valor,
@@ -24,6 +66,7 @@ export function DemonstrativoRecesso({
   agora,
   homologar,
   children,
+  carregando,
 }: {
   resumo: ReturnType<typeof apurarRecesso>;
   valor: number | null;
@@ -31,6 +74,7 @@ export function DemonstrativoRecesso({
   agora: number;
   homologar: boolean;
   children?: ReactNode;
+  carregando?: boolean;
 }) {
   const [instante, atualizar] = useState(() => (turno ? Date.now() : agora));
   useEffect(() => {
@@ -52,7 +96,7 @@ export function DemonstrativoRecesso({
           ["Previstas", horas(r.previsto)],
           ["Trabalhadas", horas(r.real)],
           ["Computadas", horas(r.valido)],
-          ["Dias de folga", String(r.folgas)],
+          ["Folgas previstas", diasDeFolga(r.folgas) + " dia(s)"],
           [
             "Horas em pecúnia",
             horas(r.pecunia.reduce((n, d) => n + d.valido, 0)),
@@ -64,6 +108,12 @@ export function DemonstrativoRecesso({
           </div>
         ))}
       </dl>
+      {r.dias.some((d) => d.escolha === "FOLGA") && (
+        <p className="text-sm">
+          Folga em dobro · {r.folgas} dia(s) trabalhado(s) com opção por folga ×
+          2 = {diasDeFolga(r.folgas)} dia(s) previstos.
+        </p>
+      )}
       {!homologar && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold tabular-nums">
@@ -74,12 +124,14 @@ export function DemonstrativoRecesso({
               ? " em tempo real"
               : ""}{" "}
             ·{" "}
-            {centavos === null
-              ? "Indisponível — confira a escala, a política e o contracheque"
-              : (centavos / 100).toLocaleString("pt-BR", {
-                  style: "currency",
-                  currency: "BRL",
-                })}
+            {carregando
+              ? "Consultando o SARH…"
+              : centavos === null
+                ? "Indisponível — confira a escala, a política e o contracheque"
+                : (centavos / 100).toLocaleString("pt-BR", {
+                    style: "currency",
+                    currency: "BRL",
+                  })}
           </p>
           {children}
         </div>

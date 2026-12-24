@@ -11,6 +11,7 @@ import { RecessoForenseDashboardReal } from "@/modules/recesso-forense/presentat
 import { resolverEscopoServidoresRecesso } from "@/modules/recesso-forense/application/services/escopo-recesso-forense.service";
 import {
   listarRecessosForenses,
+  obterIdRecessoAtual,
   listarRecessosPorServidores,
 } from "@/modules/recesso-forense/infrastructure/repositories/recesso-forense.repository";
 
@@ -46,19 +47,15 @@ export default async function RecessoForensePage({
         />
       </div>
     );
-  const escopoRecesso = await resolverEscopoServidoresRecesso(permissao);
-  const escopoOrgao = await obterEscopoOrgaoDaSessao();
+  const [escopoRecesso, escopoOrgao] = await Promise.all([
+    resolverEscopoServidoresRecesso(permissao),
+    obterEscopoOrgaoDaSessao(),
+  ]);
   const orgaoIdsPermitidos = escopoRecesso.restrito
     ? escopoRecesso.orgaoIdsPermitidos
     : escopoOrgao.global
       ? undefined
       : escopoOrgao.orgaoIds;
-  const recessos = escopoRecesso.restrito
-    ? await listarRecessosPorServidores(
-        escopoRecesso.servidorIdsPermitidos ?? [],
-        { orgaoIdsPermitidos },
-      )
-    : await listarRecessosForenses({ orgaoIdsPermitidos });
   const podeGerenciar =
     usuarioPossuiPermissaoNoPerfil(
       permissao.perfilAtivoCodigo,
@@ -82,10 +79,8 @@ export default async function RecessoForensePage({
     folha &&
     !podeGerenciar &&
     !tem("consultar:global", "consultar:seccional", "aceitar:seccional");
-  const atual =
-    recessos.find((r) => !["CANCELADO", "FECHADO"].includes(r.status)) ??
-    recessos[0];
-  if (!grade && !busca && !status && atual && !escopoRecesso.restrito) {
+  if (!grade && !busca && !status && !escopoRecesso.restrito) {
+    const id = await obterIdRecessoAtual(orgaoIdsPermitidos);
     const aba =
       podeGerenciar || tem("convocacao:global")
         ? "convocacoes"
@@ -94,8 +89,14 @@ export default async function RecessoForensePage({
           : folha
             ? "folha"
             : "acompanhamento";
-    redirect("/recesso-forense/" + atual.id + "/" + aba);
+    if (id) redirect("/recesso-forense/" + id + "/" + aba);
   }
+  const recessos = escopoRecesso.restrito
+    ? await listarRecessosPorServidores(
+        escopoRecesso.servidorIdsPermitidos ?? [],
+        { orgaoIdsPermitidos },
+      )
+    : await listarRecessosForenses({ orgaoIdsPermitidos });
   if (!escopoRecesso.perfilServidor)
     return (
       <div className="space-y-4">

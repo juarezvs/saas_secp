@@ -1,8 +1,44 @@
+import { cache } from "react";
 import { rubricasHorasExtrasSarh } from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
 import type { BaseFolha } from "./folha-recesso";
 import { obterPoliticaFinanceira } from "@/modules/horas-extras/application/services/calcular-autorizacao-horas-extras.service";
 import { calcularValorHorasExtras } from "@/modules/horas-extras/application/services/calcular-valor-horas-extras.service";
 import type { MesRecesso } from "./fechamento-recesso";
+
+// Uma política por unidade e mês durante a renderização, inclusive no relógio.
+const politicaDoMes = cache(
+  (orgaoId: string, unidadeId: string, competencia: string) =>
+    obterPoliticaFinanceira({ orgaoId, unidadeId, competencia }),
+);
+
+// Apenas a prévia reutiliza lotes idênticos durante as atualizações do ponto.
+// Sem persistência em disco. A folha e as exportações usam consultas novas.
+type Lote = ReturnType<typeof rubricasHorasExtrasSarh>;
+const recentes = new Map<string, { expira: number; consulta: Lote }>();
+function consultarLote(
+  orgaoId: string,
+  competencia: string,
+  lote: string[],
+  previa: boolean,
+) {
+  if (!previa) return rubricasHorasExtrasSarh(orgaoId, competencia, lote);
+  const chave = JSON.stringify([orgaoId, competencia, lote]);
+  const agora = Date.now();
+  for (const [id, item] of recentes)
+    if (item.expira <= agora) recentes.delete(id);
+  const anterior = recentes.get(chave);
+  if (anterior) return anterior.consulta;
+  if (recentes.size >= 32) recentes.delete(recentes.keys().next().value!);
+  const consulta = rubricasHorasExtrasSarh(orgaoId, competencia, lote);
+  recentes.set(chave, { expira: agora + 60000, consulta });
+  const limpar = () => {
+    if (recentes.get(chave)?.consulta === consulta) recentes.delete(chave);
+  };
+  consulta.then((linhas) => {
+    if (!linhas.length) limpar();
+  }, limpar);
+  return consulta;
+}
 
 export async function basesPrevisao(
   orgaoId: string,
@@ -16,6 +52,7 @@ export async function basesPrevisao(
       };
     }[]
   >,
+  previa = false,
 ) {
   const meses = new Map<string, Map<string, string>>();
   const bases = new Map<string, BaseFolha | null>();
@@ -26,40 +63,53 @@ export async function basesPrevisao(
     pessoas.set(dia.servidor.matricula.trim().toUpperCase(), key);
     meses.set(mes, pessoas);
   }
-  for (const [competencia, pessoas] of meses) {
-    const matriculas = [...pessoas.keys()];
-    for (let i = 0; i < matriculas.length; i += 250) {
-      const lote = matriculas.slice(i, i + 250);
-      try {
-        const linhas = await rubricasHorasExtrasSarh(
-          orgaoId,
-          competencia,
-          lote,
-        );
-        for (const matricula of lote) bases.set(pessoas.get(matricula)!, null);
-        for (const linha of linhas) {
-          const key = pessoas.get(linha.matricula.trim());
-          if (!key) continue;
-          const base: BaseFolha = bases.get(key) ?? {
+  await Promise.all(
+    [...meses].map(async ([competencia, pessoas]) => {
+      const matriculas = [...pessoas.keys()].sort();
+      for (let i = 0; i < matriculas.length; i += 250) {
+        const lote = matriculas.slice(i, i + 250);
+        try {
+          const linhas = await consultarLote(
+            orgaoId,
             competencia,
-            descricao: linha.folha,
-            centavos: 0,
-            rubricas: [],
-          };
-          const centavos = Math.round(linha.valor * 100);
-          base.rubricas.push({
-            codigo: linha.codigo,
-            descricao: linha.descricao,
-            centavos,
-          });
-          base.centavos += centavos;
-          bases.set(key, base);
+            lote,
+            previa,
+          );
+          for (const matricula of lote)
+            bases.set(pessoas.get(matricula)!, null);
+          for (const linha of linhas) {
+            const key = pessoas.get(linha.matricula.trim().toUpperCase());
+            if (!key) continue;
+            const base: BaseFolha = bases.get(key) ?? {
+              competencia,
+              descricao: linha.folha,
+              centavos: 0,
+              rubricas: [],
+            };
+            const centavos = Math.round(linha.valor * 100);
+            base.rubricas.push({
+              codigo: linha.codigo,
+              descricao: linha.descricao,
+              centavos,
+            });
+            base.centavos += centavos;
+            bases.set(key, base);
+          }
+        } catch {
+          // Um lote indisponível não deve impedir a consulta dos pontos.
+          console.warn("SARH indisponível para a base 114050", competencia);
         }
-      } catch {
-        // Um lote indisponível não deve impedir a consulta dos pontos.
-        console.warn("SARH indisponível para a base 114050", competencia);
       }
-    }
+    }),
+  );
+  // Uma função isolada não substitui uma base de incidências indisponível.
+  for (const [key, base] of bases) {
+    if (
+      base &&
+      (base.centavos <= 0 ||
+        !base.rubricas.some((r) => r.codigo < 111111 || r.codigo > 111130))
+    )
+      bases.set(key, null);
   }
   return bases;
 }
@@ -96,11 +146,7 @@ export async function previsao(
     }
     let valor = 0;
     for (const [unidadeId, dias] of grupos) {
-      const politica = await obterPoliticaFinanceira({
-        orgaoId,
-        unidadeId,
-        competencia,
-      });
+      const politica = await politicaDoMes(orgaoId, unidadeId, competencia);
       valor += calcularValorHorasExtras({
         vigenciasRemuneratorias,
         divisorMinutos: politica.divisorMinutes,
@@ -138,11 +184,7 @@ export async function taxaRecessoPorSegundo(
   )
     return null;
   try {
-    const politica = await obterPoliticaFinanceira({
-      orgaoId,
-      unidadeId,
-      competencia,
-    });
+    const politica = await politicaDoMes(orgaoId, unidadeId, competencia);
     const regras = politica.rateRules.filter((r) => r.dayType === "RECESSO");
     const percentual = Number(regras[0]?.ratePercent);
     if (

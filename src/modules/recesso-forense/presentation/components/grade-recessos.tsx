@@ -111,6 +111,17 @@ export function GradeRecessos({
         : homologar
           ? "/homologacao"
           : "/acompanhamento");
+  function antecipar(acao: string) {
+    const rota = cadastro + acao + "=" + unico?.id;
+    const carregar = () => {
+      if (unico) router.prefetch?.(rota);
+    };
+    return {
+      onMouseEnter: carregar,
+      onFocus: carregar,
+      onTouchStart: carregar,
+    };
+  }
   function marcar(id: string) {
     setMarcados((atual) =>
       atual.includes(id) ? atual.filter((v) => v !== id) : [...atual, id],
@@ -236,6 +247,7 @@ export function GradeRecessos({
           {gestor && (
             <>
               <button
+                {...antecipar("editar")}
                 className={btn}
                 disabled={!unico}
                 onClick={() => router.push(cadastro + "editar=" + unico?.id)}
@@ -244,6 +256,7 @@ export function GradeRecessos({
                 Editar
               </button>
               <button
+                {...antecipar("clonar")}
                 className={btn}
                 disabled={!unico}
                 onClick={() => router.push(cadastro + "clonar=" + unico?.id)}
@@ -256,6 +269,7 @@ export function GradeRecessos({
           {convocar && (
             <>
               <button
+                {...antecipar("portarias")}
                 className={btn}
                 disabled={!unico}
                 onClick={() => router.push(cadastro + "portarias=" + unico?.id)}
@@ -264,6 +278,7 @@ export function GradeRecessos({
                 Portarias
               </button>
               <button
+                {...antecipar("servidores")}
                 className={btn}
                 disabled={!unico?.portarias}
                 onClick={() =>
@@ -435,7 +450,12 @@ export function GradeRecessos({
                       </Link>
                     )}
                     {folha && (
-                      <Link prefetch={false} href={base + r.id + "/folha"}>
+                      <Link
+                        onMouseEnter={() =>
+                          router.prefetch?.(base + r.id + "/folha")
+                        }
+                        href={base + r.id + "/folha"}
+                      >
                         Folha
                       </Link>
                     )}

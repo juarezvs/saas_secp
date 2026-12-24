@@ -21,13 +21,16 @@ export default async function Layout({
   ]);
   if (!p.usuarioId || !p.permissoes.some((x) => x.startsWith("recesso:")))
     notFound();
-  const esc = await resolverEscopoServidoresRecesso(p);
+
   const pode = (...acoes: string[]) =>
     acoes.some((a) => p.permissoes.includes("recesso:" + a));
-  const eu = await prisma.servidor.findUnique({
-    where: { usuarioId: p.usuarioId },
-    select: { id: true, ativo: true, orgaoId: true },
-  });
+  const [esc, eu] = await Promise.all([
+    resolverEscopoServidoresRecesso(p),
+    prisma.servidor.findUnique({
+      where: { usuarioId: p.usuarioId },
+      select: { id: true, ativo: true, orgaoId: true },
+    }),
+  ]);
   const atribuidas = eu?.ativo
     ? await prisma.convocadoRecesso.findMany({
         where: {

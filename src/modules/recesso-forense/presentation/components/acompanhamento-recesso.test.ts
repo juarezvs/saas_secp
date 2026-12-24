@@ -98,14 +98,18 @@ it("agrupa por servidor e ordena dezembro e janeiro com chefias e limites indepe
     [/Dezembro.*Servidor eu/, "Maria", "06:00"],
     [/Janeiro.*Servidor eu/, "Ana", "08:00"],
   ] as const) {
-    fireEvent.click(screen.getByRole("button", { name: nome }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: nome }));
+    });
     const painel = screen.getByRole("dialog").textContent;
     expect(painel).toContain(chefe);
     expect(painel).toContain(carga);
     expect(painel).toContain("Rubricas Consideradas");
     fireEvent.keyDown(document, { key: "Escape" });
   }
-  fireEvent.click(screen.getByRole("button", { name: /Dezembro.*outro/ }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Dezembro.*outro/ }));
+  });
   expect(screen.getByRole("dialog").textContent).not.toContain(
     "Rubricas Consideradas",
   );
@@ -149,9 +153,11 @@ it("abre o turno incompleto e atualiza a previsão da competência com a base do
     },
   ]);
   render(await AcompanhamentoRecesso({ id: "recesso" }));
-  fireEvent.click(
-    screen.getByRole("button", { name: /Dezembro.*Servidor eu/ }),
-  );
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: /Dezembro.*Servidor eu/ }),
+    );
+  });
   expect(screen.getByText(/100,00/)).toBeTruthy();
   expect(screen.getByText("Incompleto")).toBeTruthy();
   act(() => vi.advanceTimersByTime(1000));

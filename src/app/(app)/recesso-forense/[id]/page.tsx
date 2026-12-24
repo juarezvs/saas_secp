@@ -23,8 +23,10 @@ export default async function RecessoDetalhePage({
   ]);
 
   const { id } = await params;
-  const escopoRecesso = await resolverEscopoServidoresRecesso(permissao);
-  const escopoOrgao = await obterEscopoOrgaoDaSessao();
+  const [escopoRecesso, escopoOrgao] = await Promise.all([
+    resolverEscopoServidoresRecesso(permissao),
+    obterEscopoOrgaoDaSessao(),
+  ]);
   const orgaoIdsPermitidos = escopoRecesso.restrito
     ? escopoRecesso.orgaoIdsPermitidos
     : escopoOrgao.global

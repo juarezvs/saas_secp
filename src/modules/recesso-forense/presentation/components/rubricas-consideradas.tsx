@@ -39,7 +39,7 @@ export function RubricasConsideradas({
         className="max-h-[90dvh] overflow-y-auto"
       >
         <p className="mb-3 text-sm font-medium">
-          SARH · Base de horas extras 114050
+          SARH · Base de horas extras 114050 e retribuições FC/CJ
         </p>
         {base ? (
           <>

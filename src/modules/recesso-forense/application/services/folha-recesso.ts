@@ -1,3 +1,4 @@
+import { diasDeFolga } from "./apuracao-recesso";
 export type BaseFolha = {
   centavos: number;
   competencia: string;
@@ -22,6 +23,7 @@ export type PessoaFolha = {
   unidade: string;
   dias: DiaFolha[];
   base: BaseFolha | null;
+  bases?: Record<string, BaseFolha | null>;
 };
 export const divisor = 12000;
 export const moeda = (valor: number | null) =>
@@ -38,23 +40,44 @@ export function folhaServidor(
   simular: boolean,
 ) {
   const fator = 100 + percentual;
-  const base = p.base?.centavos;
-  const valor = (minutos: number) =>
+  const competencias = [
+    ...new Set(
+      p.dias
+        .filter((d) => d.escolha === "PECUNIA")
+        .map((d) => d.data.slice(0, 7)),
+    ),
+  ].sort();
+  const baseMes = (mes: string) =>
+    p.bases ? p.bases[mes] : p.base?.competencia === mes ? p.base : null;
+  const valor = (minutos: number, base: number | undefined) =>
     minutos === 0
       ? 0
       : base
         ? Math.round((base * minutos * fator) / (100 * divisor))
         : null;
+  const referencias = competencias.map((competencia) => {
+    const base = baseMes(competencia);
+    return {
+      competencia,
+      base,
+      hora: base ? Math.round(base.centavos / 200) : null,
+      horaRecesso: valor(60, base?.centavos),
+    };
+  });
   const dias = p.dias.map((d) => {
     const previsto = simular && !d.trabalhado;
     const minutos = previsto ? d.previsto : Math.min(d.trabalhado, d.previsto);
-    const credito = Math.round((minutos * fator) / 100);
+    const credito =
+      d.escolha === "FOLGA" ? minutos * 2 : Math.round((minutos * fator) / 100);
     return {
       ...d,
       minutos,
       credito,
       origem: previsto ? "Previsto" : d.trabalhado ? "Apurado" : "Sem ponto",
-      valor: d.escolha === "PECUNIA" ? valor(minutos) : 0,
+      valor:
+        d.escolha === "PECUNIA"
+          ? valor(minutos, baseMes(d.data.slice(0, 7))?.centavos)
+          : 0,
     };
   });
   const pecunia = dias.filter((d) => d.escolha === "PECUNIA" && d.minutos > 0);
@@ -70,13 +93,12 @@ export function folhaServidor(
     dias,
     pecunia: pecunia.length,
     folgas: folgas.length,
-    folgasComAdicional: (folgas.length * fator) / 100,
+    folgasComAdicional: diasDeFolga(folgas.length),
     minPecunia: pecunia.reduce((s, d) => s + d.minutos, 0),
     minFolga: folgas.reduce((s, d) => s + d.minutos, 0),
     creditoFolga: folgas.reduce((s, d) => s + d.credito, 0),
     creditoPecunia: pecunia.reduce((s, d) => s + d.credito, 0),
-    hora: base ? Math.round(base / 200) : null,
-    horaRecesso: valor(60),
+    referencias,
     dezembro: total(12),
     janeiro: total(1),
     total: total(),

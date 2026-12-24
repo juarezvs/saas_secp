@@ -1,3 +1,8 @@
+// Dias trabalhados são preservados no fechamento. A previsão de usufruto é em dobro.
+export function diasDeFolga(diasTrabalhados: number) {
+  return diasTrabalhados * 2;
+}
+
 export function horas(minutos: number) {
   return [Math.floor(minutos / 60), minutos % 60]
     .map((v) => String(v).padStart(2, "0"))

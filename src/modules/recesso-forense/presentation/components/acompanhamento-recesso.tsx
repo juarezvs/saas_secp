@@ -1,11 +1,14 @@
 import { situacaoPeriodo } from "./fluxo-periodo";
 import { turnoAberto } from "../../application/services/recesso-ao-vivo";
-import { DemonstrativoRecesso } from "./demonstrativo-recesso";
+import {
+  DemonstrativoRecesso,
+  DemonstrativoFinanceiro,
+} from "./demonstrativo-recesso";
 import {
   ListaAcompanhamentoRecesso,
   type CompetenciaRecesso,
 } from "./lista-acompanhamento-recesso";
-import type { ReactElement } from "react";
+import { Suspense, type ReactElement } from "react";
 import { AvisoConferencia } from "./aviso-conferencia";
 
 import { notFound } from "next/navigation";
@@ -26,7 +29,7 @@ import {
   taxaRecessoPorSegundo,
   previsao,
 } from "../../application/services/previsao-recesso";
-import { RubricasConsideradas } from "./rubricas-consideradas";
+
 import { HomologacaoRecessoPanel } from "./homologacao-recesso-panel";
 import { AtualizacaoRecesso } from "./atualizacao-recesso";
 import { resolverFusoHorarioServidor } from "@/modules/servidores/application/services/fuso-horario-servidor.service";
@@ -57,11 +60,23 @@ export async function AcompanhamentoRecesso({
       : ["recesso:consultar:global", "recesso:consultar:seccional"]),
   ]);
   if (!p.usuarioId) notFound();
-  const escopo = await obterEscopoOrgaoDaSessao();
-  const eu = await prisma.servidor.findUnique({
-    where: { usuarioId: p.usuarioId },
-    select: { id: true, ativo: true },
-  });
+  const [escopo, eu, recesso] = await Promise.all([
+    obterEscopoOrgaoDaSessao(),
+    prisma.servidor.findUnique({
+      where: { usuarioId: p.usuarioId },
+      select: { id: true, ativo: true },
+    }),
+    prisma.recessoForense.findUnique({
+      where: { id },
+      select: {
+        emConferencia: true,
+        ano: true,
+        orgaoId: true,
+        dataInicio: true,
+        dataFim: true,
+      },
+    }),
+  ]);
   const gestor =
     !perfilAtivoEhChefia(p) &&
     p.perfilAtivoCodigo !== "SERVIDOR" &&
@@ -76,16 +91,6 @@ export async function AcompanhamentoRecesso({
       ].includes(v),
     );
   const podeChefiar = Boolean(eu?.ativo);
-  const recesso = await prisma.recessoForense.findUnique({
-    where: { id },
-    select: {
-      emConferencia: true,
-      ano: true,
-      orgaoId: true,
-      dataInicio: true,
-      dataFim: true,
-    },
-  });
   if (!recesso?.orgaoId || (p.seccionalId && recesso.orgaoId !== p.seccionalId))
     notFound();
   const geral =
@@ -155,7 +160,9 @@ export async function AcompanhamentoRecesso({
     ) ||
       (p.permissoes.includes("recesso:relatorio:global") &&
         !p.permissoes.includes("recesso:relatorio:seccional")));
-  const [pontos, fechamentos, bases] = await Promise.all([
+  const orgaoId = recesso.orgaoId;
+  const bases = homologar ? null : basesPrevisao(orgaoId, grupos, true);
+  const [pontos, fechamentos] = await Promise.all([
     prisma.apuracaoDiaria.findMany({
       where: {
         servidorId,
@@ -174,8 +181,16 @@ export async function AcompanhamentoRecesso({
     prisma.homologacaoRecesso.findMany({
       where: { recessoId: id, servidorId },
     }),
-    homologar ? null : basesPrevisao(recesso.orgaoId, grupos),
   ]);
+  const pontosPorServidor = new Map<string, typeof pontos>();
+  for (const ponto of pontos) {
+    const lista = pontosPorServidor.get(ponto.servidorId) ?? [];
+    lista.push(ponto);
+    pontosPorServidor.set(ponto.servidorId, lista);
+  }
+  const fechamentoPorMes = new Map(
+    fechamentos.map((h) => [h.servidorId + ":" + h.mesReferencia, h]),
+  );
   const linhas: ReactElement[] = [];
   const deliberacoes = [];
   const cartoes = new Map<
@@ -192,9 +207,7 @@ export async function AcompanhamentoRecesso({
     const { servidor, dataConvocacao } = primeiro;
     const mes = dataConvocacao.getUTCMonth() + 1,
       ano = dataConvocacao.getUTCFullYear();
-    const h = fechamentos.find(
-      (x) => x.servidorId === servidor.id && x.mesReferencia === mes,
-    );
+    const h = fechamentoPorMes.get(servidor.id + ":" + mes);
     if (homologar && !recesso.emConferencia && !h) continue;
     const chefiaId = chefiaDoMes(escala);
     const chefe = primeiro.chefia ?? primeiro.convocacao.chefiaResponsavel;
@@ -204,30 +217,13 @@ export async function AcompanhamentoRecesso({
     const hoje = new Intl.DateTimeFormat("sv-SE", { timeZone: fuso }).format(
       agora,
     );
-    const pontosServidor = pontos.filter((p) => p.servidorId === servidor.id);
+    const pontosServidor = pontosPorServidor.get(servidor.id) ?? [];
     const r = apurarRecesso(ano, mes, escala, pontosServidor, hoje);
     const chave = {
       servidorId: servidor.id,
       recessoId: id,
       mesReferencia: mes,
     };
-    const base = bases?.get(key);
-    const centavos =
-      homologar || !chefiaId
-        ? null
-        : await previsao(
-            {
-              escala,
-              chefiaId,
-              chave,
-              resumo: r,
-              intervalo: periodo(ano, mes),
-            },
-            recesso.orgaoId,
-            base,
-            servidor.lotacoes[0]?.unidadeId,
-          );
-
     const dia = r.dias.find(
       (d) => d.data === hoje && d.situacao === "Incompleto",
     );
@@ -240,17 +236,39 @@ export async function AcompanhamentoRecesso({
             agora,
           )
         : null;
-    const taxa =
-      turno && dia?.escolha === "PECUNIA" && centavos !== null
-        ? await taxaRecessoPorSegundo(
-            recesso.orgaoId,
-            escala.find(
-              (e) => e.dataConvocacao.toISOString().slice(0, 10) === hoje,
-            )?.convocacao.unidadeId ?? servidor.lotacoes[0]?.unidadeId,
-            hoje,
-            base,
-          )
-        : null;
+    const relogio = turno ? { ...turno, data: hoje, fuso, taxa: null } : null;
+    const podeVerBase = financeiro || eu?.id === servidor.id;
+    const valores = bases?.then(async (mapa) => {
+      const base = mapa.get(key);
+      const centavos =
+        homologar || !chefiaId
+          ? null
+          : await previsao(
+              {
+                escala,
+                chefiaId,
+                chave,
+                resumo: r,
+                intervalo: periodo(ano, mes),
+              },
+              orgaoId,
+              base,
+              servidor.lotacoes[0]?.unidadeId,
+            );
+
+      const taxa =
+        turno && dia?.escolha === "PECUNIA" && centavos !== null
+          ? await taxaRecessoPorSegundo(
+              orgaoId,
+              escala.find(
+                (e) => e.dataConvocacao.toISOString().slice(0, 10) === hoje,
+              )?.convocacao.unidadeId ?? servidor.lotacoes[0]?.unidadeId,
+              hoje,
+              base,
+            )
+          : null;
+      return { centavos, taxa, base: podeVerBase ? base : undefined };
+    });
     const situacao = recesso.emConferencia
       ? "Prévia"
       : situacaoPeriodo(h?.status);
@@ -270,21 +288,41 @@ export async function AcompanhamentoRecesso({
             {chefiaId && chefe ? nomeServidor(chefe) : "Regularizar convocação"}
           </p>
         </header>
-        <DemonstrativoRecesso
-          resumo={r}
-          valor={centavos}
-          homologar={homologar}
-          agora={agora}
-          turno={turno ? { ...turno, data: hoje, fuso, taxa } : null}
-        >
-          {!homologar && (financeiro || eu?.id === servidor.id) && (
-            <RubricasConsideradas
-              servidor={nomeServidor(servidor) + " · " + servidor.matricula}
+        {valores ? (
+          <Suspense
+            fallback={
+              <DemonstrativoRecesso
+                resumo={r}
+                valor={null}
+                homologar={false}
+                agora={agora}
+                turno={relogio}
+                carregando
+              />
+            }
+          >
+            <DemonstrativoFinanceiro
+              resumo={r}
+              agora={agora}
+              turno={relogio}
+              valores={valores}
+              servidor={
+                podeVerBase
+                  ? nomeServidor(servidor) + " · " + servidor.matricula
+                  : null
+              }
               periodo={(mes === 12 ? "Dezembro" : "Janeiro") + " / " + ano}
-              base={base}
             />
-          )}
-        </DemonstrativoRecesso>
+          </Suspense>
+        ) : (
+          <DemonstrativoRecesso
+            resumo={r}
+            valor={null}
+            homologar
+            agora={agora}
+            turno={null}
+          />
+        )}
         {h?.observacaoServidor && (
           <p className="text-sm">Servidor · {h.observacaoServidor}</p>
         )}

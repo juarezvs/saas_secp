@@ -1,3 +1,4 @@
+import { diasDeFolga } from "../../application/services/apuracao-recesso";
 import { FluxoPeriodo } from "./fluxo-periodo";
 import { Send } from "lucide-react";
 type Chefia = {
@@ -129,7 +130,13 @@ export function EspelhoRecessoReal({
                 dia(s) · Folga em{" "}
                 {convocados.filter((d) => d.escolha === "FOLGA").length} dia(s)
                 · {horas(periodo.reduce((s, d) => s + d.minutosTrabalhados, 0))}{" "}
-                computadas
+                computadas ·{" "}
+                {diasDeFolga(
+                  convocados.filter(
+                    (d) => d.escolha === "FOLGA" && d.minutosTrabalhados > 0,
+                  ).length,
+                )}{" "}
+                dia(s) de folga previstos
               </p>
               {convocados.length > 0 ? (
                 <>

@@ -98,3 +98,80 @@ it("estima apenas a pecúnia limitada usando percentual, divisor e vigência do 
     await previsao({ ...r, resumo: { ...resumo, pecunia: [] } }, "o", null),
   ).toBe(0);
 });
+
+it("agrupa por competência e não aceita função isolada como base salarial", async () => {
+  remuneracao.mockReset();
+  const adicional = {
+    matricula: "AM1",
+    codigo: 111126,
+    descricao: "FC (OPÇÃO) 06",
+    valor: 100,
+    folha: "ORDINÁRIA",
+  };
+  remuneracao
+    .mockResolvedValueOnce([
+      adicional,
+      { ...adicional, codigo: 111100, valor: 1000 },
+    ])
+    .mockResolvedValueOnce([adicional]);
+  const { preencherBasesFolha } = await import("./base-folha");
+  const d = {
+    escolha: "PECUNIA",
+    previsto: 60,
+    trabalhado: 60,
+    portaria: "1",
+    chefia: "c",
+    status: "CONVOCADO",
+    fluxo: "",
+  };
+  const pessoa = {
+    id: "s",
+    matricula: "AM1",
+    nome: "Teste",
+    cargo: "",
+    unidade: "",
+    base: null,
+    dias: ["2026-12-20", "2026-12-21", "2027-01-02"].map((data) => ({
+      ...d,
+      data,
+    })),
+  };
+  const mapa = await preencherBasesFolha("o", [pessoa]);
+  expect(remuneracao).toHaveBeenCalledTimes(2);
+  expect(mapa.get("s:2026-12")?.centavos).toBe(110000);
+  expect(mapa.get("s:2027-01")).toBeNull();
+});
+
+it("reaproveita apenas a prévia do mesmo lote, sem misturar órgãos ou a folha", async () => {
+  remuneracao
+    .mockReset()
+    .mockResolvedValue([
+      {
+        matricula: "AM2",
+        codigo: 111100,
+        descricao: "Vencimento",
+        valor: 1000,
+        folha: "NORMAL",
+      },
+    ]);
+  const grupo = (orgaoId: string) =>
+    new Map([
+      [
+        "s",
+        [
+          {
+            dataConvocacao: new Date("2026-12-21"),
+            servidor: { orgaoId, matricula: "AM2" },
+          },
+        ],
+      ],
+    ]);
+  await Promise.all([
+    basesPrevisao("a", grupo("a"), true),
+    basesPrevisao("a", grupo("a"), true),
+  ]);
+  expect(remuneracao).toHaveBeenCalledTimes(1);
+  await basesPrevisao("b", grupo("b"), true);
+  await basesPrevisao("a", grupo("a"));
+  expect(remuneracao).toHaveBeenCalledTimes(3);
+});

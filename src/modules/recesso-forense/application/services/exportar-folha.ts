@@ -155,10 +155,11 @@ export function tabelasFolha(
       "Janeiro",
       ...(financeiro
         ? [
-            "Folha SARH",
-            "Base (R$)",
-            "Hora normal",
-            "Hora recesso",
+            ...["Dez", "Jan"].flatMap((m) =>
+              ["Folha SARH", "Base (R$)", "Hora normal", "Hora recesso"].map(
+                (t) => m + " · " + t,
+              ),
+            ),
             "Rubrica",
             "Dias pecúnia",
             "Horas pecúnia",
@@ -167,11 +168,10 @@ export function tabelasFolha(
             "Total (R$)",
           ]
         : []),
-      "Dias folga",
+      "Dias trabalhados para folga",
+      simulacao ? "Previsão de folgas (dias)" : "Folgas previstas (dias)",
       "Horas folga",
-      ...(simulacao
-        ? ["Dias projetados com adicional", "Crédito projetado"]
-        : []),
+      "Crédito em dobro",
     ],
   ];
   const diario: Tabela = [
@@ -205,10 +205,19 @@ export function tabelasFolha(
       status("01"),
       ...(financeiro
         ? [
-            l.base?.competencia ?? "—",
-            reais(l.base?.centavos ?? null),
-            reais(l.hora),
-            reais(l.horaRecesso),
+            ...["12", "01"].flatMap((m) => {
+              const ref = l.referencias.find((r) =>
+                r.competencia.endsWith("-" + m),
+              );
+              return ref
+                ? [
+                    ref.competencia,
+                    reais(ref.base?.centavos ?? null),
+                    reais(ref.hora),
+                    reais(ref.horaRecesso),
+                  ]
+                : ["—", "—", "—", "—"];
+            }),
             "HE_RECESSO_" + pct,
             l.pecunia,
             horas(l.minPecunia),
@@ -218,8 +227,9 @@ export function tabelasFolha(
           ]
         : []),
       l.folgas,
+      l.folgasComAdicional,
       horas(l.minFolga),
-      ...(simulacao ? [l.folgasComAdicional, horas(l.creditoFolga)] : []),
+      horas(l.creditoFolga),
     ]);
     for (const d of l.dias)
       diario.push([
@@ -262,7 +272,7 @@ export async function exportarFolha(
         [
           "Matrícula",
           "Servidor / Unidade",
-          "Folgas",
+          "Folgas previstas (dias)",
           "Horas folga",
           ...(financeiro
             ? ["Horas pecúnia", "Dezembro", "Janeiro", "Total"]
@@ -272,7 +282,7 @@ export async function exportarFolha(
       body: linhas.map((l) => [
         l.matricula,
         l.nome + " / " + l.unidade,
-        l.folgas,
+        l.folgasComAdicional,
         horas(l.minFolga),
         ...(financeiro
           ? [

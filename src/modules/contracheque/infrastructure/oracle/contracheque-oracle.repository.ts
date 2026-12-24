@@ -169,6 +169,7 @@ export async function rubricasHorasExtrasSarh(
          where upper(c.codiserv) in (${lista.join(",")})
            and c.chave_folha >= to_date(:competencia, 'YYYY-MM')
            and c.chave_folha < add_months(to_date(:competencia, 'YYYY-MM'), 1)
+           and upper(c.descricao) not like '%EXTRAORDIN%'
            and (upper(c.descricao) like '%ORDIN%' or upper(c.descricao) like '%NORMAL%')
       )
       select f.mat as "matricula", f.descricao as "folha",
@@ -179,7 +180,10 @@ export async function rubricasHorasExtrasSarh(
           on upper(r.codiserv) = f.mat and r.chave_folha = f.chave_folha
          and r.sequdepe = f.sequdepe and (f.sequpa = 0 or r.sequpa = f.sequpa)
        where f.posicao = 1 and r.tip_rubrica = 'R'
-         and r.cod_rubrica in (
+         -- Art. 46 da Res. CJF 4/2008 (Res. 186/2012). No SARH, 111111-20
+         -- são remunerações FC/CJ e 111121-30 são opções FC/CJ. O predicado
+         -- único mantém cada lançamento uma vez mesmo se já incidir em 114050.
+         and (r.cod_rubrica between 111111 and 111130 or r.cod_rubrica in (
            select a.cod_incidencia from spddba01.admfpt20 a
              join spddba01.admfpt10 t on t.cod_rubrica = a.cod_incidencia
             where a.cod_rubrica = 114050 and t.tip_rubrica = 'R'
@@ -188,7 +192,7 @@ export async function rubricasHorasExtrasSarh(
                  where x.cod_rubrica = 114050
                    and x.dat_rubrica < add_months(to_date(:competencia, 'YYYY-MM'), 1)
               )
-         )
+         ))
        order by f.mat, r.cod_rubrica, r.sequencial
     `, binds);
   } finally {
@@ -295,6 +299,7 @@ export async function buscarContrachequeSarh(params: {
   const competencia = normalizarCompetenciaContracheque(params.competencia);
   const chaveFolha = competenciaParaDataFolha(competencia);
   const documento = lerIdDocumentoContracheque(params.documentoId);
+  if (params.documentoId && (!documento || documento.data.slice(0, 7) !== competencia)) return null;
   const { connection } = await conectar(params.orgaoId);
   const filtroDocumentoCabecalho = documento
     ? `and c.chave_folha = to_date(:documentoData, 'YYYY-MM-DD')
