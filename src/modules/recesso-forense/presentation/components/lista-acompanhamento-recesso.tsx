@@ -1,14 +1,28 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
-import { Search } from "lucide-react";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { ChevronRight, Search } from "lucide-react";
+
+export type CompetenciaRecesso = {
+  dias: number;
+  carga: string;
+  situacao: string;
+  conteudo: ReactElement;
+};
 
 type Cartao = {
   id: string;
   nome: string;
   matricula: string;
   podeVerAusencia: boolean;
-  periodos: Partial<Record<12 | 1, ReactElement>>;
+  periodos: Partial<Record<12 | 1, CompetenciaRecesso>>;
 };
 function normalizar(valor: string) {
   return valor
@@ -102,44 +116,101 @@ export function ListaAcompanhamentoRecesso({
                 ? "1 servidor"
                 : filtrados.length + " servidores"}
       </p>
-      {filtrados.map((c) => (
-        <article
-          key={c.id}
-          className="@container/cartao min-w-0 overflow-hidden rounded-xl border bg-[var(--card)] shadow-sm"
-        >
-          <h2 className="border-b px-5 py-4 text-lg font-bold">
-            {c.nome} · {c.matricula}
-          </h2>
-          <div
-            className={
-              meses.length === 2
-                ? "grid grid-cols-1 @min-[48rem]/cartao:grid-cols-2"
-                : "grid grid-cols-1"
-            }
-          >
-            {meses.map((m) => (
-              <section
-                key={m}
-                className="@container min-w-0 p-5 even:border-t @min-[48rem]/cartao:even:border-t-0 @min-[48rem]/cartao:even:border-l"
-              >
-                {c.periodos[m] ?? (
-                  <>
-                    <h3 className="font-bold">
-                      {m === 12 ? "Dezembro" : "Janeiro"} /{" "}
-                      {ano + Number(m === 1)}
-                    </h3>
-                    <p className="mt-4 rounded-lg border border-dashed p-4 text-sm text-[var(--muted-foreground)]">
-                      {c.podeVerAusencia
-                        ? "Sem convocação neste período."
-                        : "Período indisponível neste perfil."}
-                    </p>
-                  </>
-                )}
-              </section>
-            ))}
-          </div>
-        </article>
-      ))}
+      {filtrados.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border bg-[var(--card)] shadow-sm">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">
+              Convocados por competência do recesso
+            </caption>
+            <thead className="bg-[var(--muted)]">
+              <tr>
+                <th scope="col" className="min-w-44 px-4 py-3">
+                  Servidor
+                </th>
+                {meses.map((m) => (
+                  <th
+                    scope="col"
+                    key={m}
+                    className="min-w-48 border-l px-4 py-3"
+                  >
+                    {competencia(ano, m)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtrados.map((c) => (
+                <tr key={c.id} className="border-t hover:bg-[var(--muted)]/30">
+                  <th scope="row" className="px-4 py-3 font-semibold">
+                    {c.nome}
+                    <span className="mt-1 block text-xs font-normal text-[var(--muted-foreground)]">
+                      {c.matricula}
+                    </span>
+                  </th>
+                  {meses.map((m) => {
+                    const periodo = c.periodos[m];
+                    const rotulo = competencia(ano, m);
+                    return (
+                      <td key={m} className="border-l p-0">
+                        {periodo ? (
+                          <Sheet>
+                            <SheetTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={
+                                  rotulo + " · " + c.nome + " · " + c.matricula
+                                }
+                                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-blue-500/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+                              >
+                                <span>
+                                  <span className="font-semibold tabular-nums text-blue-800 dark:text-blue-300">
+                                    {periodo.dias}{" "}
+                                    {periodo.dias === 1 ? "dia" : "dias"} ·{" "}
+                                    {periodo.carga} h
+                                  </span>
+                                  <span className="mt-1 block text-xs text-[var(--muted-foreground)]">
+                                    {periodo.situacao}
+                                  </span>
+                                </span>
+                                <ChevronRight
+                                  aria-hidden
+                                  className="size-4 shrink-0"
+                                />
+                              </button>
+                            </SheetTrigger>
+                            <SheetContent className="right-0 left-auto w-full max-w-4xl border-r-0 border-l data-[state=closed]:translate-x-full">
+                              <div className="border-b px-5 py-4 pr-14">
+                                <SheetTitle className="text-lg font-bold">
+                                  {c.nome}
+                                </SheetTitle>
+                                <SheetDescription className="text-sm text-[var(--muted-foreground)]">
+                                  {c.matricula} · {rotulo}
+                                </SheetDescription>
+                              </div>
+                              <section className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+                                {periodo.conteudo}
+                              </section>
+                            </SheetContent>
+                          </Sheet>
+                        ) : (
+                          <span className="block px-4 py-3 text-xs text-[var(--muted-foreground)]">
+                            {c.podeVerAusencia
+                              ? "Sem convocação neste período."
+                              : "Período indisponível neste perfil."}
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
+}
+function competencia(ano: number, mes: 12 | 1) {
+  return mes === 12 ? "Dezembro/" + ano : "Janeiro/" + (ano + 1);
 }

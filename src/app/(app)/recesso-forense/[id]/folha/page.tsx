@@ -3,7 +3,7 @@ import { exigirUmaDasPermissoesOuRedirecionar } from "@/modules/auth/application
 import { obterEscopoOrgaoDaSessao } from "@/modules/auth/application/services/escopo-orgao.service";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { ativos } from "@/modules/recesso-forense/application/services/intervalo-recesso";
-import { baseSarh } from "@/modules/recesso-forense/application/services/base-folha";
+import { preencherBasesFolha } from "@/modules/recesso-forense/application/services/base-folha";
 import type { PessoaFolha } from "@/modules/recesso-forense/application/services/folha-recesso";
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
 import { FolhaRecesso } from "@/modules/recesso-forense/presentation/components/folha-recesso";
@@ -142,23 +142,16 @@ export default async function Page({
   const pessoas = [...mapa.values()].sort((a, b) =>
     a.nome.localeCompare(b.nome, "pt-BR"),
   );
-  const competencia = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: recesso.orgao.fusoHorario || "America/Manaus",
-  })
-    .format(new Date())
-    .slice(0, 7);
-  if (financeiro)
-    for (let i = 0; i < pessoas.length; i += 3)
-      await Promise.all(
-        pessoas.slice(i, i + 3).map(async (p) => {
-          if (p.dias.some((d) => d.escolha === "PECUNIA"))
-            p.base = await baseSarh(orgaoId, p.matricula, competencia);
-        }),
-      );
+  const bases =
+    financeiro &&
+    pessoas.some((p) => p.dias.some((d) => d.escolha === "PECUNIA"))
+      ? preencherBasesFolha(orgaoId, pessoas)
+      : undefined;
   return (
     <main className="space-y-4">
       <FolhaRecesso
         pessoas={pessoas}
+        consulta={bases}
         ano={recesso.ano}
         orgao={recesso.orgao.sigla}
         percentual={reg?.percentualCreditoRecesso ?? 100}

@@ -2,6 +2,7 @@
 import { it, vi, expect, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { JanelaRecesso } from "./janela-recesso";
+import { ConvocacoesRecessoPanel } from "./convocacoes-recesso-panel";
 import { GradeRecessos } from "./grade-recessos";
 import { PainelRecesso } from "./painel-recesso";
 import { ConvocadoRecessoForm } from "./convocado-recesso-form";
@@ -17,9 +18,15 @@ const acesso = {
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   usePathname: () => "/recesso-forense/r/folha",
 }));
 vi.mock("../../application/actions/recesso-forense.actions", () => ({
+  criarConvocacaoRecessoAction: vi.fn(),
+  atualizarConvocacaoRecessoAction: vi.fn(),
+  convocarServidorRecessoEmLoteAction: vi.fn(),
+  removerVinculoRecessoAction: vi.fn(),
+  alterarChefiaRecessoAction: vi.fn(),
   excluirRecessoForenseAction: vi.fn(),
 }));
 vi.mock("@/components/ui", () => ({
@@ -255,4 +262,51 @@ it("mantém a janela de portarias no tamanho normal", () => {
   expect(
     screen.queryByRole("button", { name: /tela cheia|Restaurar tamanho/ }),
   ).toBeNull();
+});
+
+it("abre a edição de portaria e a convocação sem solicitar outra página", () => {
+  window.history.replaceState(null, "", "/recesso-forense/r/convocacoes");
+  const painel = () => (
+    <ConvocacoesRecessoPanel
+      recesso={{
+        id: "r",
+        ano: 2026,
+        emConferencia: false,
+        dataInicio: new Date("2026-12-20"),
+        dataFim: new Date("2027-01-06"),
+        convocacoes: [
+          {
+            id: "p",
+            limiteDiarioMinutos: 360,
+            chefiaResponsavelId: null,
+            unidadeId: null,
+            numeroPortaria: "123",
+            descricao: null,
+            dataPortaria: null,
+            status: "PUBLICADA",
+            unidade: null,
+            chefiaResponsavel: null,
+            convocados: [],
+          },
+        ],
+      }}
+      servidores={[]}
+      chefias={[]}
+      unidades={[]}
+      podeEditarPortaria
+      podeGerenciarConvocados
+    />
+  );
+  const { rerender, container } = render(painel());
+  fireEvent.click(screen.getByText("Editar portaria"));
+  expect(location.search).toBe("?convocacao=p");
+  rerender(painel());
+  expect(
+    container.querySelector<HTMLInputElement>("#numeroPortaria")?.value,
+  ).toBe("123");
+  fireEvent.click(screen.getByText("Convocar servidor"));
+  rerender(painel());
+  expect(container.querySelector("#nova-convocacao")).toBeTruthy();
+  expect(container.querySelector("#portaria")).toBeNull();
+  window.history.replaceState(null, "", "/");
 });

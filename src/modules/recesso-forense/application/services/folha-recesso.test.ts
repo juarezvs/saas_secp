@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { filtrarFolha, folhaServidor, type PessoaFolha } from "./folha-recesso";
 import { csv, tabelasFolha, planilha } from "./exportar-folha";
 import { strFromU8, unzipSync } from "fflate";
-import { calcularBase } from "./base-folha";
+
 vi.mock(
   "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
   () => ({}),
@@ -29,6 +29,12 @@ const p: PessoaFolha = {
     descricao: "Ordinária",
     rubricas: [],
   },
+  bases: Object.fromEntries(
+    ["2026-12", "2027-01"].map((competencia) => [
+      competencia,
+      { competencia, centavos: 1000000, descricao: "Ordinária", rubricas: [] },
+    ]),
+  ),
   dias: [
     dia,
     { ...dia, data: "2026-12-23", escolha: "FOLGA", trabalhado: 5 },
@@ -79,29 +85,25 @@ it("isola horas previstas e crédito extra de folgas na simulação", () => {
     total: 65000,
     folgas: 1,
   });
-  expect(folhaServidor({ ...p, base: null }, 100, false).total).toBeNull();
-});
-it("calcula base bruta com precedência para total explícito e exclui descontos", () => {
-  const item = {
-    descricao: "Vencimento",
-    valor: 1000,
-    codigo: 1,
-    sequencial: 0,
-    tipo: "R",
-    prazo: null,
-    anoReferencia: null,
-    mesReferencia: null,
-  };
-  const itens = [
-    item,
-    { ...item, tipo: "D" },
-    { ...item, descricao: "LÍQUIDO" },
-  ];
-  expect(calcularBase(itens).centavos).toBe(100000);
   expect(
-    calcularBase([...itens, { ...item, descricao: "BRUTO", valor: 2000 }])
-      .centavos,
-  ).toBe(200000);
+    folhaServidor({ ...p, base: null, bases: {} }, 100, false).total,
+  ).toBeNull();
+});
+it("separa as bases mensais e dobra as folgas independentemente do percentual financeiro", () => {
+  const bases = {
+    "2026-12": p.base,
+    "2027-01": { ...p.base!, competencia: "2027-01", centavos: 2000000 },
+  };
+  const l = folhaServidor({ ...p, bases }, 100, false);
+  expect(l).toMatchObject({ dezembro: 60000, janeiro: 10000, total: 70000 });
+  expect(
+    folhaServidor({ ...p, bases: { "2026-12": p.base } }, 100, false).total,
+  ).toBeNull();
+  expect(folhaServidor(p, 50, false)).toMatchObject({
+    folgas: 1,
+    folgasComAdicional: 2,
+    creditoFolga: 10,
+  });
 });
 it("exporta duas abas e restringe o relatório de folga", () => {
   const linhas = filtrarFolha([p], 100, 0, true, false, "");

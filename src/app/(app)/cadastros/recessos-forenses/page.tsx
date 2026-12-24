@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import CarregandoRecesso from "../../recesso-forense/loading";
 import Cadastro from "../../recesso-forense/page";
 import Anual from "../../recesso-forense/novo/page";
 import Convocacoes from "../../recesso-forense/[id]/convocacoes/page";
@@ -28,30 +30,36 @@ export default async function CadastroRecessosForenses({
           : "Portarias do recesso";
   return (
     <>
-      <Cadastro searchParams={Promise.resolve({ ...q, grade: "1" })} />
+      <Suspense fallback={<CarregandoRecesso />}>
+        <Cadastro searchParams={Promise.resolve({ ...q, grade: "1" })} />
+      </Suspense>
       {id ? (
         <JanelaRecesso
           key={q.servidores ? "servidores" : "portarias"}
           titulo={titulo}
           iniciarEmTelaCheia={!!q.servidores}
         >
-          <Convocacoes
-            params={Promise.resolve({ id })}
-            searchParams={Promise.resolve(
-              q.servidores
-                ? { lote: "1", janela: "servidores" }
-                : { nova: "1", janela: "portarias" },
-            )}
-          />
+          <Suspense fallback={<CarregandoRecesso />}>
+            <Convocacoes
+              params={Promise.resolve({ id })}
+              searchParams={Promise.resolve(
+                q.servidores
+                  ? { lote: "1", janela: "servidores" }
+                  : { nova: "1", janela: "portarias" },
+              )}
+            />
+          </Suspense>
         </JanelaRecesso>
       ) : q.editar || q.clonar || q.criar ? (
         <JanelaRecesso titulo={titulo}>
-          <Anual
-            searchParams={Promise.resolve({
-              editar: q.editar,
-              clonar: q.clonar,
-            })}
-          />
+          <Suspense fallback={<CarregandoRecesso />}>
+            <Anual
+              searchParams={Promise.resolve({
+                editar: q.editar,
+                clonar: q.clonar,
+              })}
+            />
+          </Suspense>
         </JanelaRecesso>
       ) : null}
     </>

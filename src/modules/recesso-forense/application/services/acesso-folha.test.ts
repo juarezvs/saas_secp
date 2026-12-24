@@ -19,7 +19,7 @@ vi.mock("@/modules/auth/application/services/escopo-orgao.service", () => ({
     orgaoIds: ["orgao"],
   }),
 }));
-vi.mock("./base-folha", () => ({ baseSarh: ctx.base }));
+vi.mock("./base-folha", () => ({ preencherBasesFolha: ctx.base }));
 vi.mock("@/shared/infrastructure/database/prisma", () => ({
   prisma: {
     recessoForense: { findFirst: ctx.recesso },
@@ -58,12 +58,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   ctx.permissoes = ["recesso:folha:seccional"];
   ctx.recesso.mockResolvedValue(rec);
-  ctx.base.mockResolvedValue({
-    centavos: 1000000,
-    competencia: "2026-12",
-    descricao: "Ordinária",
-    rubricas: [],
-  });
+  ctx.base.mockResolvedValue(new Map());
   ctx.dias.mockResolvedValue([
     dia,
     { ...dia, dataConvocacao: new Date("2027-01-03") },

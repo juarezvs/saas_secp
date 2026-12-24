@@ -44,24 +44,26 @@ export default async function RecessoEspelhoPage({
 
   const { id } = await params;
   const alvo = (await searchParams).servidor;
-  const scope = await resolverEscopoServidoresRecesso(acesso);
-  const org = await obterEscopoOrgaoDaSessao();
   if (!acesso.usuarioId) notFound();
-  const eu = await prisma.servidor.findUnique({
-    where: { usuarioId: acesso.usuarioId },
-    select: { id: true, orgaoId: true },
-  });
-  const recesso = await prisma.recessoForense.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      ano: true,
-      dataInicio: true,
-      dataFim: true,
-      emConferencia: true,
-      orgaoId: true,
-    },
-  });
+  const [scope, org, eu, recesso] = await Promise.all([
+    resolverEscopoServidoresRecesso(acesso),
+    obterEscopoOrgaoDaSessao(),
+    prisma.servidor.findUnique({
+      where: { usuarioId: acesso.usuarioId },
+      select: { id: true, orgaoId: true },
+    }),
+    prisma.recessoForense.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        ano: true,
+        dataInicio: true,
+        dataFim: true,
+        emConferencia: true,
+        orgaoId: true,
+      },
+    }),
+  ]);
   if (!recesso?.orgaoId) notFound();
   const inspecionar =
     !scope.perfilServidor &&
@@ -111,35 +113,34 @@ export default async function RecessoEspelhoPage({
       return <p>Nenhum servidor convocado neste recesso.</p>;
     notFound();
   }
-  const homologacoes = await prisma.homologacaoRecesso.findMany({
-    where: { recessoId: id, servidorId: servidor.id },
-  });
-  const espelhosPersistidos = await listarEspelhoRecessoPorServidor(
-    recesso.id,
-    servidor.id,
-  );
-
-  const pontos = await prisma.apuracaoDiaria.findMany({
-    where: {
-      servidorId: servidor.id,
-      dataReferencia: { gte: recesso.dataInicio, lte: recesso.dataFim },
-    },
-    select: {
-      dataReferencia: true,
-      primeiraEntrada: true,
-      ultimaSaida: true,
-      minutosTrabalhados: true,
-    },
-  });
-  const marcacoes = await prisma.marcacao.findMany({
-    where: {
-      servidorId: servidor.id,
-      status: "VALIDA",
-      dataReferencia: { gte: recesso.dataInicio, lte: recesso.dataFim },
-    },
-    orderBy: { dataHora: "asc" },
-    select: { dataHora: true, dataReferencia: true, fusoHorario: true },
-  });
+  const [homologacoes, espelhosPersistidos, pontos, marcacoes] =
+    await Promise.all([
+      prisma.homologacaoRecesso.findMany({
+        where: { recessoId: id, servidorId: servidor.id },
+      }),
+      listarEspelhoRecessoPorServidor(recesso.id, servidor.id),
+      prisma.apuracaoDiaria.findMany({
+        where: {
+          servidorId: servidor.id,
+          dataReferencia: { gte: recesso.dataInicio, lte: recesso.dataFim },
+        },
+        select: {
+          dataReferencia: true,
+          primeiraEntrada: true,
+          ultimaSaida: true,
+          minutosTrabalhados: true,
+        },
+      }),
+      prisma.marcacao.findMany({
+        where: {
+          servidorId: servidor.id,
+          status: "VALIDA",
+          dataReferencia: { gte: recesso.dataInicio, lte: recesso.dataFim },
+        },
+        orderBy: { dataHora: "asc" },
+        select: { dataHora: true, dataReferencia: true, fusoHorario: true },
+      }),
+    ]);
   const escala = espelhosPersistidos.flatMap((e) =>
     e.convocado &&
     e.convocado.status !== "CANCELADO" &&

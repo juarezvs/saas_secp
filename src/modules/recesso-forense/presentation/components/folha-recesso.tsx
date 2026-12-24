@@ -1,13 +1,19 @@
 "use client";
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   filtrarFolha,
   moeda,
   type PessoaFolha,
+  type BaseFolha,
 } from "../../application/services/folha-recesso";
-import { horas } from "../../application/services/apuracao-recesso";
+import {
+  diasDeFolga,
+  horas,
+} from "../../application/services/apuracao-recesso";
+type ConsultaBases = Promise<Map<string, BaseFolha | null>>;
 export function FolhaRecesso({
-  pessoas,
+  pessoas: convocados,
+  consulta,
   ano,
   orgao,
   percentual,
@@ -17,6 +23,7 @@ export function FolhaRecesso({
   conferencia,
 }: {
   pessoas: PessoaFolha[];
+  consulta?: ConsultaBases;
   ano: number;
   orgao: string;
   percentual: number;
@@ -25,19 +32,45 @@ export function FolhaRecesso({
   financeiro: boolean;
   conferencia: boolean;
 }) {
+  const [resposta, receber] = useState<{
+    consulta: ConsultaBases;
+    bases: Map<string, BaseFolha | null>;
+  }>();
+  useEffect(() => {
+    if (!consulta) return;
+    let ativo = true;
+    consulta.then((bases) => {
+      if (ativo) receber({ consulta, bases });
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [consulta]);
+  const carregando = !!consulta && consulta !== resposta?.consulta;
+  const pessoas = useMemo(() => {
+    if (!consulta || resposta?.consulta !== consulta) return convocados;
+    return convocados.map((p) => ({
+      ...p,
+      bases: Object.fromEntries(
+        p.dias.map((d) => {
+          const competencia = d.data.slice(0, 7);
+          return [
+            competencia,
+            resposta.bases.get(p.id + ":" + competencia) ?? null,
+          ];
+        }),
+      ),
+    }));
+  }, [convocados, consulta, resposta]);
   const [mes, setMes] = useState(0),
     [busca, setBusca] = useState("");
   const [aceitos, setAceitos] = useState(!conferencia),
     [previsto, setPrevisto] = useState(false);
   const [erro, setErro] = useState("");
   const simulacao = conferencia || !aceitos || previsto;
-  const linhas = filtrarFolha(
-    pessoas,
-    percentual,
-    mes,
-    aceitos,
-    previsto,
-    busca,
+  const linhas = useMemo(
+    () => filtrarFolha(pessoas, percentual, mes, aceitos, previsto, busca),
+    [pessoas, percentual, mes, aceitos, previsto, busca],
   );
   const periodo =
     mes === 12
@@ -55,7 +88,8 @@ export function FolhaRecesso({
   const incompletos = linhas.filter(
     (l) => l.total === null || l.dias.some((d) => d.escolha === "PENDENTE"),
   );
-  const indisponivel = !linhas.length || (!simulacao && !!incompletos.length);
+  const indisponivel =
+    carregando || !linhas.length || (!simulacao && !!incompletos.length);
   async function baixar(formato: string) {
     setErro("");
     try {
@@ -83,6 +117,12 @@ export function FolhaRecesso({
   const campo = "rounded-md border bg-[var(--card)] p-2 text-sm";
   return (
     <>
+      {carregando && (
+        <p role="status" className="text-sm font-semibold">
+          Consultando rubricas do SARH… Os filtros e as folgas já estão
+          disponíveis.
+        </p>
+      )}
       <h2 className="text-lg font-extrabold text-[#002f6c] dark:text-blue-200">
         Consolidação do recesso · {financeiro ? "SEPAG / SECAP" : "SECAP"}
       </h2>
@@ -154,13 +194,13 @@ export function FolhaRecesso({
       </p>
       {financeiro && (
         <p className="text-sm">
-          Pecúnia diária = base bruta SARH × minutos computados ×{" "}
+          Pecúnia diária = base SARH 114050 com FC/CJ × minutos computados ×{" "}
           {((100 + percentual) / 100).toLocaleString("pt-BR")} ÷ 12.000. Divisor
           de 200 horas e adicional de {percentual}%. Rubrica HE_RECESSO_
           {percentual}.
         </p>
       )}
-      {incompletos.length > 0 && (
+      {!carregando && incompletos.length > 0 && (
         <p role="alert">
           {incompletos.length} servidor(es) com base indisponível ou escolha
           pendente. Confira os dados antes da exportação oficial.
@@ -169,17 +209,22 @@ export function FolhaRecesso({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           ["Servidores", linhas.length],
-          ["Dias em folga", linhas.reduce((s, l) => s + l.folgas, 0)],
+          [
+            "Folgas previstas (dias)",
+            linhas.reduce((s, l) => s + l.folgasComAdicional, 0),
+          ],
           ...(financeiro
             ? [
                 ["Dias em pecúnia", linhas.reduce((s, l) => s + l.pecunia, 0)],
                 [
                   "Pecúnia total",
-                  moeda(
-                    incompletos.length
-                      ? null
-                      : linhas.reduce((s, l) => s + (l.total ?? 0), 0),
-                  ),
+                  carregando
+                    ? "…"
+                    : moeda(
+                        incompletos.length
+                          ? null
+                          : linhas.reduce((s, l) => s + (l.total ?? 0), 0),
+                      ),
                 ],
               ]
             : []),
@@ -241,16 +286,30 @@ export function FolhaRecesso({
                     {financeiro && (
                       <>
                         <td className="whitespace-nowrap">
-                          <strong>{moeda(l.base?.centavos ?? null)}</strong>
-                          <p>{l.base?.competencia}</p>
+                          {l.referencias.map((ref) => (
+                            <p key={ref.competencia}>
+                              {ref.competencia} ·{" "}
+                              <strong>
+                                {carregando
+                                  ? "…"
+                                  : moeda(ref.base?.centavos ?? null)}
+                              </strong>
+                            </p>
+                          ))}
                         </td>
-                        <td>{moeda(l.horaRecesso)}</td>
+                        <td>
+                          {l.referencias.map((ref) => (
+                            <p key={ref.competencia}>
+                              {carregando ? "…" : moeda(ref.horaRecesso)}
+                            </p>
+                          ))}
+                        </td>
                         <td>
                           {l.pecunia}d · {horas(l.minPecunia)}
                         </td>
                         <td className="whitespace-nowrap">
                           <strong className="text-sm text-emerald-700 dark:text-emerald-300">
-                            {moeda(l.total)}
+                            {carregando ? "…" : moeda(l.total)}
                           </strong>
                           {[12, 1].map(
                             (m) =>
@@ -259,7 +318,9 @@ export function FolhaRecesso({
                               ) && (
                                 <p key={m} className="text-[11px]">
                                   {m === 12 ? "Dez" : "Jan"} ·{" "}
-                                  {moeda(m === 12 ? l.dezembro : l.janeiro)}
+                                  {carregando
+                                    ? "…"
+                                    : moeda(m === 12 ? l.dezembro : l.janeiro)}
                                 </p>
                               ),
                           )}
@@ -268,7 +329,7 @@ export function FolhaRecesso({
                     )}
                     <td>
                       {l.folgas}d · {horas(l.minFolga)}
-                      {simulacao && <p>Projeção · {l.folgasComAdicional}d</p>}
+                      <p>Previsão · {l.folgasComAdicional} dia(s) de folga</p>
                     </td>
                     <td>
                       <button
@@ -326,56 +387,69 @@ export function FolhaRecesso({
                                 </strong>
                                 <p>Chefia · {dias[0].chefia}</p>
                                 <p>
-                                  {
+                                  {diasDeFolga(
                                     dias.filter(
                                       (d) =>
                                         d.escolha === "FOLGA" && d.minutos > 0,
-                                    ).length
-                                  }{" "}
+                                    ).length,
+                                  )}{" "}
                                   folga(s){" "}
                                   {financeiro &&
                                     " · Pecúnia " +
-                                      moeda(m === 12 ? l.dezembro : l.janeiro)}
+                                      (carregando
+                                        ? "…"
+                                        : moeda(
+                                            m === 12 ? l.dezembro : l.janeiro,
+                                          ))}
                                 </p>
                               </div>
                             );
                           })}
                         </div>
                         <p className="font-semibold">
-                          Folgas · {l.folgas} dia(s) ({horas(l.minFolga)}){" "}
-                          {simulacao &&
-                            " · Projeção com adicional " +
-                              l.folgasComAdicional +
-                              " dia(s) (" +
-                              horas(l.creditoFolga) +
-                              ")"}{" "}
+                          Trabalho para folga · {l.folgas} dia(s) (
+                          {horas(l.minFolga)}){" "}
+                          {" · Previsão de folgas em dobro " +
+                            l.folgasComAdicional +
+                            " dia(s) (" +
+                            horas(l.creditoFolga) +
+                            ")"}{" "}
                           {financeiro &&
                             " · Pecúnia " +
                               l.pecunia +
                               " dia(s) (" +
                               horas(l.minPecunia) +
                               ") · " +
-                              moeda(l.total)}
+                              (carregando ? "…" : moeda(l.total))}
                         </p>
                         <h3 className="font-bold">Memória de cálculo diária</h3>
-                        {financeiro && l.base && (
-                          <div className="my-3">
-                            <p>
-                              SARH · {l.base.competencia} · {l.base.descricao} ·
-                              Base {moeda(l.base.centavos)} · Hora normal{" "}
-                              {moeda(l.hora)} · Hora do recesso{" "}
-                              {moeda(l.horaRecesso)}
-                            </p>
-                            <ul>
-                              {l.base.rubricas.map((r, i) => (
-                                <li key={i}>
-                                  {r.codigo} · {r.descricao} ·{" "}
-                                  {moeda(r.centavos)}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
+                        {financeiro &&
+                          !carregando &&
+                          l.referencias.map(
+                            ({ competencia, base, hora, horaRecesso }) =>
+                              base ? (
+                                <div key={competencia} className="my-3">
+                                  <p>
+                                    SARH · {base.competencia} · {base.descricao}{" "}
+                                    · Base {moeda(base.centavos)} · Hora normal{" "}
+                                    {moeda(hora)} · Hora do recesso{" "}
+                                    {moeda(horaRecesso)}
+                                  </p>
+                                  <ul>
+                                    {base.rubricas.map((r, i) => (
+                                      <li key={i}>
+                                        {r.codigo} · {r.descricao} ·{" "}
+                                        {moeda(r.centavos)}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ) : (
+                                <p key={competencia}>
+                                  Base SARH indisponível para {competencia}.
+                                </p>
+                              ),
+                          )}
                         <div className="overflow-x-auto">
                           <table className="w-full whitespace-nowrap text-left tabular-nums [&_td]:p-2 [&_th]:p-2">
                             <thead>
@@ -408,7 +482,9 @@ export function FolhaRecesso({
                                   <td>{d.origem}</td>
                                   <td>{horas(d.minutos)}</td>
                                   {simulacao && <td>{horas(d.credito)}</td>}
-                                  {financeiro && <td>{moeda(d.valor)}</td>}
+                                  {financeiro && (
+                                    <td>{carregando ? "…" : moeda(d.valor)}</td>
+                                  )}
                                 </tr>
                               ))}
                             </tbody>

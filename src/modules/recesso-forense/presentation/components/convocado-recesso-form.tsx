@@ -2,7 +2,11 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { Loader2, Search, UserPlus } from "lucide-react";
-import { horas, minutos } from "../../application/services/apuracao-recesso";
+import {
+  diasDeFolga,
+  horas,
+  minutos,
+} from "../../application/services/apuracao-recesso";
 import { SearchableSelect } from "@/components/ui";
 import Link from "next/link";
 
@@ -236,6 +240,23 @@ export function ConvocadoRecessoForm({
         escolha,
       })),
     [diasSelecionados, limites, padrao],
+  );
+
+  const opcoesChefia = useMemo(
+    () =>
+      chefias
+        .filter((s) => s.id !== servidorId)
+        .map((s) => ({ value: s.id, label: rotuloServidor(s) })),
+    [chefias, servidorId],
+  );
+  const folgasPrevistas = diasDeFolga(
+    diasConvocados.filter(
+      (d) => d.escolha === "FOLGA" && d.minutosPrevistos > 0,
+    ).length,
+  );
+  const minutosPecunia = diasConvocados.reduce(
+    (n, d) => n + (d.escolha === "PECUNIA" ? d.minutosPrevistos || 0 : 0),
+    0,
   );
 
   const servidoresFiltrados = useMemo(() => {
@@ -518,9 +539,7 @@ export function ConvocadoRecessoForm({
                   ""
                 }
                 placeholder="Selecionar chefia"
-                options={chefias
-                  .filter((s) => s.id !== servidorId)
-                  .map((s) => ({ value: s.id, label: rotuloServidor(s) }))}
+                options={opcoesChefia}
               />
             </div>
           ))}
@@ -535,6 +554,13 @@ export function ConvocadoRecessoForm({
             <p className="text-xs text-[var(--muted-foreground)]">
               Selecione as datas e alterne entre Pecúnia e Folga. O limite
               diário pode ser ajustado em cada data.
+            </p>
+            <p
+              aria-live="polite"
+              className="mt-2 text-sm font-semibold tabular-nums"
+            >
+              Se cumprir a escala · {folgasPrevistas} dia(s) de folga ·{" "}
+              {horas(minutosPecunia)} em pecúnia
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 md:grid-cols-6 xl:grid-cols-9">

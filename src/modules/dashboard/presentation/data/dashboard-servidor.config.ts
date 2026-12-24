@@ -16,6 +16,7 @@ export type MarcacaoDia = {
 };
 
 export type PrevisaoJornadaDia = {
+  recesso?: boolean;
   titulo: string;
   horarios: Array<{
     rotulo: string;

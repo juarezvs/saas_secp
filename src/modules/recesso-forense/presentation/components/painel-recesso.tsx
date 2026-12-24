@@ -51,6 +51,16 @@ export function PainelRecesso(p: Props) {
   const [busy, start] = useTransition();
   const rec = p.anos.find((a) => a.id === p.id)!;
   const base = "/recesso-forense/" + p.id;
+  function antecipar(destino: string) {
+    const carregar = () => {
+      if (path !== destino) router.prefetch?.(destino);
+    };
+    return {
+      onMouseEnter: carregar,
+      onFocus: carregar,
+      onTouchStart: carregar,
+    };
+  }
   const tabs = [
     {
       ok: p.convocar,
@@ -238,6 +248,7 @@ export function PainelRecesso(p: Props) {
           {p.acompanhar && (
             <Link
               className={btn + " sm:ml-auto"}
+              {...antecipar(base + "/acompanhamento")}
               href={base + "/acompanhamento"}
             >
               Acompanhamento
@@ -265,7 +276,7 @@ export function PainelRecesso(p: Props) {
               const ativa = path === base + "/" + t.url;
               return (
                 <Link
-                  prefetch={false}
+                  {...antecipar(base + "/" + t.url)}
                   key={t.url}
                   aria-current={ativa ? "page" : undefined}
                   href={base + "/" + t.url}
@@ -351,7 +362,7 @@ export function PainelRecesso(p: Props) {
             <p className="text-xs">{proximo[2]}</p>
           </div>
           <Link
-            prefetch={false}
+            {...antecipar(base + proximo[4])}
             className="inline-flex items-center gap-2 rounded-xl bg-[#002f6c] px-4 py-2 text-xs font-bold text-white"
             href={base + proximo[4]}
           >

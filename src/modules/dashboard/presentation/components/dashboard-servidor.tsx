@@ -226,7 +226,8 @@ function montarCardsTopo(
     {
       titulo: "Jornada prevista hoje",
       valor: previsao?.carga ?? "0h",
-      descricao: "Jornada diária",
+      recesso: previsao?.recesso,
+      descricao: previsao?.recesso ? "Convocação de hoje" : "Jornada diária",
       icon: CalendarDays,
       tone: "blue" as const,
       href: "/espelho-ponto",
@@ -256,7 +257,9 @@ function CardResumoServidor({
   tone,
   href,
   tempoReal,
+  recesso,
 }: {
+  recesso?: boolean;
   titulo: string;
   valor: string;
   descricao: string;
@@ -290,17 +293,24 @@ function CardResumoServidor({
         <span className="block text-xs font-bold uppercase text-slate-500">
           {titulo}
         </span>
-        <span className="mt-0.5 block text-xl font-black leading-tight text-blue-950 dark:text-blue-100">
-          {tempoReal ? (
-            <TempoTrabalhadoTempoReal
-              inicioIso={tempoReal.inicioIso}
-              minutosBase={tempoReal.minutosBase}
-              valorInicial={valorFormatado}
-            />
-          ) : ehTrabalhadoHoje ? (
-            <TempoComSegundosMenores valor={valorFormatado} />
-          ) : (
-            valorFormatado
+        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xl font-black leading-tight text-blue-950 dark:text-blue-100">
+          <span>
+            {tempoReal ? (
+              <TempoTrabalhadoTempoReal
+                inicioIso={tempoReal.inicioIso}
+                minutosBase={tempoReal.minutosBase}
+                valorInicial={valorFormatado}
+              />
+            ) : ehTrabalhadoHoje ? (
+              <TempoComSegundosMenores valor={valorFormatado} />
+            ) : (
+              valorFormatado
+            )}
+          </span>
+          {recesso && (
+            <span className="rounded-full bg-teal-100 px-2 py-1 text-[11px] font-bold text-teal-900 dark:bg-teal-950 dark:text-teal-200">
+              Horário do recesso
+            </span>
           )}
         </span>
         <span
@@ -398,73 +408,93 @@ function MinhaJornadaHoje({
     <section className="overflow-hidden rounded border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.12),0_3px_8px_rgba(0,0,0,0.06)] dark:border-zinc-700 dark:bg-zinc-950">
       <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-700">
         <h2 className="inline-flex items-center gap-2 text-sm font-black text-blue-950 dark:text-blue-100">
-          <span className="grid size-8 place-items-center bg-[#0078d4] text-white"><Clock3 className="size-4" aria-hidden="true" /></span>
+          <span className="grid size-8 place-items-center bg-[#0078d4] text-white">
+            <Clock3 className="size-4" aria-hidden="true" />
+          </span>
           Minha jornada hoje
         </h2>
         <Link href="/marcacoes" className="text-xs font-bold text-blue-700">
           Detalhes do dia
         </Link>
       </div>
-      <div className="mx-3 mt-3 grid gap-2 sm:grid-cols-4">
-        <ResumoJornada label="Entrada prevista" value={entrada} />
-        <ResumoJornada label="Saída prevista" value={saida} />
-        <ResumoJornada
-          label="Jornada prevista"
-          value={previsao?.carga ?? "0h"}
-        />
-        <ResumoJornada
-          label="Saída estimada"
-          value={previsao?.saidaEstimada ?? saida}
-        />
-      </div>
-      <div className="mx-3 mt-3 h-3 overflow-hidden rounded-full bg-slate-100">
-        <span className="block h-full w-4/5 rounded-full bg-blue-700" />
-      </div>
-      <div className="mx-3 mt-1 flex items-center justify-between text-[10px] font-semibold text-slate-500">
-        <span>Progresso da jornada de hoje (05:37:45 de 07:00)</span>
-        <span className="text-blue-700">80%</span>
-      </div>
-      <div className="mx-3 mt-2 flex justify-between px-1 text-[10px] font-medium text-slate-500">
-        {["08:00", "10:00", "12:00", "14:00", "15:00"].map((hora) => (
-          <span key={hora}>{hora}</span>
-        ))}
-      </div>
-      <div className="mx-3 mt-1 grid grid-cols-[1fr_0.62fr_1fr_0.3fr] overflow-hidden rounded border border-slate-100 text-center text-xs font-semibold">
-        <span className="bg-emerald-100 px-2 py-2.5 text-emerald-700">
-          Trabalhando
-        </span>
-        <span className="bg-red-50 px-2 py-2.5 text-red-700">Intervalo</span>
-        <span className="bg-emerald-100 px-2 py-2.5 text-emerald-700">
-          Trabalhando
-        </span>
-        <span
-          className="px-2 py-2.5 text-slate-500"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(135deg,#e2e8f0 0,#e2e8f0 2px,#f8fafc 2px,#f8fafc 6px)",
-          }}
-        >
-          -
-        </span>
-      </div>
-      <div className="mx-3 mb-3 mt-2 flex flex-wrap gap-4 text-[10px] font-semibold text-slate-500">
-        <span className="inline-flex items-center gap-1">
-          <span className="size-2 rounded-full bg-emerald-500" />
-          Período trabalhado
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="size-2 rounded-full bg-red-500" />
-          Intervalo
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="size-2 rounded-full bg-slate-300" />
-          Aguardando
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="size-2 rounded-full bg-slate-200" />
-          Fora da jornada
-        </span>
-      </div>
+      {previsao?.recesso ? (
+        <div className="grid gap-2 p-3 sm:grid-cols-3">
+          <ResumoJornada
+            label="Entrada registrada"
+            value={previsao.entradaReferencia ?? "--:--"}
+          />
+          <ResumoJornada label="Horário do recesso" value={previsao.carga} />
+          <ResumoJornada
+            label="Saída estimada"
+            value={previsao.saidaEstimada ?? "--:--"}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="mx-3 mt-3 grid gap-2 sm:grid-cols-4">
+            <ResumoJornada label="Entrada prevista" value={entrada} />
+            <ResumoJornada label="Saída prevista" value={saida} />
+            <ResumoJornada
+              label="Jornada prevista"
+              value={previsao?.carga ?? "0h"}
+            />
+            <ResumoJornada
+              label="Saída estimada"
+              value={previsao?.saidaEstimada ?? saida}
+            />
+          </div>
+          <div className="mx-3 mt-3 h-3 overflow-hidden rounded-full bg-slate-100">
+            <span className="block h-full w-4/5 rounded-full bg-blue-700" />
+          </div>
+          <div className="mx-3 mt-1 flex items-center justify-between text-[10px] font-semibold text-slate-500">
+            <span>Progresso da jornada de hoje (05:37:45 de 07:00)</span>
+            <span className="text-blue-700">80%</span>
+          </div>
+          <div className="mx-3 mt-2 flex justify-between px-1 text-[10px] font-medium text-slate-500">
+            {["08:00", "10:00", "12:00", "14:00", "15:00"].map((hora) => (
+              <span key={hora}>{hora}</span>
+            ))}
+          </div>
+          <div className="mx-3 mt-1 grid grid-cols-[1fr_0.62fr_1fr_0.3fr] overflow-hidden rounded border border-slate-100 text-center text-xs font-semibold">
+            <span className="bg-emerald-100 px-2 py-2.5 text-emerald-700">
+              Trabalhando
+            </span>
+            <span className="bg-red-50 px-2 py-2.5 text-red-700">
+              Intervalo
+            </span>
+            <span className="bg-emerald-100 px-2 py-2.5 text-emerald-700">
+              Trabalhando
+            </span>
+            <span
+              className="px-2 py-2.5 text-slate-500"
+              style={{
+                backgroundImage:
+                  "repeating-linear-gradient(135deg,#e2e8f0 0,#e2e8f0 2px,#f8fafc 2px,#f8fafc 6px)",
+              }}
+            >
+              -
+            </span>
+          </div>
+          <div className="mx-3 mb-3 mt-2 flex flex-wrap gap-4 text-[10px] font-semibold text-slate-500">
+            <span className="inline-flex items-center gap-1">
+              <span className="size-2 rounded-full bg-emerald-500" />
+              Período trabalhado
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="size-2 rounded-full bg-red-500" />
+              Intervalo
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="size-2 rounded-full bg-slate-300" />
+              Aguardando
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="size-2 rounded-full bg-slate-200" />
+              Fora da jornada
+            </span>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -498,7 +528,14 @@ function ProximasAcoes() {
 
   return (
     <section className="overflow-hidden rounded border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.12),0_3px_8px_rgba(0,0,0,0.06)] dark:border-zinc-700 dark:bg-zinc-950">
-      <div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-700"><span className="grid size-8 place-items-center bg-[#8661c5] text-white"><CheckCircle2 className="size-4" aria-hidden="true" /></span><h2 className="text-sm font-black text-blue-950 dark:text-blue-100">Próximas ações</h2></div>
+      <div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-700">
+        <span className="grid size-8 place-items-center bg-[#8661c5] text-white">
+          <CheckCircle2 className="size-4" aria-hidden="true" />
+        </span>
+        <h2 className="text-sm font-black text-blue-950 dark:text-blue-100">
+          Próximas ações
+        </h2>
+      </div>
       <div className="grid gap-1.5 p-3">
         {acoes.map((acao) => {
           const Icon = acao.icon;

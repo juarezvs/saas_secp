@@ -1,4 +1,7 @@
-import { horas } from "../../application/services/apuracao-recesso";
+import {
+  diasDeFolga,
+  horas,
+} from "../../application/services/apuracao-recesso";
 import {
   aceitarRecessoSecadAction,
   devolverHomologacaoRecessoAction,
@@ -54,7 +57,7 @@ export function HomologacaoRecessoPanel({
               <th className="px-5 py-3">Status</th>
               <th className="px-5 py-3">Dias</th>
               <th className="px-5 py-3">Pecúnia</th>
-              <th className="px-5 py-3">Folga</th>
+              <th className="px-5 py-3">Folgas previstas</th>
               {exibirAcoes && <th className="px-5 py-3">Deliberação</th>}
             </tr>
           </thead>
@@ -91,7 +94,9 @@ export function HomologacaoRecessoPanel({
                 </td>
                 <td className="px-5 py-4">{homologacao.totalDiasConvocados}</td>
                 <td className="px-5 py-4">{homologacao.diasPecunia}</td>
-                <td className="px-5 py-4">{homologacao.diasFolga}</td>
+                <td className="px-5 py-4">
+                  {diasDeFolga(homologacao.diasFolga)} dia(s)
+                </td>
                 {exibirAcoes && (
                   <td className="px-5 py-4">
                     <div className="flex flex-col gap-2">

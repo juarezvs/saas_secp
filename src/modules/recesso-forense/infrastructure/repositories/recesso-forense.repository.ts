@@ -21,6 +21,15 @@ function filtroOrgaosPermitidos(orgaoIdsPermitidos?: string[]) {
     : {};
 }
 
+export async function obterIdRecessoAtual(orgaoIdsPermitidos?: string[]) {
+  const anos = await prismaListagem.recessoForense.findMany({
+    where: filtroOrgaosPermitidos(orgaoIdsPermitidos),
+    orderBy: { ano: "desc" },
+    select: { id: true, status: true },
+  });
+  return (anos.find((r) => !["CANCELADO", "FECHADO"].includes(r.status)) ?? anos[0])?.id;
+}
+
 export async function listarRecessosForenses(
   params: {
     orgaoIdsPermitidos?: string[];
@@ -30,10 +39,10 @@ export async function listarRecessosForenses(
     where: filtroOrgaosPermitidos(params.orgaoIdsPermitidos),
     orderBy: { ano: "desc" },
     include: {
-      orgao: true,
-      convocacoes: true,
-      convocados: true,
-      homologacoes: true,
+      orgao: { select: { sigla: true } },
+      convocacoes: { select: { numeroPortaria: true, status: true } },
+      convocados: { select: { dataConvocacao: true, escolha: true } },
+      homologacoes: { select: { status: true } },
     },
   });
 }
@@ -164,6 +173,36 @@ export async function listarRecessosForensesNoPeriodo(
   });
 }
 
+const pessoaEscala = {
+  id: true, matricula: true, nomeFuncional: true, usuario:{select:{nome:true}},
+} as const;
+
+// Projeção usada pelo editor local. Não serializar a ficha funcional nem a conta.
+export async function carregarEditorRecesso(id:string, params:EscopoServidoresRecesso) {
+  const filtro = params.servidorIdsPermitidos ? {servidorId:{in:params.servidorIdsPermitidos}} : {};
+  return prisma.recessoForense.findFirst({
+    where:{id,...filtroOrgaosPermitidos(params.orgaoIdsPermitidos)},
+    select:{id:true, ano:true, orgaoId:true, emConferencia:true, dataInicio:true, dataFim:true,
+      convocacoes:{
+        where: params.servidorIdsPermitidos && !params.exibirTodasConvocacoes ? {convocados:{some:filtro}} : {},
+        orderBy:{criadoEm:"desc"},
+        select:{
+          id:true, numeroPortaria:true, dataPortaria:true, descricao:true, limiteDiarioMinutos:true,
+          unidadeId:true, unidade:{select:{sigla:true,nome:true}}, chefiaResponsavelId:true,
+          chefiaResponsavel:{select:{usuario:{select:{nome:true}}}}, status:true,
+          convocados:{where:{...filtro,status:{not:"CANCELADO"}},orderBy:{dataConvocacao:"asc"},
+            select:{id:true, atualizadoEm:true, escolha:true, status:true, minutosPrevistos:true, minutosTrabalhados:true,
+              chefiaId:true, dataConvocacao:true, servidor:{select:{...pessoaEscala,
+                lotacoes:{where:{status:"ATIVO"},take:1,orderBy:{dataInicio:"desc"},select:{unidade:{select:{sigla:true}}}}
+              }}
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
 export async function listarUnidadesParaRecesso(
   params: {
     orgaoIdsPermitidos?: string[];
@@ -176,6 +215,7 @@ export async function listarUnidadesParaRecesso(
         ? { orgaoId: { in: params.orgaoIdsPermitidos } }
         : {}),
     },
+    select:{id:true,sigla:true,nome:true},
     orderBy: [{ sigla: "asc" }],
   });
 }
@@ -193,16 +233,7 @@ export async function listarServidoresParaRecesso(
         ? { orgaoId: { in: params.orgaoIdsPermitidos } }
         : {}),
     },
-    include: {
-      usuario: true,
-      lotacoes: {
-        where: { status: "ATIVO" },
-        take: 1,
-        include: {
-          unidade: true,
-        },
-      },
-    },
+    select: pessoaEscala,
     orderBy: [{ matricula: "asc" }],
   });
 }
