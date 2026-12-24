@@ -1,7 +1,8 @@
+import { Suspense, type ReactNode } from "react";
+import { SeasonalDashboardBanner } from "@/components/seasonal/SeasonalDashboardBanner";
 import Link from "next/link";
 import { EntradasRecesso } from "@/modules/recesso-forense/presentation/components/entradas-recesso";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
 
 import { auth } from "@/auth";
 import { Breadcrumb } from "@/components/layout/breadcrumb";
@@ -21,11 +22,24 @@ type DashboardPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-function DashboardComBreadcrumb({ children }: { children: ReactNode }) {
+function DashboardComBreadcrumb({
+  children,
+  avisoInterno = false,
+}: {
+  children: ReactNode;
+  avisoInterno?: boolean;
+}) {
   return (
     <div>
       <Breadcrumb items={[{ label: "Dashboard" }]} />
-      <div data-secp-dashboard-content>{children}</div>
+      <div data-secp-dashboard-content>
+        {!avisoInterno && (
+          <Suspense fallback={null}>
+            <SeasonalDashboardBanner />
+          </Suspense>
+        )}
+        {children}
+      </div>
     </div>
   );
 }
@@ -41,7 +55,7 @@ export default async function DashboardPage({
   if (session.user.seccionalId) {
     const { perfilAtivo: perfil, id, seccionalId } = session.user;
     return (
-      <DashboardComBreadcrumb>
+      <DashboardComBreadcrumb avisoInterno>
         <div className="space-y-5">
           <h1 className="text-2xl font-bold">
             Ponto eletrônico · {perfil?.orgaos?.[0]?.sigla}
@@ -49,6 +63,9 @@ export default async function DashboardPage({
           <p>
             {session.user.nome} · {perfil?.nome}
           </p>
+          <Suspense fallback={null}>
+            <SeasonalDashboardBanner />
+          </Suspense>
           <div className="flex flex-wrap gap-3">
             {perfil?.permissoes.includes("minha-equipe:consultar:chefia") && (
               <Link
@@ -168,7 +185,7 @@ export default async function DashboardPage({
     case "SERVIDOR":
     default:
       return (
-        <DashboardComBreadcrumb>
+        <DashboardComBreadcrumb avisoInterno>
           <DashboardServidor
             usuarioId={session.user.id}
             nomeFallback={session.user.nome || session.user.name || "Servidor"}

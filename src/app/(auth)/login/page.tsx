@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { SeasonalLoginOverlay } from "@/components/seasonal/SeasonalLoginOverlay";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -37,6 +39,9 @@ export default async function LoginPage() {
             backgroundSize: "cover",
           }}
         >
+          <Suspense fallback={null}>
+            <SeasonalLoginOverlay />
+          </Suspense>
           <div className="relative z-10 p-10 xl:p-12">
             <Link
               href="/"
