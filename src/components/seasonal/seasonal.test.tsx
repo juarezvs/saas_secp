@@ -8,6 +8,10 @@ import {
   screen,
 } from "@testing-library/react";
 import { getSeasonalTheme } from "@/lib/seasonal-theme";
+import {
+  SeasonalHeader,
+  SeasonalHeaderAnimation,
+} from "./SeasonalHeaderAnimation";
 import { SeasonalDashboardBanner } from "./SeasonalDashboardBanner";
 import { SeasonalLoginOverlay } from "./SeasonalLoginOverlay";
 
@@ -24,15 +28,15 @@ afterEach(() => {
 });
 
 it.each([
-  ["2026-12-18T03:59:59Z", null],
+  ["2026-12-18T03:59:59Z", "default"],
   ["2026-12-18T04:00:00Z", "natal"],
   ["2026-12-26T03:59:59Z", "natal"],
   ["2026-12-26T04:00:00Z", "ano-novo"],
   ["2027-01-02T03:59:59Z", "ano-novo"],
   ["2027-01-02T04:00:00Z", "recesso"],
   ["2027-01-07T03:59:59Z", "recesso"],
-  ["2027-01-07T04:00:00Z", null],
-  ["2027-07-25T04:00:00Z", null],
+  ["2027-01-07T04:00:00Z", "default"],
+  ["2027-07-25T04:00:00Z", "default"],
 ])("usa o calendário de Manaus em %s", (iso, theme) => {
   expect(getSeasonalTheme(new Date(iso))).toBe(theme);
 });
@@ -84,5 +88,95 @@ it("prioriza a URL sobre a configuração e não monta elementos no padrão", ()
   ).toHaveLength(2);
   history.replaceState(null, "", "/?tema=default");
   view.rerender(contents());
+  expect(view.container.innerHTML).toBe("");
+});
+
+it.each(["natal", "ano-novo", "recesso"])(
+  "mostra data real de Manaus até com o tema %s forçado",
+  (tema) => {
+    vi.useFakeTimers();
+    history.replaceState(null, "", "/?tema=" + tema);
+    vi.setSystemTime(new Date("2027-01-01T03:59:59Z"));
+    const { container } = render(<SeasonalLoginOverlay />);
+    const calendar = () => container.querySelector("time")!;
+    expect(calendar().dateTime).toBe("2026-12-31");
+    expect(calendar().textContent).toBe("dezembro31");
+    act(() => vi.advanceTimersByTime(1500));
+    expect(calendar().dateTime).toBe("2027-01-01");
+    expect(calendar().textContent).toBe("janeiro01");
+    expect(
+      container.querySelector("[data-seasonal]")?.getAttribute("data-seasonal"),
+    ).toBe(tema);
+  },
+);
+
+it("atualiza o calendário no mesmo tema ao retornar à aba", () => {
+  vi.useFakeTimers();
+  vi.stubEnv("NEXT_PUBLIC_SEASONAL_THEME", "");
+  vi.setSystemTime(new Date("2026-12-23T15:00:00Z"));
+  const { container } = render(<SeasonalLoginOverlay />);
+  expect(container.querySelector("time")?.dateTime).toBe("2026-12-23");
+  vi.setSystemTime(new Date("2026-12-24T04:01:00Z"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(container.querySelector("time")?.dateTime).toBe("2026-12-24");
+});
+
+it.each(["natal", "ano-novo", "recesso", "default"])(
+  "aplica ?tema=%s apenas na decoração da barra",
+  (value) => {
+    vi.stubEnv("NEXT_PUBLIC_SEASONAL_THEME", "natal");
+    history.replaceState(null, "", "/dashboard?tema=" + value);
+    const { container } = render(<SeasonalHeader />);
+    if (value === "default") {
+      expect(container.childElementCount).toBe(0);
+      return;
+    }
+    const layer = container.querySelector("[data-seasonal-header]");
+    expect(layer?.getAttribute("data-seasonal-header")).toBe(value);
+    expect(layer?.getAttribute("aria-hidden")).toBe("true");
+    expect(layer?.classList.contains("pointer-events-none")).toBe(true);
+    expect(layer?.classList.contains("motion-reduce:hidden")).toBe(true);
+    expect(layer?.querySelector("button, a, input, [tabindex]")).toBeNull();
+    expect(!!layer?.querySelector("svg[viewBox='0 0 100 12']")).toBe(
+      value !== "recesso",
+    );
+    expect(!!layer?.querySelector("svg[viewBox='0 0 70 52']")).toBe(
+      value === "natal",
+    );
+    expect(!!layer?.querySelector("svg[viewBox='0 0 100 24']")).toBe(
+      value === "ano-novo",
+    );
+    expect(!!layer?.querySelector(".lucide-calendar-check")).toBe(
+      value === "recesso",
+    );
+  },
+);
+it("remove a camada no primeiro instante de 07/01 em Manaus, sem remontar controles", () => {
+  vi.stubEnv("NEXT_PUBLIC_SEASONAL_THEME", "");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2027-01-07T03:59:59Z"));
+  const { container } = render(
+    <header>
+      <SeasonalHeader />
+      <button>Sair</button>
+    </header>,
+  );
+  const btn = screen.getByRole("button");
+  expect(
+    container.querySelector("[data-seasonal-header=recesso]"),
+  ).not.toBeNull();
+  act(() => vi.advanceTimersByTime(1500));
+  expect(container.innerHTML).toBe("<header><button>Sair</button></header>");
+  expect(screen.getByRole("button")).toBe(btn);
+});
+it("permite homologar a barra pelo ambiente mesmo fora das festas", () => {
+  vi.stubEnv("NEXT_PUBLIC_SEASONAL_THEME", "ano-novo");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2027-07-01T09:00:00Z"));
+  const view = render(<SeasonalHeader />);
+  expect(
+    view.container.querySelector("[data-seasonal-header=ano-novo]"),
+  ).not.toBeNull();
+  view.rerender(<SeasonalHeaderAnimation theme="default" />);
   expect(view.container.innerHTML).toBe("");
 });

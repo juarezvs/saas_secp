@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -15,6 +15,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { AccessibilityToolbar } from "@/components/accessibility/accessibility-toolbar";
+import { SeasonalHeader } from "@/components/seasonal/SeasonalHeaderAnimation";
 import { SecpLogo } from "@/components/brand/secp-logo";
 import type { PerfilNavegacao } from "@/components/layout/sidebar";
 import type { PreferenciasAcessibilidade } from "@/modules/auth/application/services/preferencias-acessibilidade.service";
@@ -237,6 +238,9 @@ export function Header({
 
   return (
     <header ref={headerRef} className="sticky top-0 z-40 border-b border-white/15 secp-institutional-gradient text-white shadow-lg shadow-slate-950/20 backdrop-blur">
+      <Suspense fallback={null}>
+        <SeasonalHeader />
+      </Suspense>
       <div className="grid min-h-[4.5rem] grid-cols-[minmax(0,1fr)_auto] items-stretch ring-1 ring-white/5 2xl:flex">
         <div data-header-brand className="secp-sidebar secp-sidebar-header order-1 flex min-w-0 flex-col justify-center border-r border-border bg-card px-3 py-2 text-card-foreground 2xl:order-none 2xl:w-72 2xl:shrink-0 2xl:px-4">
           <p className="w-full truncate text-left text-[11px] font-black uppercase leading-4 text-secp-blue-800 dark:text-blue-200">
