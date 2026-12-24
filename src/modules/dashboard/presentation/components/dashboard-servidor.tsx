@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { SeasonalDashboardBanner } from "@/components/seasonal/SeasonalDashboardBanner";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -150,6 +152,8 @@ export function DashboardServidor({
           </div>
         </div>
       </section>
+
+      <Suspense fallback={null}><SeasonalDashboardBanner /></Suspense>
 
       <section className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
         {cardsTopo.map((card) => (

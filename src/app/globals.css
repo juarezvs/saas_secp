@@ -1085,3 +1085,14 @@ html[data-font-size="30"] {
     animation-name: secp-facial-success-enter;
   }
 }
+
+@keyframes snowfall {
+  0% { transform: translate3d(-5px, 0, 0); }
+  50% { transform: translate3d(9px, 50cqh, 0); }
+  100% { transform: translate3d(-5px, calc(100cqh + 12px), 0); }
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
