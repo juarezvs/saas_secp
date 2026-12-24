@@ -6,13 +6,17 @@ import {
 } from "./previsao-recesso";
 import type { MesRecesso } from "./fechamento-recesso";
 import { apurarRecesso } from "./apuracao-recesso";
-const { remuneracao, politica } = vi.hoisted(() => ({
+const { remuneracao, politica, funcoes } = vi.hoisted(() => ({
   remuneracao: vi.fn(),
   politica: vi.fn(),
+  funcoes: vi.fn().mockResolvedValue([]),
 }));
 vi.mock(
   "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
-  () => ({ rubricasHorasExtrasSarh: remuneracao }),
+  () => ({
+    rubricasHorasExtrasSarh: remuneracao,
+    funcoesHorasExtrasSarh: funcoes,
+  }),
 );
 vi.mock(
   "@/modules/horas-extras/application/services/calcular-autorizacao-horas-extras.service",
@@ -101,6 +105,15 @@ it("estima apenas a pecúnia limitada usando percentual, divisor e vigência do 
 
 it("agrupa por competência e não aceita função isolada como base salarial", async () => {
   remuneracao.mockReset();
+  funcoes.mockResolvedValueOnce([
+    {
+      matricula: "AM1",
+      categoria: "FC-06",
+      referencia: "21/12/2026",
+      opcao: 100,
+      codigo: 111126,
+    },
+  ]);
   const adicional = {
     matricula: "AM1",
     codigo: 111126,
@@ -143,17 +156,15 @@ it("agrupa por competência e não aceita função isolada como base salarial", 
 });
 
 it("reaproveita apenas a prévia do mesmo lote, sem misturar órgãos ou a folha", async () => {
-  remuneracao
-    .mockReset()
-    .mockResolvedValue([
-      {
-        matricula: "AM2",
-        codigo: 111100,
-        descricao: "Vencimento",
-        valor: 1000,
-        folha: "NORMAL",
-      },
-    ]);
+  remuneracao.mockReset().mockResolvedValue([
+    {
+      matricula: "AM2",
+      codigo: 111100,
+      descricao: "Vencimento",
+      valor: 1000,
+      folha: "NORMAL",
+    },
+  ]);
   const grupo = (orgaoId: string) =>
     new Map([
       [
@@ -174,4 +185,70 @@ it("reaproveita apenas a prévia do mesmo lote, sem misturar órgãos ou a folha
   await basesPrevisao("b", grupo("b"), true);
   await basesPrevisao("a", grupo("a"));
   expect(remuneracao).toHaveBeenCalledTimes(3);
+});
+
+it("reconsulta o vínculo por matrícula e substitui FC por CJ sem somar parcelas proporcionais", async () => {
+  const folha = {
+    codigo: 111100,
+    descricao: "Vencimento",
+    valor: 1000,
+    folha: "NORMAL",
+  };
+  const grupo = new Map(
+    ["A", "B", "C", "D", "E"].map((matricula) => [
+      matricula,
+      [
+        {
+          dataConvocacao: new Date("2026-12-21"),
+          servidor: { matricula, orgaoId: "org" },
+        },
+      ],
+    ]),
+  );
+  remuneracao
+    .mockReset()
+    .mockResolvedValue([
+      ...Array.from(grupo.keys(), (matricula) => ({ ...folha, matricula })),
+      { ...folha, matricula: "A", codigo: 111126, valor: 3956.81 },
+      { ...folha, matricula: "C", codigo: 111126, valor: 3956.81 },
+    ]);
+  const fc = {
+    matricula: "A",
+    categoria: "FC-06",
+    codigo: 111126,
+    referencia: "21/12/2026",
+    opcao: 3956.81,
+  };
+  const cj = {
+    ...fc,
+    categoria: "CJ-03",
+    codigo: 111129,
+    opcao: 10832.33,
+    integral: 16665.13,
+  };
+  funcoes
+    .mockClear()
+    .mockResolvedValueOnce([fc])
+    .mockResolvedValueOnce([
+      { ...cj, codigo: 111126 },
+      cj,
+      cj,
+      { ...cj, matricula: "B", codigo: 111119 },
+      { ...cj, matricula: "D", codigo: null },
+      { ...cj, matricula: "E", codigo: 111119 },
+      { ...cj, matricula: "E" },
+    ]);
+  const antes = await basesPrevisao("org", grupo, true);
+  const depois = await basesPrevisao("org", grupo, true);
+  expect(remuneracao).toHaveBeenCalledTimes(1);
+  expect(funcoes).toHaveBeenCalledTimes(2);
+  expect(antes.get("A")?.centavos).toBe(495681);
+  expect(depois.get("A")?.rubricas.map((r) => r.codigo)).toEqual([
+    111100, 111129,
+  ]);
+  expect(depois.get("A")?.centavos).toBe(1183233);
+  expect(depois.get("B")?.centavos).toBe(1766513);
+  expect(depois.get("C")?.centavos).toBe(100000);
+  expect(depois.has("D")).toBe(false);
+  expect(depois.has("E")).toBe(false);
 });

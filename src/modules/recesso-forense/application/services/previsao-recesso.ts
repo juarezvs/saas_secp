@@ -1,5 +1,9 @@
 import { cache } from "react";
-import { rubricasHorasExtrasSarh } from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
+import {
+  rubricasHorasExtrasSarh,
+  funcoesHorasExtrasSarh,
+  type FuncaoSarh,
+} from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
 import type { BaseFolha } from "./folha-recesso";
 import { obterPoliticaFinanceira } from "@/modules/horas-extras/application/services/calcular-autorizacao-horas-extras.service";
 import { calcularValorHorasExtras } from "@/modules/horas-extras/application/services/calcular-valor-horas-extras.service";
@@ -40,6 +44,35 @@ function consultarLote(
   return consulta;
 }
 
+// As faixas 111111–20 e 111121–30 representam, respectivamente,
+// remuneração integral e opção. A categoria define o nível, não o ID do posto.
+function retribuicao(linhas: FuncaoSarh[]) {
+  const f = linhas[0];
+  const nivel = /^(FC|CJ)-0?([1-6])$/.exec(f.categoria);
+  if (!nivel) return null;
+  const indice = Number(nivel[2]) + (nivel[1] === "CJ" ? 6 : 0);
+  if (indice > 10) return null;
+  const integral = 111110 + indice;
+  const opcao = 111120 + indice;
+  const codigos = new Set(
+    linhas.map((l) => l.codigo).filter((c) => c === integral || c === opcao),
+  );
+  // Não estimar a modalidade de um cargo novo nem somar lançamentos parciais.
+  if (codigos.size !== 1) return null;
+  const porOpcao = codigos.has(opcao);
+  const mensal = porOpcao ? f.opcao : f.integral;
+  if (!mensal || mensal <= 0 || !Number.isFinite(mensal)) return null;
+  return {
+    codigo: porOpcao ? opcao : integral,
+    descricao:
+      f.categoria +
+      (porOpcao ? " (OPÇÃO)" : " (INTEGRAL)") +
+      " · SARH em " +
+      f.referencia,
+    centavos: Math.round(mensal * 100),
+  };
+}
+
 export async function basesPrevisao(
   orgaoId: string,
   grupos: Map<
@@ -69,17 +102,25 @@ export async function basesPrevisao(
       for (let i = 0; i < matriculas.length; i += 250) {
         const lote = matriculas.slice(i, i + 250);
         try {
-          const linhas = await consultarLote(
-            orgaoId,
-            competencia,
-            lote,
-            previa,
-          );
+          // Só a parte ordinária pode vir do cache. Consultar sempre a função
+          // vigente por matrícula, inclusive ao atualizar uma prévia já aberta.
+          const [linhas, funcoes] = await Promise.all([
+            consultarLote(orgaoId, competencia, lote, previa),
+            funcoesHorasExtrasSarh(orgaoId, competencia, lote),
+          ]);
+          const porMatricula = new Map<string, FuncaoSarh[]>();
+          for (const f of funcoes) {
+            const mat = f.matricula.trim().toUpperCase();
+            const itens = porMatricula.get(mat) ?? [];
+            itens.push(f);
+            porMatricula.set(mat, itens);
+          }
           for (const matricula of lote)
             bases.set(pessoas.get(matricula)!, null);
           for (const linha of linhas) {
             const key = pessoas.get(linha.matricula.trim().toUpperCase());
-            if (!key) continue;
+            if (!key || (linha.codigo >= 111111 && linha.codigo <= 111130))
+              continue;
             const base: BaseFolha = bases.get(key) ?? {
               competencia,
               descricao: linha.folha,
@@ -94,6 +135,20 @@ export async function basesPrevisao(
             });
             base.centavos += centavos;
             bases.set(key, base);
+          }
+          for (const [mat, itens] of porMatricula) {
+            const key = pessoas.get(mat);
+            if (!key) continue;
+            const base = bases.get(key);
+            if (!base) continue;
+            const parcela = retribuicao(itens);
+            if (!parcela) {
+              // Falta a tabela ou uma modalidade inequívoca para o nível vigente.
+              bases.delete(key);
+              continue;
+            }
+            base.rubricas.push(parcela);
+            base.centavos += parcela.centavos;
           }
         } catch {
           // Um lote indisponível não deve impedir a consulta dos pontos.
