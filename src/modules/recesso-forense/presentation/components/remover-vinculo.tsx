@@ -1,4 +1,5 @@
 "use client";
+import { UserMinus, Trash2 } from "lucide-react";
 import { useActionState } from "react";
 import { removerVinculoRecessoAction } from "../../application/actions/recesso-forense.actions";
 export function RemoverVinculo({
@@ -18,7 +19,8 @@ export function RemoverVinculo({
   });
   return (
     <details className="mt-2 text-xs">
-      <summary className="cursor-pointer font-semibold text-red-700">
+      <summary className="flex cursor-pointer items-center gap-1.5 font-semibold text-red-700 dark:text-red-300">
+        {servidorId ? <UserMinus size={15} /> : <Trash2 size={14} />}
         {servidorId ? "Desconvocar" : "Excluir portaria"}
       </summary>
       <form
@@ -41,10 +43,10 @@ export function RemoverVinculo({
           As marcações de ponto serão preservadas.
         </label>
         <button
-          className="block rounded bg-red-700 p-2 text-white"
+          className="inline-flex items-center gap-2 rounded bg-red-700 p-2 text-white"
           disabled={salvando}
         >
-          Confirmar remoção
+          <Trash2 size={14} /> Confirmar remoção
         </button>
         {estado.mensagem && <p role="alert">{estado.mensagem}</p>}
       </form>

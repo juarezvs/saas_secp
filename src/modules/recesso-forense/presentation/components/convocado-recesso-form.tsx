@@ -1,7 +1,18 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { Loader2, Search, UserPlus } from "lucide-react";
+import {
+  Loader2,
+  Search,
+  UserPlus,
+  X,
+  Save,
+  CheckCircle2,
+  CirclePlus,
+  Banknote,
+  CalendarDays,
+  UserRound,
+} from "lucide-react";
 import {
   diasDeFolga,
   horas,
@@ -373,9 +384,9 @@ export function ConvocadoRecessoForm({
             </div>
             <Link
               href={`/recesso-forense/${recessoId}/convocacoes`}
-              className="inline-flex items-center justify-center rounded-md border border-blue-300 bg-white px-3 py-2 text-xs font-semibold text-blue-900 transition hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100 dark:hover:bg-blue-900"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--muted)] focus-visible:ring-2"
             >
-              Cancelar edição
+              <X size={16} /> Cancelar edição
             </Link>
           </div>
         </div>
@@ -438,6 +449,7 @@ export function ConvocadoRecessoForm({
                     className="flex w-full flex-col px-3 py-2 text-left text-sm transition hover:bg-[var(--muted)] focus:bg-[var(--muted)] focus:outline-none"
                   >
                     <span className="font-semibold">
+                      <UserRound size={14} className="mr-1 inline" />
                       {nomeServidor(servidor)}
                     </span>
                     <span className="font-mono text-xs text-[var(--muted-foreground)]">
@@ -487,10 +499,10 @@ export function ConvocadoRecessoForm({
 
         <div className="flex items-end">
           <Link
-            className="rounded-xl border px-4 py-2 text-sm"
+            className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm"
             href={"/recesso-forense/" + recessoId + "/convocacoes"}
           >
-            Fechar ✕
+            <X size={16} /> Fechar
           </Link>
         </div>
       </div>
@@ -592,8 +604,13 @@ export function ConvocadoRecessoForm({
                       {dia.semana.slice(0, 3)} ·{" "}
                       {dia.iso.slice(5, 7) === "12" ? "DEZ" : "JAN"}
                     </span>
-                    <span className="mt-2 block text-[11px]">
-                      {escolha ? "✓ Selecionado" : "Selecionar"}
+                    <span className="mt-2 inline-flex flex-wrap items-center justify-center gap-1 text-[11px]">
+                      {escolha ? (
+                        <CheckCircle2 size={12} />
+                      ) : (
+                        <CirclePlus size={12} />
+                      )}
+                      {escolha ? "Selecionado" : "Selecionar"}
                     </span>
                   </button>
                   {escolha && (
@@ -609,6 +626,11 @@ export function ConvocadoRecessoForm({
                             : "bg-[#007a33]")
                         }
                       >
+                        {escolha === "FOLGA" ? (
+                          <CalendarDays className="mr-1 inline" size={13} />
+                        ) : (
+                          <Banknote className="mr-1 inline" size={13} />
+                        )}
                         {escolha === "FOLGA" ? "Folga" : "Pecúnia"}
                       </button>
                       <input
@@ -668,6 +690,8 @@ export function ConvocadoRecessoForm({
         >
           {pendente ? (
             <Loader2 className="size-4 animate-spin" />
+          ) : servidorIdInicial ? (
+            <Save className="size-4" />
           ) : (
             <UserPlus className="size-4" />
           )}
