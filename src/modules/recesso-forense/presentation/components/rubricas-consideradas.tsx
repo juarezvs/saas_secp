@@ -93,7 +93,7 @@ export function RubricasConsideradas({
           <p className="rounded-md bg-muted p-3 text-sm" role="status">
             {base === null
               ? "Nenhuma rubrica da base foi encontrada na folha ordinária desta competência. A folha pode ainda não estar disponível."
-              : "Não foi possível consultar a base no SARH. Tente atualizar o acompanhamento."}
+              : "Não foi possível consultar a base completa no SARH. Verifique a função vigente, a modalidade e a tabela mensal antes de calcular."}
           </p>
         )}
       </Modal>

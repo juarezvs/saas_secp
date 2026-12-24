@@ -43,6 +43,7 @@ vi.mock("@/modules/auth/application/services/escopo-orgao.service", () => ({
 vi.mock(
   "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
   () => ({
+    funcoesHorasExtrasSarh: async () => [],
     rubricasHorasExtrasSarh: async () => [
       {
         matricula: "EU",

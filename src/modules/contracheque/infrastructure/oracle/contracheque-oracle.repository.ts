@@ -180,10 +180,9 @@ export async function rubricasHorasExtrasSarh(
           on upper(r.codiserv) = f.mat and r.chave_folha = f.chave_folha
          and r.sequdepe = f.sequdepe and (f.sequpa = 0 or r.sequpa = f.sequpa)
        where f.posicao = 1 and r.tip_rubrica = 'R'
-         -- Art. 46 da Res. CJF 4/2008 (Res. 186/2012). No SARH, 111111-20
-         -- são remunerações FC/CJ e 111121-30 são opções FC/CJ. O predicado
-         -- único mantém cada lançamento uma vez mesmo se já incidir em 114050.
-         and (r.cod_rubrica between 111111 and 111130 or r.cod_rubrica in (
+         -- A titularidade vem da movimentação funcional, inclusive após a folha.
+         and r.cod_rubrica not between 111111 and 111130
+         and r.cod_rubrica in (
            select a.cod_incidencia from spddba01.admfpt20 a
              join spddba01.admfpt10 t on t.cod_rubrica = a.cod_incidencia
             where a.cod_rubrica = 114050 and t.tip_rubrica = 'R'
@@ -192,8 +191,75 @@ export async function rubricasHorasExtrasSarh(
                  where x.cod_rubrica = 114050
                    and x.dat_rubrica < add_months(to_date(:competencia, 'YYYY-MM'), 1)
               )
-         ))
+         )
        order by f.mat, r.cod_rubrica, r.sequencial
+    `, binds);
+  } finally {
+    await connection.close();
+  }
+}
+
+export type FuncaoSarh = {
+  matricula: string;
+  categoria: string;
+  referencia: string;
+  integral: number | null;
+  opcao: number | null;
+  codigo: number | null;
+};
+
+// Uma linha por lançamento, inclusive de folhas complementares. Só o código
+// identifica a modalidade. O valor pago pode ser proporcional ou retroativo.
+export async function funcoesHorasExtrasSarh(
+  orgaoId: string,
+  competencia: string,
+  matriculas: string[],
+) {
+  const { connection } = await conectar(orgaoId);
+  try {
+    const binds: Record<string, string> = { competencia };
+    const lista = matriculas.map((matricula, i) => {
+      binds["m" + i] = matricula;
+      return ":m" + i;
+    });
+    return await executar<FuncaoSarh>(connection, `
+      with referencia as (
+        select to_date(:competencia,'YYYY-MM') mes,
+               least(trunc(sysdate),last_day(to_date(:competencia,'YYYY-MM'))) dia
+          from dual
+      ), titulares as (
+        select upper(trim(m.mvfu_matricula_folha)) mat,
+               trim(m.mvfu_hifc_categ_func_conf) categoria,
+               m.mvfu_fcon_cod_folha gratificacao, ref.mes, ref.dia,
+               row_number() over (
+                 partition by upper(trim(m.mvfu_matricula_folha))
+                 order by m.mvfu_dat_inic_exerc desc, m.mvfu_cod_mov_func desc
+               ) pos
+          from sarh.rh_movimentacao_funcional m cross join referencia ref
+         where upper(trim(m.mvfu_matricula_folha)) in (${lista.join(",")})
+           and m.mvfu_sitf_cod_sit_func_conf in (1,4,5,6,8,9,10)
+           and substr(m.mvfu_hifc_categ_func_conf,1,2) in ('FC','CJ')
+           and m.mvfu_dat_inic_exerc < ref.dia + 1
+           and (m.mvfu_dat_fim_exerc is null or m.mvfu_dat_fim_exerc >= ref.dia)
+           and (m.mvfu_dat_fim_mov is null or m.mvfu_dat_fim_mov >= ref.dia)
+      ), tabela as (
+        select g.codgrati, g.valor_fc, g.valor_fc_70,
+               row_number() over (partition by g.codgrati order by g.dat_grati desc) pos
+          from spddba01.admfpt02 g cross join referencia ref
+         where g.dat_grati < ref.dia + 1
+      )
+      select f.mat as "matricula", f.categoria as "categoria",
+             to_char(f.dia,'DD/MM/YYYY') as "referencia",
+             t.valor_fc as "integral", t.valor_fc_70 as "opcao",
+             r.cod_rubrica as "codigo"
+        from titulares f
+        left join tabela t on t.codgrati = f.gratificacao and t.pos = 1
+        left join spddba01.sfpv_rubricas_contracheque r
+          on upper(r.codiserv) = f.mat and r.chave_folha >= f.mes
+         and r.chave_folha < add_months(f.mes,1)
+         and r.sequdepe = 0 and r.sequpa = 0 and r.tip_rubrica = 'R'
+         and r.cod_rubrica between 111111 and 111130
+       where f.pos = 1
     `, binds);
   } finally {
     await connection.close();
