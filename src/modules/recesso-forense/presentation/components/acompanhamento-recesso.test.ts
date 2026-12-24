@@ -1,0 +1,160 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AcompanhamentoRecesso } from "./acompanhamento-recesso";
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+const consulta = vi.hoisted(() => vi.fn());
+const pontos = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+vi.mock("@/shared/infrastructure/database/prisma", () => ({
+  prisma: {
+    servidor: { findUnique: async () => ({ id: "eu", ativo: true }) },
+    recessoForense: {
+      findUnique: async () => ({
+        ano: 2026,
+        orgaoId: "orgao",
+        emConferencia: true,
+      }),
+    },
+    convocadoRecesso: { findMany: consulta },
+    apuracaoDiaria: { findMany: pontos },
+    homologacaoRecesso: { findMany: async () => [] },
+  },
+}));
+vi.mock("@/modules/auth/application/services/permissao.service", () => ({
+  exigirUmaDasPermissoesOuRedirecionar: async () => ({
+    usuarioId: "usuario",
+    perfilAtivoCodigo: "SERVIDOR",
+    permissoes: ["recesso:consultar:proprio"],
+  }),
+}));
+vi.mock("@/modules/auth/application/services/escopo-orgao.service", () => ({
+  obterEscopoOrgaoDaSessao: async () => ({ global: false, orgaoIds: [] }),
+}));
+vi.mock(
+  "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
+  () => ({
+    rubricasHorasExtrasSarh: async () => [
+      {
+        matricula: "EU",
+        valor: 10000,
+        codigo: 1,
+        descricao: "Base",
+        folha: "NORMAL",
+      },
+    ],
+  }),
+);
+vi.mock(
+  "@/modules/horas-extras/application/services/calcular-autorizacao-horas-extras.service",
+  () => ({
+    obterPoliticaFinanceira: async () => ({
+      divisorMinutes: 12000,
+      rateRules: [{ dayType: "RECESSO", ratePercent: 100 }],
+    }),
+  }),
+);
+vi.mock("./atualizacao-recesso", () => ({ AtualizacaoRecesso: () => null }));
+vi.mock("./homologacao-recesso-panel", () => ({
+  HomologacaoRecessoPanel: () => null,
+}));
+function dia(servidorId: string, janeiro = false) {
+  return {
+    servidorId,
+    servidor: {
+      id: servidorId,
+      matricula: servidorId,
+      usuario: { nome: "Servidor " + servidorId },
+      lotacoes: [],
+    },
+    dataConvocacao: new Date(janeiro ? "2027-01-04" : "2026-12-21"),
+    escolha: "FOLGA",
+    minutosPrevistos: janeiro ? 480 : 360,
+    chefiaId: "chefe",
+    chefia: { usuario: { nome: janeiro ? "Ana" : "Maria" } },
+    convocacao: {},
+  };
+}
+async function renderizar(homologar = false) {
+  return renderToStaticMarkup(
+    await AcompanhamentoRecesso({ id: "recesso", homologar }),
+  );
+}
+it("agrupa por servidor e ordena dezembro e janeiro com chefias e limites independentes", async () => {
+  consulta.mockResolvedValue([dia("eu", true), dia("eu"), dia("outro")]);
+  render(await AcompanhamentoRecesso({ id: "recesso" }));
+  expect(screen.getAllByRole("rowheader")).toHaveLength(2);
+  expect(screen.getByText("Período indisponível neste perfil.")).toBeTruthy();
+  for (const [nome, chefe, carga] of [
+    [/Dezembro.*Servidor eu/, "Maria", "06:00"],
+    [/Janeiro.*Servidor eu/, "Ana", "08:00"],
+  ] as const) {
+    fireEvent.click(screen.getByRole("button", { name: nome }));
+    const painel = screen.getByRole("dialog").textContent;
+    expect(painel).toContain(chefe);
+    expect(painel).toContain(carga);
+    expect(painel).toContain("Rubricas Consideradas");
+    fireEvent.keyDown(document, { key: "Escape" });
+  }
+  fireEvent.click(screen.getByRole("button", { name: /Dezembro.*outro/ }));
+  expect(screen.getByRole("dialog").textContent).not.toContain(
+    "Rubricas Consideradas",
+  );
+});
+it("mantém a coluna de dezembro quando só há convocação em janeiro", async () => {
+  consulta.mockResolvedValue([dia("eu", true)]);
+  render(await AcompanhamentoRecesso({ id: "recesso" }));
+  expect(
+    screen.getByRole("columnheader", { name: "Dezembro/2026" }),
+  ).toBeTruthy();
+  expect(screen.getByText("Sem convocação neste período.")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: /Janeiro.*Servidor eu/ }),
+  ).toBeTruthy();
+});
+it("mantém a homologação separada por competência", async () => {
+  consulta.mockResolvedValue([dia("eu"), dia("eu", true)]);
+  expect(await renderizar(true)).not.toContain("Rubricas Consideradas");
+  expect((await renderizar(true)).match(/<article/g)).toHaveLength(2);
+});
+
+it("abre o turno incompleto e atualiza a previsão da competência com a base do mês", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-21T13:00:00Z"));
+  const escala = dia("eu");
+  consulta.mockResolvedValue([
+    {
+      ...escala,
+      escolha: "PECUNIA",
+      convocacao: { unidadeId: "u" },
+      servidor: { ...escala.servidor, orgaoId: "orgao" },
+    },
+  ]);
+  pontos.mockResolvedValueOnce([
+    {
+      servidorId: "eu",
+      dataReferencia: escala.dataConvocacao,
+      primeiraEntrada: new Date("2026-12-21T12:00:00Z"),
+      ultimaSaida: null,
+      minutosTrabalhados: 0,
+    },
+  ]);
+  render(await AcompanhamentoRecesso({ id: "recesso" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: /Dezembro.*Servidor eu/ }),
+  );
+  expect(screen.getByText(/100,00/)).toBeTruthy();
+  expect(screen.getByText("Incompleto")).toBeTruthy();
+  act(() => vi.advanceTimersByTime(1000));
+  expect(screen.getByText("01:00:01")).toBeTruthy();
+  expect(screen.getByText(/100,03/)).toBeTruthy();
+});

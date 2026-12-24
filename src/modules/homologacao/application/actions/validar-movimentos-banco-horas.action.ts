@@ -1,4 +1,5 @@
 "use server";
+import { situacaoBancoRecesso } from "@/modules/recesso-forense/application/services/intervalo-recesso";
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
@@ -35,11 +36,18 @@ export async function validarMovimentosBancoHorasHomologacaoAction(
   }
 
   await prisma.$transaction(async (tx) => {
+    const recesso = await situacaoBancoRecesso(
+      { servidorId, anoReferencia, mesReferencia },
+      tx,
+    );
+    if (recesso?.emConferencia) return;
+    const intervalo = recesso?.intervalo;
     await tx.movimentoBancoHoras.updateMany({
       where: {
         servidorId,
         anoReferencia,
         mesReferencia,
+        ...(intervalo ? { NOT: { dataReferencia: intervalo } } : {}),
         status: "PENDENTE",
         autorizacaoBancoHorasId: null,
       },
@@ -54,6 +62,7 @@ export async function validarMovimentosBancoHorasHomologacaoAction(
         servidorId,
         anoReferencia,
         mesReferencia,
+        ...(intervalo ? { NOT: { dataReferencia: intervalo } } : {}),
         status: "PENDENTE",
       },
       data: {

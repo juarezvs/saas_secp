@@ -1,3 +1,4 @@
+import { AvisoConferencia } from "./aviso-conferencia";
 import Link from "next/link";
 import { CalendarRange, FileCheck2, Users } from "lucide-react";
 
@@ -10,13 +11,17 @@ import {
 import {
   excluirRecessoForenseAction,
   fecharRecessoForenseAction,
+  liberarRecessoAction,
 } from "../../application/actions/recesso-forense.actions";
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
 import { ExcluirRecessoForenseButton } from "./excluir-recesso-forense-button";
 import { RecessoStatusBadge } from "./recesso-status-badge";
 
 type RecessoDetalheProps = {
+  podeVerFolha?: boolean;
+  podeLiberar: boolean;
   recesso: {
+    emConferencia: boolean;
     id: string;
     ano: number;
     dataInicio: Date;
@@ -64,18 +69,16 @@ function agruparConvocadosRecesso(recesso: RecessoDetalheProps["recesso"]) {
   >();
 
   recesso.convocados.forEach((item) => {
-    const grupo =
-      grupos.get(item.servidor.id) ??
-      {
-        servidorId: item.servidor.id,
-        nome: nomeServidor(item.servidor),
-        matricula: item.servidor.matricula,
-        unidade: item.servidor.lotacoes[0]?.unidade.sigla ?? "-",
-        portarias: [],
-        pecunia: [],
-        folga: [],
-        statuses: [],
-      };
+    const grupo = grupos.get(item.servidor.id) ?? {
+      servidorId: item.servidor.id,
+      nome: nomeServidor(item.servidor),
+      matricula: item.servidor.matricula,
+      unidade: item.servidor.lotacoes[0]?.unidade.sigla ?? "-",
+      portarias: [],
+      pecunia: [],
+      folga: [],
+      statuses: [],
+    };
 
     if (!grupo.portarias.includes(item.convocacao.numeroPortaria)) {
       grupo.portarias.push(item.convocacao.numeroPortaria);
@@ -91,7 +94,9 @@ function agruparConvocadosRecesso(recesso: RecessoDetalheProps["recesso"]) {
     grupos.set(item.servidor.id, grupo);
   });
 
-  return Array.from(grupos.values()).sort((a, b) => a.nome.localeCompare(b.nome));
+  return Array.from(grupos.values()).sort((a, b) =>
+    a.nome.localeCompare(b.nome),
+  );
 }
 
 function formatarDatas(datas: Date[]) {
@@ -111,6 +116,8 @@ function statusConsolidado(statuses: string[]) {
 }
 
 export function RecessoDetalhe({
+  podeVerFolha,
+  podeLiberar,
   recesso,
   visualizacaoRestrita = false,
   visualizacaoServidor = false,
@@ -118,7 +125,7 @@ export function RecessoDetalhe({
 }: RecessoDetalheProps) {
   const convocadosAgrupados = agruparConvocadosRecesso(recesso);
   const podeAcessarGestao = !visualizacaoServidor && visualizacaoChefia;
-  const podeGerenciarRecesso = !visualizacaoRestrita;
+  const podeGerenciarRecesso = !visualizacaoRestrita && podeLiberar;
 
   return (
     <div className="space-y-6">
@@ -152,6 +159,12 @@ export function RecessoDetalhe({
             >
               Espelho
             </Link>
+            <Link
+              className="rounded-md border px-4 py-2 text-sm font-semibold"
+              href={`/recesso-forense/${recesso.id}/acompanhamento`}
+            >
+              Acompanhamento do Recesso Forense
+            </Link>
             {(podeGerenciarRecesso || visualizacaoChefia) && (
               <Link
                 className="rounded-md border px-4 py-2 text-sm font-semibold hover:bg-[var(--muted)]"
@@ -160,28 +173,84 @@ export function RecessoDetalhe({
                 Homologacao
               </Link>
             )}
-            {podeGerenciarRecesso && (
-              <form action={fecharRecessoForenseAction}>
-                <input type="hidden" name="recessoId" value={recesso.id} />
-                <button
-                  type="submit"
-                  className="rounded-md bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
-                >
-                  Fechar recesso
-                </button>
-              </form>
+            {podeVerFolha && (
+              <Link
+                className="rounded-md border px-4 py-2 text-sm font-semibold"
+                href={"/recesso-forense/" + recesso.id + "/folha"}
+              >
+                Folha SEPAG / SECAP
+              </Link>
             )}
-            {podeGerenciarRecesso && (
-              <ExcluirRecessoForenseButton
-                action={excluirRecessoForenseAction}
-                recessoId={recesso.id}
-                ano={recesso.ano}
-              />
-            )}
+            {podeGerenciarRecesso &&
+              !recesso.emConferencia &&
+              recesso.status !== "FECHADO" &&
+              recesso.convocados.every((d) =>
+                ["CANCELADO", "ACEITO_SECAD"].includes(d.status),
+              ) && (
+                <form action={fecharRecessoForenseAction}>
+                  <input type="hidden" name="recessoId" value={recesso.id} />
+                  <button
+                    type="submit"
+                    className="rounded-md bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
+                  >
+                    Fechar recesso
+                  </button>
+                </form>
+              )}
+            {podeGerenciarRecesso &&
+              !recesso.convocados.length &&
+              !recesso.homologacoes.length &&
+              recesso.status !== "FECHADO" && (
+                <ExcluirRecessoForenseButton
+                  action={excluirRecessoForenseAction}
+                  recessoId={recesso.id}
+                  ano={recesso.ano}
+                />
+              )}
           </div>
         }
       />
 
+      {recesso.emConferencia && (
+        <>
+          <AvisoConferencia />
+          {podeLiberar && (
+            <details className="rounded-lg border p-4">
+              <summary className="cursor-pointer font-semibold">
+                Encerrar conferência
+              </summary>
+              <form
+                action={liberarRecessoAction}
+                className="mt-3 space-y-3 text-sm"
+              >
+                <input type="hidden" name="recessoId" value={recesso.id} />
+                <p>
+                  Esta liberação é definitiva para todo o recesso, inclusive
+                  janeiro. Ela não recalcula saldos. O próximo recálculo pode
+                  substituir movimentos pendentes e desconsiderados nos meses
+                  convocados.
+                </p>
+                <label className="flex gap-2">
+                  <input
+                    type="checkbox"
+                    required
+                    name="confirmar"
+                    value="liberar"
+                  />
+                  Conferi as escalas e quero liberar os fechamentos e os
+                  próximos recálculos.
+                </label>
+                <button
+                  type="submit"
+                  className="rounded-md bg-blue-900 px-4 py-2 font-semibold text-white"
+                >
+                  Liberar recesso {recesso.ano}/{recesso.ano + 1}
+                </button>
+              </form>
+            </details>
+          )}
+        </>
+      )}
       <section
         className={`grid gap-4 ${
           visualizacaoRestrita ? "md:grid-cols-3" : "md:grid-cols-4"
@@ -195,20 +264,32 @@ export function RecessoDetalhe({
         </article>
         <article className="rounded-xl border bg-[var(--card)] p-5 shadow-sm">
           <Users className="size-5 text-blue-900 dark:text-blue-300" />
-          <p className="mt-3 text-sm text-[var(--muted-foreground)]">Convocados</p>
-          <h2 className="mt-1 text-xl font-bold">{recesso.convocados.length}</h2>
+          <p className="mt-3 text-sm text-[var(--muted-foreground)]">
+            Convocados
+          </p>
+          <h2 className="mt-1 text-xl font-bold">
+            {convocadosAgrupados.length}
+          </h2>
         </article>
         {!visualizacaoRestrita && (
           <article className="rounded-xl border bg-[var(--card)] p-5 shadow-sm">
             <CalendarRange className="size-5 text-blue-900 dark:text-blue-300" />
-            <p className="mt-3 text-sm text-[var(--muted-foreground)]">Portarias</p>
-            <h2 className="mt-1 text-xl font-bold">{recesso.convocacoes.length}</h2>
+            <p className="mt-3 text-sm text-[var(--muted-foreground)]">
+              Portarias
+            </p>
+            <h2 className="mt-1 text-xl font-bold">
+              {recesso.convocacoes.length}
+            </h2>
           </article>
         )}
         <article className="rounded-xl border bg-[var(--card)] p-5 shadow-sm">
           <FileCheck2 className="size-5 text-blue-900 dark:text-blue-300" />
-          <p className="mt-3 text-sm text-[var(--muted-foreground)]">Homologacoes</p>
-          <h2 className="mt-1 text-xl font-bold">{recesso.homologacoes.length}</h2>
+          <p className="mt-3 text-sm text-[var(--muted-foreground)]">
+            Homologacoes
+          </p>
+          <h2 className="mt-1 text-xl font-bold">
+            {recesso.homologacoes.length}
+          </h2>
         </article>
       </section>
 
@@ -223,7 +304,8 @@ export function RecessoDetalhe({
           <div>
             <h2 className="text-lg font-bold">Servidores convocados</h2>
             <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-              Resumo consolidado das escolhas registradas para o escopo permitido.
+              Resumo consolidado das escolhas registradas para o escopo
+              permitido.
             </p>
           </div>
           {(podeGerenciarRecesso || podeAcessarGestao) && (
@@ -268,13 +350,18 @@ export function RecessoDetalhe({
                     {formatarDatas(item.folga)}
                   </td>
                   <td className="px-5 py-4">
-                    <RecessoStatusBadge status={statusConsolidado(item.statuses)} />
+                    <RecessoStatusBadge
+                      status={statusConsolidado(item.statuses)}
+                    />
                   </td>
                 </tr>
               ))}
               {convocadosAgrupados.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-[var(--muted-foreground)]">
+                  <td
+                    colSpan={6}
+                    className="px-5 py-10 text-center text-[var(--muted-foreground)]"
+                  >
                     Nenhum servidor convocado para este recesso.
                   </td>
                 </tr>

@@ -1,6 +1,7 @@
 import ldapjs, { type Client } from "ldapjs";
 
 import {
+  configuracaoAdExclusiva,
   obterConfiguracaoLdapActiveDirectory,
   obterConfiguracaoLdapActiveDirectoryAmbiente,
   type LdapActiveDirectoryConfig,
@@ -330,6 +331,20 @@ function normalizarOrgaosAutenticacao(
   );
 }
 
+export async function autenticarAdDaSeccional(
+  matricula: string,
+  senha: string,
+  orgaoId: string,
+) {
+  if (!senha || !orgaoId) return false;
+  const configuracao = await configuracaoAdExclusiva(orgaoId);
+  return (
+    !!configuracao &&
+    configuracao.orgaoId === orgaoId &&
+    autenticarComConfiguracao({ matricula, senha, configuracao })
+  );
+}
+
 export async function autenticarNoActiveDirectory(
   matricula: string,
   senha: string,
@@ -344,9 +359,8 @@ export async function autenticarNoActiveDirectory(
   const configuracoesTestadas: LdapActiveDirectoryConfig[] = [];
 
   for (const orgaoIdCandidato of orgaoIds) {
-    const configuracao = await obterConfiguracaoLdapActiveDirectory(
-      orgaoIdCandidato,
-    );
+    const configuracao =
+      await obterConfiguracaoLdapActiveDirectory(orgaoIdCandidato);
     configuracoesTestadas.push(configuracao);
 
     const autenticado = await autenticarComConfiguracao({

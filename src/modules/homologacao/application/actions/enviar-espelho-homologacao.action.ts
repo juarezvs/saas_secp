@@ -2,6 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 
+import {
+  carregarMes,
+  gravarResumo,
+} from "@/modules/recesso-forense/application/services/fechamento-recesso";
 import { auth } from "@/auth";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { buscarServidorSolicitantePorUsuarioId } from "@/modules/solicitacoes/infrastructure/repositories/solicitacao.repository";
@@ -69,7 +73,27 @@ export async function enviarEspelhoHomologacaoAction(
     return { erro: assinatura.erro };
   }
 
-  const chefia = await resolverChefiaResponsavelDaUnidade(lotacaoAtual.unidadeId);
+  const recesso = await carregarMes(
+    prisma,
+    servidor.id,
+    anoReferencia,
+    mesReferencia,
+  ).catch((err: unknown) => ({
+    erro:
+      err instanceof Error &&
+      (err.message.startsWith("Regularize") ||
+        err.message.startsWith("Recesso em conferência"))
+        ? err.message
+        : "Falha ao conferir a convocação do recesso.",
+  }));
+  if (recesso && "erro" in recesso) return recesso;
+  if (recesso?.escala.some((d) => d.escolha === "PENDENTE"))
+    return {
+      erro: "Escolha pecúnia ou folga no espelho de recesso antes de assinar.",
+    };
+  const chefia = await resolverChefiaResponsavelDaUnidade(
+    lotacaoAtual.unidadeId,
+  );
   const validacao = await validarPendenciasHomologacaoServidor({
     servidorId: servidor.id,
     anoReferencia,
@@ -77,6 +101,7 @@ export async function enviarEspelhoHomologacaoAction(
   });
 
   const homologacao = await prisma.$transaction(async (tx) => {
+    if (recesso) await gravarResumo(tx, recesso, session.user.id);
     const fechamento = await tx.fechamentoMensalUnidade.upsert({
       where: {
         unidadeId_anoReferencia_mesReferencia: {
@@ -116,9 +141,12 @@ export async function enviarEspelhoHomologacaoAction(
 
     if (
       existente &&
-      ["PENDENTE", "COM_PENDENCIAS", "HOMOLOGADO", "HOMOLOGADO_COM_RESSALVA"].includes(
-        existente.status,
-      )
+      [
+        "PENDENTE",
+        "COM_PENDENCIAS",
+        "HOMOLOGADO",
+        "HOMOLOGADO_COM_RESSALVA",
+      ].includes(existente.status)
     ) {
       const envioAnterior = await tx.auditoriaEvento.findFirst({
         where: {
@@ -131,7 +159,21 @@ export async function enviarEspelhoHomologacaoAction(
         },
       });
 
-      if (!envioAnterior && !String(existente.status).startsWith("HOMOLOGADO")) {
+      if (
+        !envioAnterior &&
+        !String(existente.status).startsWith("HOMOLOGADO")
+      ) {
+        if (recesso)
+          await tx.homologacaoServidorMes.update({
+            where: { id: existente.id },
+            data: {
+              ...validacao.totais,
+              pendencias: validacao.pendencias,
+              status: validacao.pendencias.length
+                ? "COM_PENDENCIAS"
+                : "PENDENTE",
+            },
+          });
         await tx.auditoriaEvento.create({
           data: {
             usuarioId: session.user.id,
@@ -231,9 +273,14 @@ export async function enviarEspelhoHomologacaoAction(
 
   await atualizarStatusFechamentoService(homologacao.fechamentoId);
 
+  if (recesso) revalidatePath("/recesso-forense", "layout");
   revalidatePath("/espelho-ponto");
   revalidatePath("/homologacao");
   revalidatePath(`/homologacao/${homologacao.fechamentoId}`);
 
-  return { sucesso: "Espelho assinado e enviado para homologação." };
+  return {
+    sucesso: recesso
+      ? "Espelho assinado. O recesso foi encaminhado separadamente à chefia da convocação."
+      : "Espelho assinado e enviado para homologação.",
+  };
 }

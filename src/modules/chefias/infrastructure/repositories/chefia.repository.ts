@@ -40,9 +40,9 @@ type ChefiaResolvidaListagem = {
   herdada: boolean;
 };
 
-function ordenarGestoresPorPrioridade<T extends { papel: string; dataInicio: Date }>(
-  gestores: T[],
-) {
+function ordenarGestoresPorPrioridade<
+  T extends { papel: string; dataInicio: Date },
+>(gestores: T[]) {
   return [...gestores].sort((a, b) => {
     const prioridadeA = prioridadePapel.get(a.papel) ?? 99;
     const prioridadeB = prioridadePapel.get(b.papel) ?? 99;
@@ -81,7 +81,23 @@ export async function listarServidoresAtivosParaGestao(params?: {
     where: {
       ativo: true,
       ...(params?.orgaoIdsPermitidos
-        ? { orgaoId: { in: params.orgaoIdsPermitidos } }
+        ? {
+            OR: [
+              { orgaoId: { in: params.orgaoIdsPermitidos } },
+              {
+                matricula: { startsWith: "JU" },
+                usuario: {
+                  perfis: {
+                    some: {
+                      orgaoId: { in: params.orgaoIdsPermitidos },
+                      ativo: true,
+                      perfil: { codigo: "MAGISTRADO", ativo: true },
+                    },
+                  },
+                },
+              },
+            ],
+          }
         : {}),
       usuario: {
         ativo: true,
@@ -91,7 +107,7 @@ export async function listarServidoresAtivosParaGestao(params?: {
       matricula: "asc",
     },
     include: {
-      usuario: true,
+      usuario: { select: { nome: true, email: true } },
       lotacoes: {
         where: {
           status: "ATIVO",
@@ -131,6 +147,7 @@ export async function listarUnidadesAtivasParaGestao(params?: {
       nome: true,
       tipo: true,
       unidadePaiId: true,
+      orgaoId: true,
     },
   });
 }

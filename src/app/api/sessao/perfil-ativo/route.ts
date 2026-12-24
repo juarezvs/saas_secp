@@ -31,9 +31,9 @@ async function postPerfilAtivo(request: Request) {
     return NextResponse.json({ message: "Não autenticado." }, { status: 401 });
   }
 
-  const payload = (await request.json().catch(() => null)) as
-    | TrocarPerfilAtivoPayload
-    | null;
+  const payload = (await request
+    .json()
+    .catch(() => null)) as TrocarPerfilAtivoPayload | null;
 
   if (!payload?.perfilCodigo) {
     return NextResponse.json(
@@ -44,6 +44,7 @@ async function postPerfilAtivo(request: Request) {
 
   const usuarioAtual = await buscarUsuarioParaLoginPorMatricula(
     session.user.matricula,
+    { seccionalId: session.user.seccionalId },
   );
   const perfis = usuarioAtual?.perfis ?? [];
   const perfilCodigo = payload.perfilCodigo.trim().toUpperCase();
@@ -75,4 +76,7 @@ async function postPerfilAtivo(request: Request) {
   return response;
 }
 
-export const POST = withHttpMetrics("/api/sessao/perfil-ativo", postPerfilAtivo);
+export const POST = withHttpMetrics(
+  "/api/sessao/perfil-ativo",
+  postPerfilAtivo,
+);

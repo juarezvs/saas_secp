@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { CalendarDays, Check, Loader2, Search, UserPlus } from "lucide-react";
+import { Loader2, Search, UserPlus } from "lucide-react";
+import { horas, minutos } from "../../application/services/apuracao-recesso";
+import { SearchableSelect } from "@/components/ui";
 import Link from "next/link";
 
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
@@ -25,16 +27,92 @@ type DiaRecesso = {
 };
 
 type DiaConvocadoInicial = {
+  versao: string;
+  minutosPrevistos: number;
+  chefiaId: string | null;
   dataConvocacao: Date | string;
   escolha: EscolhaRecesso;
 };
 
+type Portaria = {
+  id: string;
+  numero: string;
+  limite: number;
+  chefiaPadrao: string | null;
+  data: string;
+  unidade?: string;
+};
+type Vinculo = {
+  id: string;
+  servidorId: string;
+  portariaId: string;
+  numero: string;
+  data: string;
+};
+export function NovaConvocacao({
+  portarias,
+  inicial,
+  ...props
+}: Omit<
+  ConvocadoRecessoFormProps,
+  "convocacaoId" | "numero" | "limite" | "chefiaPadrao"
+> & { portarias: Portaria[]; inicial?: string }) {
+  const [id, setId] = useState(
+    inicial ?? (portarias.length === 1 ? portarias[0].id : ""),
+  );
+  const selecionada = portarias.find((p) => p.id === id);
+  return (
+    <section id="nova-convocacao" className="space-y-3 scroll-mt-24">
+      <label className="block text-sm font-semibold">
+        Portaria da convocação
+        <select
+          className="mt-2 block w-full rounded-md border bg-[var(--card)] p-3"
+          value={selecionada?.id ?? ""}
+          onChange={(e) => setId(e.target.value)}
+        >
+          <option value="" disabled>
+            Selecione a portaria para convocar o servidor
+          </option>
+          {portarias.map((p) => (
+            <option key={p.id} value={p.id}>
+              {[p.numero, p.data, p.unidade, horas(p.limite) + " por dia"]
+                .filter(Boolean)
+                .join(" · ")}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selecionada && (
+        <ConvocadoRecessoForm
+          key={
+            selecionada.id +
+            "-" +
+            selecionada.limite +
+            "-" +
+            selecionada.chefiaPadrao
+          }
+          {...props}
+          numero={selecionada.numero}
+          convocacaoId={selecionada.id}
+          limite={selecionada.limite}
+          chefiaPadrao={selecionada.chefiaPadrao}
+        />
+      )}
+    </section>
+  );
+}
+
 type ConvocadoRecessoFormProps = {
+  numero: string;
+  vinculos?: Vinculo[];
+  limite: number;
+  chefiaPadrao: string | null;
   recessoId: string;
   convocacaoId: string;
   anoRecesso: number;
   dataInicio: Date | string;
   dataFim: Date | string;
+  chefias: ServidorOption[];
   servidores: ServidorOption[];
   servidorIdInicial?: string;
   diasIniciais?: DiaConvocadoInicial[];
@@ -94,7 +172,8 @@ function gerarDiasRecesso(dataInicio: Date | string, dataFim: Date | string) {
 
 function mapearDiasIniciais(dias: DiaConvocadoInicial[] | undefined) {
   return (dias ?? []).reduce<Record<string, EscolhaRecesso>>((acc, dia) => {
-    acc[criarDataUtc(dia.dataConvocacao).toISOString().slice(0, 10)] = dia.escolha;
+    acc[criarDataUtc(dia.dataConvocacao).toISOString().slice(0, 10)] =
+      dia.escolha;
     return acc;
   }, {});
 }
@@ -105,39 +184,58 @@ function rotuloServidor(servidor: ServidorOption) {
 
 export function ConvocadoRecessoForm({
   recessoId,
+  numero,
+  vinculos = [],
   convocacaoId,
   anoRecesso,
   dataInicio,
   dataFim,
   servidores,
+  chefias,
+  limite,
+  chefiaPadrao,
   servidorIdInicial,
   diasIniciais,
   action,
 }: ConvocadoRecessoFormProps) {
   const [estado, formAction, pendente] = useActionState(action, estadoInicial);
-  const servidorInicial = servidores.find((servidor) => servidor.id === servidorIdInicial);
+  const servidorInicial = servidores.find(
+    (servidor) => servidor.id === servidorIdInicial,
+  );
   const [servidorId, setServidorId] = useState(servidorIdInicial ?? "");
   const [servidorBusca, setServidorBusca] = useState(
     servidorInicial ? rotuloServidor(servidorInicial) : "",
   );
   const [listaServidoresAberta, setListaServidoresAberta] = useState(false);
-  const [tabelaMontada, setTabelaMontada] = useState(Boolean(servidorIdInicial));
-  const [diasSelecionados, setDiasSelecionados] = useState<Record<string, EscolhaRecesso>>(
-    () => mapearDiasIniciais(diasIniciais),
+  const [tabelaMontada, setTabelaMontada] = useState(
+    Boolean(servidorIdInicial),
   );
+  const [diasSelecionados, setDiasSelecionados] = useState<
+    Record<string, EscolhaRecesso>
+  >(() => mapearDiasIniciais(diasIniciais));
 
   const diasRecesso = useMemo(
     () => gerarDiasRecesso(dataInicio, dataFim),
     [dataInicio, dataFim],
   );
 
+  const [padrao, setPadrao] = useState(horas(limite));
+  const [limites, setLimites] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      (diasIniciais ?? []).map((d) => [
+        criarDataUtc(d.dataConvocacao).toISOString().slice(0, 10),
+        horas(d.minutosPrevistos || limite),
+      ]),
+    ),
+  );
   const diasConvocados = useMemo(
     () =>
       Object.entries(diasSelecionados).map(([dataConvocacao, escolha]) => ({
         dataConvocacao,
+        minutosPrevistos: minutos(limites[dataConvocacao] ?? padrao),
         escolha,
       })),
-    [diasSelecionados],
+    [diasSelecionados, limites, padrao],
   );
 
   const servidoresFiltrados = useMemo(() => {
@@ -156,11 +254,16 @@ export function ConvocadoRecessoForm({
       .slice(0, 12);
   }, [servidorBusca, servidores]);
 
+  const existentes = vinculos.filter(
+    (v) => v.servidorId === servidorId && diasSelecionados[v.data],
+  );
   function selecionarServidor(servidor: ServidorOption) {
+    setLimites({});
+    setPadrao(horas(limite));
     setServidorId(servidor.id);
     setServidorBusca(rotuloServidor(servidor));
     setListaServidoresAberta(false);
-    setTabelaMontada(false);
+    setTabelaMontada(true);
     setDiasSelecionados({});
   }
 
@@ -185,15 +288,34 @@ export function ConvocadoRecessoForm({
     }));
   }
 
-  const servidorSelecionado = servidores.find((servidor) => servidor.id === servidorId);
+  const servidorSelecionado = servidores.find(
+    (servidor) => servidor.id === servidorId,
+  );
   const podeSalvar = servidorId && diasConvocados.length > 0 && !pendente;
 
   return (
-    <form action={formAction} className="rounded-xl border bg-[var(--card)] p-5 shadow-sm">
+    <form
+      action={formAction}
+      className="rounded-xl border bg-[var(--card)] p-5 shadow-sm"
+    >
+      {servidorIdInicial && (
+        <input type="hidden" name="editarServidor" value={servidorIdInicial} />
+      )}
+      {servidorIdInicial && (
+        <input
+          type="hidden"
+          name="versaoDias"
+          value={JSON.stringify(diasIniciais?.map((d) => d.versao).sort())}
+        />
+      )}
       <input type="hidden" name="recessoId" value={recessoId} />
       <input type="hidden" name="convocacaoId" value={convocacaoId} />
       <input type="hidden" name="anoRecesso" value={anoRecesso} />
-      <input type="hidden" name="diasConvocados" value={JSON.stringify(diasConvocados)} />
+      <input
+        type="hidden"
+        name="diasConvocados"
+        value={JSON.stringify(diasConvocados)}
+      />
       <input type="hidden" name="servidorId" value={servidorId} />
 
       <div
@@ -202,12 +324,15 @@ export function ConvocadoRecessoForm({
       >
         <div>
           <h3 className="font-bold">
-            {servidorIdInicial ? "Editar servidor convocado" : "Adicionar servidor convocado"}
+            {servidorIdInicial
+              ? "Editar servidor convocado"
+              : "Convocar servidor em lote"}{" "}
+            · Portaria {numero}
           </h3>
           <p className="mt-1 text-sm text-[var(--muted-foreground)]">
             {servidorIdInicial
               ? "Ajuste as datas convocadas e alterne entre Pecúnia e Folga antes de salvar."
-              : "Selecione o servidor, monte o período do recesso e marque todas as datas convocadas antes de salvar."}
+              : "Selecione o servidor e marque as datas da convocação no calendário."}
           </p>
         </div>
         <div className="rounded-md border bg-[var(--muted)] px-3 py-2 text-sm font-semibold">
@@ -221,8 +346,8 @@ export function ConvocadoRecessoForm({
             <div>
               <p className="font-semibold">Modo edição ativo</p>
               <p className="mt-1">
-                Editando a convocação de {nomeServidor(servidorSelecionado)}. Desmarcar uma
-                data remove o servidor daquele dia do recesso.
+                Editando a convocação de {nomeServidor(servidorSelecionado)}.
+                Desmarcar uma data remove o servidor daquele dia do recesso.
               </p>
             </div>
             <Link
@@ -249,7 +374,10 @@ export function ConvocadoRecessoForm({
 
       <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_160px_180px]">
         <div className="space-y-2">
-          <label htmlFor={`servidor-${convocacaoId}`} className="text-sm font-semibold">
+          <label
+            htmlFor={`servidor-${convocacaoId}`}
+            className="text-sm font-semibold"
+          >
             Servidor
           </label>
           <div className="relative">
@@ -288,7 +416,9 @@ export function ConvocadoRecessoForm({
                     onClick={() => selecionarServidor(servidor)}
                     className="flex w-full flex-col px-3 py-2 text-left text-sm transition hover:bg-[var(--muted)] focus:bg-[var(--muted)] focus:outline-none"
                   >
-                    <span className="font-semibold">{nomeServidor(servidor)}</span>
+                    <span className="font-semibold">
+                      {nomeServidor(servidor)}
+                    </span>
                     <span className="font-mono text-xs text-[var(--muted-foreground)]">
                       {servidor.matricula}
                     </span>
@@ -314,36 +444,41 @@ export function ConvocadoRecessoForm({
         </div>
 
         <div className="space-y-2">
-          <label htmlFor={`minutos-${convocacaoId}`} className="text-sm font-semibold">
-            Minutos por dia
+          <label
+            htmlFor={`minutos-${convocacaoId}`}
+            className="text-sm font-semibold"
+          >
+            Limite para todos os dias
           </label>
           <input
             id={`minutos-${convocacaoId}`}
-            name="minutosPrevistos"
-            type="number"
-            defaultValue={420}
-            min={0}
-            max={1440}
+            type="time"
+            required
+            min="00:01"
+            value={padrao}
+            onChange={(e) => {
+              setPadrao(e.target.value);
+              setLimites({});
+            }}
             className="h-11 w-full rounded-md border bg-[var(--card)] px-3 text-sm"
           />
         </div>
 
         <div className="flex items-end">
-          <button
-            type="button"
-            disabled={!servidorId || Boolean(servidorIdInicial)}
-            onClick={() => setTabelaMontada(true)}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold transition hover:bg-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-60"
-            aria-label="Criar tabela de datas da convocação"
+          <Link
+            className="rounded-xl border px-4 py-2 text-sm"
+            href={"/recesso-forense/" + recessoId + "/convocacoes"}
           >
-            <CalendarDays className="size-4" />
-            {servidorIdInicial ? "Tabela montada" : "Criar convocação"}
-          </button>
+            Fechar ✕
+          </Link>
         </div>
       </div>
 
       <div className="mt-4 space-y-2">
-        <label htmlFor={`observacao-${convocacaoId}`} className="text-sm font-semibold">
+        <label
+          htmlFor={`observacao-${convocacaoId}`}
+          className="text-sm font-semibold"
+        >
           Observação
         </label>
         <textarea
@@ -355,6 +490,42 @@ export function ConvocadoRecessoForm({
         />
       </div>
 
+      <input
+        type="hidden"
+        name="minutosPrevistos"
+        value={minutos(padrao) || 0}
+      />
+      {tabelaMontada && (
+        <div className="my-4 grid gap-4 md:grid-cols-2">
+          {[12, 1].map((mes) => (
+            <div key={mes}>
+              <label
+                className="text-sm font-semibold"
+                htmlFor={convocacaoId + mes}
+              >
+                Chefia de ponto · {mes === 12 ? "Dezembro" : "Janeiro"}
+              </label>
+              <SearchableSelect
+                key={servidorId + mes}
+                id={convocacaoId + mes}
+                name={"chefia" + mes}
+                defaultValue={
+                  diasIniciais?.find(
+                    (d) =>
+                      criarDataUtc(d.dataConvocacao).getUTCMonth() + 1 === mes,
+                  )?.chefiaId ??
+                  chefiaPadrao ??
+                  ""
+                }
+                placeholder="Selecionar chefia"
+                options={chefias
+                  .filter((s) => s.id !== servidorId)
+                  .map((s) => ({ value: s.id, label: rotuloServidor(s) }))}
+              />
+            </div>
+          ))}
+        </div>
+      )}
       {tabelaMontada && servidorSelecionado && (
         <div className="mt-5 overflow-hidden rounded-lg border">
           <div className="border-b bg-[var(--muted)] px-4 py-3">
@@ -362,110 +533,118 @@ export function ConvocadoRecessoForm({
               Datas do recesso para {nomeServidor(servidorSelecionado)}
             </p>
             <p className="text-xs text-[var(--muted-foreground)]">
-              Clique na linha para marcar a data. A opção padrão é Pecúnia; use o
-              toggle para alternar para Folga.
+              Selecione as datas e alterne entre Pecúnia e Folga. O limite
+              diário pode ser ajustado em cada data.
             </p>
           </div>
-
-          <div className="max-h-[520px] overflow-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="sticky top-0 border-b bg-[var(--card)] text-xs uppercase text-[var(--muted-foreground)]">
-                <tr>
-                  <th className="px-4 py-3">Convocado</th>
-                  <th className="px-4 py-3">Data</th>
-                  <th className="px-4 py-3">Dia</th>
-                  <th className="px-4 py-3">Tipo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {diasRecesso.map((dia) => {
-                  const escolha = diasSelecionados[dia.iso];
-                  const selecionado = Boolean(escolha);
-
-                  return (
-                    <tr
-                      key={dia.iso}
-                      onClick={() => alternarData(dia.iso)}
-                      className={`cursor-pointer border-b transition last:border-b-0 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 ${
-                        selecionado
-                          ? "border-l-4 border-l-blue-900 bg-blue-50/90 dark:border-l-blue-300 dark:bg-blue-950/50"
-                          : "border-l-4 border-l-transparent"
-                      }`}
-                    >
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex size-8 items-center justify-center rounded-full border-2 shadow-sm transition ${
-                            selecionado
-                              ? escolha === "FOLGA"
-                                ? "border-emerald-700 bg-emerald-600 text-white ring-2 ring-emerald-200 dark:border-emerald-300 dark:bg-emerald-500 dark:ring-emerald-900"
-                                : "border-blue-900 bg-blue-900 text-white ring-2 ring-blue-200 dark:border-blue-300 dark:bg-blue-700 dark:ring-blue-900"
-                              : "border-[var(--border)] bg-white text-transparent dark:bg-slate-950"
-                          }`}
-                          aria-hidden="true"
-                        >
-                          <Check className="size-4" />
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-semibold">{dia.rotulo}</td>
-                      <td className="px-4 py-3 capitalize text-[var(--muted-foreground)]">
-                        {dia.semana}
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          disabled={!selecionado}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            alternarEscolha(dia.iso);
-                          }}
-                          className="relative inline-grid h-9 w-36 grid-cols-2 items-center overflow-hidden rounded-full border bg-[var(--muted)] p-1 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50"
-                          aria-label={`Alternar tipo da data ${dia.rotulo}`}
-                          aria-pressed={escolha === "FOLGA"}
-                        >
-                          <span
-                            className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full shadow-sm transition-transform duration-300 ease-out ${
-                              escolha === "FOLGA"
-                                ? "translate-x-full bg-emerald-600"
-                                : "translate-x-0 bg-blue-900"
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span
-                            className={`relative z-10 text-center transition-colors duration-300 ${
-                              escolha === "FOLGA" ? "text-[var(--muted-foreground)]" : "text-white"
-                            }`}
-                          >
-                            Pecúnia
-                          </span>
-                          <span
-                            className={`relative z-10 text-center transition-colors duration-300 ${
-                              escolha === "FOLGA" ? "text-white" : "text-[var(--muted-foreground)]"
-                            }`}
-                          >
-                            Folga
-                          </span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 md:grid-cols-6 xl:grid-cols-9">
+            {diasRecesso.map((dia) => {
+              const escolha = diasSelecionados[dia.iso];
+              return (
+                <div
+                  key={dia.iso}
+                  className={
+                    "space-y-2 rounded-xl border p-2 text-center text-xs " +
+                    (escolha === "PECUNIA"
+                      ? "border-blue-400 bg-blue-50 text-blue-950"
+                      : escolha === "FOLGA"
+                        ? "border-emerald-400 bg-emerald-50 text-emerald-950"
+                        : "border-slate-200")
+                  }
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!!escolha}
+                    aria-label={"Convocar em " + dia.rotulo}
+                    className="w-full"
+                    onClick={() => alternarData(dia.iso)}
+                  >
+                    <strong className="block text-base">
+                      {dia.rotulo.slice(0, 5)}
+                    </strong>
+                    <span className="block capitalize">
+                      {dia.semana.slice(0, 3)} ·{" "}
+                      {dia.iso.slice(5, 7) === "12" ? "DEZ" : "JAN"}
+                    </span>
+                    <span className="mt-2 block text-[11px]">
+                      {escolha ? "✓ Selecionado" : "Selecionar"}
+                    </span>
+                  </button>
+                  {escolha && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={"Alternar opção de " + dia.rotulo}
+                        onClick={() => alternarEscolha(dia.iso)}
+                        className={
+                          "w-full rounded-lg py-1 font-bold text-white " +
+                          (escolha === "PECUNIA"
+                            ? "bg-[#002f6c]"
+                            : "bg-[#007a33]")
+                        }
+                      >
+                        {escolha === "FOLGA" ? "Folga" : "Pecúnia"}
+                      </button>
+                      <input
+                        type="time"
+                        className="w-full min-w-0 rounded-md border bg-white p-1 text-xs"
+                        aria-label={"Limite de " + dia.rotulo}
+                        min="00:01"
+                        required
+                        value={limites[dia.iso] ?? padrao}
+                        onChange={(e) =>
+                          setLimites({ ...limites, [dia.iso]: e.target.value })
+                        }
+                      />
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
       {erro(estado, "diasConvocados") && (
-        <p className="mt-3 text-sm text-red-600">{erro(estado, "diasConvocados")}</p>
+        <p className="mt-3 text-sm text-red-600">
+          {erro(estado, "diasConvocados")}
+        </p>
       )}
 
+      {existentes.map((v) =>
+        v.portariaId === convocacaoId ? (
+          <p className="mt-3 text-sm text-amber-800" key={v.id}>
+            O dia {v.data.split("-").reverse().join("/")} já consta nesta
+            portaria. Desmarque a data ou use Editar na lista de servidores.
+          </p>
+        ) : (
+          <label
+            key={v.id + v.portariaId}
+            className="mt-3 flex gap-2 rounded border border-amber-400 p-3 text-sm"
+          >
+            <input
+              type="checkbox"
+              name="transferir"
+              required
+              value={v.id + ":" + v.portariaId + ":" + v.data}
+            />
+            Confirmo a transferência de {v.data.split("-").reverse().join("/")}{" "}
+            da portaria {v.numero} para {numero}, com os limites, a chefia e o
+            tipo de compensação selecionados.
+          </label>
+        ),
+      )}
       <div className="mt-4 flex justify-end">
         <button
           type="submit"
           disabled={!podeSalvar}
           className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold transition hover:bg-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-70"
         >
-          {pendente ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
+          {pendente ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <UserPlus className="size-4" />
+          )}
           {servidorIdInicial ? "Salvar alterações" : "Salvar convocação"}
         </button>
       </div>

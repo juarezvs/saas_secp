@@ -1,5 +1,7 @@
 "use server";
 
+import { filtroChefiaAtiva } from "@/modules/chefias/application/services/filtro-magistrado";
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -15,7 +17,6 @@ import {
   atualizarConvocacaoRecessoSchema,
   convocacaoRecessoSchema,
   convocadoRecessoLoteSchema,
-  convocadoRecessoSchema,
   devolverHomologacaoRecessoSchema,
   escolhaRecessoSchema,
   fecharRecessoSchema,
@@ -27,6 +28,12 @@ import {
   resolverEscopoServidoresRecesso,
   servidorEstaNoEscopoRecesso,
 } from "../services/escopo-recesso-forense.service";
+import { minutos, periodo } from "../services/apuracao-recesso";
+import {
+  ativos,
+  carregarMes,
+  gravarResumo,
+} from "../services/fechamento-recesso";
 import { criarDataUtc } from "../services/recesso-forense.service";
 
 const estadoErro = (
@@ -104,8 +111,10 @@ async function validarPortariaNoOrgaoDoRecesso(params: {
 }) {
   const recesso = await prisma.recessoForense.findUnique({
     where: { id: params.recessoId },
-    select: { orgaoId: true },
+    select: { orgaoId: true, status: true },
   });
+  if (recesso && ["FECHADO", "CANCELADO"].includes(recesso.status))
+    return "Recesso encerrado ou cancelado.";
 
   if (!recesso?.orgaoId) {
     return "Recesso sem seccional vinculada. Regularize o cadastro antes de criar portarias.";
@@ -130,12 +139,15 @@ async function validarPortariaNoOrgaoDoRecesso(params: {
 
   if (params.chefiaResponsavelId) {
     const chefia = await prisma.servidor.findUnique({
-      where: { id: params.chefiaResponsavelId },
-      select: { orgaoId: true },
+      where: {
+        id: params.chefiaResponsavelId,
+        ...filtroChefiaAtiva(recesso.orgaoId),
+      },
+      select: { ativo: true },
     });
 
-    if (chefia?.orgaoId !== recesso.orgaoId) {
-      return "A chefia responsavel deve pertencer a mesma seccional do recesso.";
+    if (!chefia?.ativo) {
+      return "Selecione uma chefia ativa.";
     }
   }
 
@@ -218,7 +230,7 @@ export async function criarRecessoForenseAction(
   });
 
   revalidatePath("/recesso-forense");
-  redirect(`/recesso-forense/${recesso.id}`);
+  redirect(`/recesso-forense/${recesso.id}/convocacoes?nova=1#portaria`);
 }
 
 export async function criarConvocacaoRecessoAction(
@@ -234,6 +246,7 @@ export async function criarConvocacaoRecessoAction(
 
   const dados = {
     recessoId: texto(formData, "recessoId"),
+    limiteDiario: texto(formData, "limiteDiario"),
     numeroPortaria: texto(formData, "numeroPortaria"),
     dataPortaria: texto(formData, "dataPortaria"),
     unidadeId: texto(formData, "unidadeId"),
@@ -265,6 +278,7 @@ export async function criarConvocacaoRecessoAction(
     const criada = await tx.convocacaoRecesso.create({
       data: {
         recessoId: parsed.data.recessoId,
+        limiteDiarioMinutos: minutos(parsed.data.limiteDiario),
         numeroPortaria: parsed.data.numeroPortaria,
         dataPortaria: parsed.data.dataPortaria
           ? criarDataUtc(parsed.data.dataPortaria)
@@ -297,7 +311,7 @@ export async function criarConvocacaoRecessoAction(
 
   revalidatePath(`/recesso-forense/${parsed.data.recessoId}`);
   redirect(
-    `/recesso-forense/${parsed.data.recessoId}/convocacoes?convocacao=${convocacao.id}`,
+    `/recesso-forense/${parsed.data.recessoId}/convocacoes?portaria=${convocacao.id}#nova-convocacao`,
   );
 }
 
@@ -315,6 +329,7 @@ export async function atualizarConvocacaoRecessoAction(
   const dados = {
     convocacaoId: texto(formData, "convocacaoId"),
     recessoId: texto(formData, "recessoId"),
+    limiteDiario: texto(formData, "limiteDiario"),
     numeroPortaria: texto(formData, "numeroPortaria"),
     dataPortaria: texto(formData, "dataPortaria"),
     unidadeId: texto(formData, "unidadeId"),
@@ -361,6 +376,7 @@ export async function atualizarConvocacaoRecessoAction(
     const registro = await tx.convocacaoRecesso.update({
       where: { id: existente.id },
       data: {
+        limiteDiarioMinutos: minutos(parsed.data.limiteDiario),
         numeroPortaria: parsed.data.numeroPortaria,
         dataPortaria: parsed.data.dataPortaria
           ? criarDataUtc(parsed.data.dataPortaria)
@@ -392,103 +408,6 @@ export async function atualizarConvocacaoRecessoAction(
   );
 }
 
-export async function convocarServidorRecessoAction(
-  _estadoAnterior: RecessoFormState,
-  formData: FormData,
-): Promise<RecessoFormState> {
-  const permissao = await exigirUmaDasPermissoesOuRedirecionar([
-    "recesso:convocacao:global",
-    "recesso:gerenciar:global",
-    "recesso:homologar:chefia",
-  ]);
-
-  const dados = {
-    recessoId: texto(formData, "recessoId"),
-    convocacaoId: texto(formData, "convocacaoId"),
-    servidorId: texto(formData, "servidorId"),
-    dataConvocacao: texto(formData, "dataConvocacao"),
-    minutosPrevistos: numero(formData, "minutosPrevistos"),
-    observacao: texto(formData, "observacao"),
-    anoRecesso: numero(formData, "anoRecesso"),
-  };
-
-  const parsed = convocadoRecessoSchema.safeParse(dados);
-
-  if (!parsed.success) {
-    return estadoErro(
-      "Verifique os dados do servidor convocado.",
-      parsed.error.flatten().fieldErrors,
-      dados,
-    );
-  }
-
-  await exigirServidorNoEscopoRecesso(permissao, parsed.data.servidorId);
-
-  try {
-    await prisma.$transaction(async (tx) => {
-      const dataConvocacao = criarDataUtc(parsed.data.dataConvocacao);
-
-      const convocado = await tx.convocadoRecesso.create({
-        data: {
-          recessoId: parsed.data.recessoId,
-          convocacaoId: parsed.data.convocacaoId,
-          servidorId: parsed.data.servidorId,
-          dataConvocacao,
-          minutosPrevistos: parsed.data.minutosPrevistos,
-          observacao: parsed.data.observacao || null,
-        },
-      });
-
-      await tx.espelhoRecesso.upsert({
-        where: {
-          recessoId_servidorId_dataReferencia: {
-            recessoId: parsed.data.recessoId,
-            servidorId: parsed.data.servidorId,
-            dataReferencia: dataConvocacao,
-          },
-        },
-        update: {
-          convocadoId: convocado.id,
-          status: "CONVOCADO",
-          escolha: convocado.escolha,
-          minutosTrabalhados: 0,
-        },
-        create: {
-          recessoId: parsed.data.recessoId,
-          servidorId: parsed.data.servidorId,
-          convocadoId: convocado.id,
-          dataReferencia: dataConvocacao,
-          status: "CONVOCADO",
-          escolha: convocado.escolha,
-        },
-      });
-
-      await registrarAuditoria(
-        tx,
-        permissao.usuarioId,
-        "ConvocadoRecesso",
-        convocado.id,
-        "SERVIDOR_CONVOCADO_RECESSO",
-        convocado,
-      );
-    });
-  } catch {
-    return estadoErro(
-      "Servidor já convocado nesta data para a portaria informada.",
-      { dataConvocacao: ["Servidor já convocado nesta data."] },
-      dados,
-    );
-  }
-
-  revalidatePath(`/recesso-forense/${parsed.data.recessoId}`);
-  revalidatePath(`/recesso-forense/${parsed.data.recessoId}/convocacoes`);
-
-  return {
-    sucesso: true,
-    mensagem: "Servidor convocado com sucesso.",
-  };
-}
-
 export async function convocarServidorRecessoEmLoteAction(
   _estadoAnterior: RecessoFormState,
   formData: FormData,
@@ -496,6 +415,8 @@ export async function convocarServidorRecessoEmLoteAction(
   const permissao = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:convocacao:global",
     "recesso:gerenciar:global",
+    "recesso:convocacao:seccional",
+    "recesso:gerenciar:seccional",
     "recesso:homologar:chefia",
   ]);
 
@@ -506,6 +427,8 @@ export async function convocarServidorRecessoEmLoteAction(
     minutosPrevistos: numero(formData, "minutosPrevistos"),
     observacao: texto(formData, "observacao"),
     anoRecesso: numero(formData, "anoRecesso"),
+    chefia12: texto(formData, "chefia12"),
+    chefia1: texto(formData, "chefia1"),
     diasConvocados: jsonArray(formData, "diasConvocados"),
   };
 
@@ -528,121 +451,332 @@ export async function convocarServidorRecessoEmLoteAction(
 
   await exigirServidorNoEscopoRecesso(permissao, parsed.data.servidorId);
 
-  const convocados = await prisma.$transaction(async (tx) => {
-    const registros = [];
-    const datasSelecionadas = parsed.data.diasConvocados.map((dia) =>
-      criarDataUtc(dia.dataConvocacao),
-    );
-
-    const convocadosRemovidos = await tx.convocadoRecesso.findMany({
+  const d = parsed.data;
+  const portaria = await prisma.convocacaoRecesso.findFirst({
+    where: {
+      id: d.convocacaoId,
+      recessoId: d.recessoId,
+      status: "PUBLICADA",
+      recesso: {
+        ano: d.anoRecesso,
+        status: { notIn: ["FECHADO", "CANCELADO"] },
+      },
+    },
+    include: { recesso: true },
+  });
+  if (!portaria || !portaria.recesso.orgaoId)
+    return estadoErro("Portaria indisponível para esta convocação.");
+  const orgaoId = portaria.recesso.orgaoId;
+  const escopo = await obterEscopoOrgaoDaSessao();
+  if (!escopo.global && !escopo.orgaoIds.includes(orgaoId))
+    return estadoErro("Recesso fora da seccional.");
+  const chefe = (data: string) =>
+    (data.slice(5, 7) === "12" ? d.chefia12 : d.chefia1) ||
+    portaria.chefiaResponsavelId;
+  const ids = new Set(d.diasConvocados.map((dia) => chefe(dia.dataConvocacao)));
+  if (
+    ids.has(null) ||
+    ids.has(d.servidorId) ||
+    (await prisma.servidor.count({
       where: {
-        recessoId: parsed.data.recessoId,
-        convocacaoId: parsed.data.convocacaoId,
-        servidorId: parsed.data.servidorId,
-        dataConvocacao: {
-          notIn: datasSelecionadas,
-        },
+        ativo: true,
+        OR: [
+          { id: d.servidorId, orgaoId },
+          {
+            id: { in: Array.from(ids) as string[] },
+            ...filtroChefiaAtiva(orgaoId),
+          },
+        ],
       },
-      select: {
-        id: true,
-      },
-    });
-
-    if (convocadosRemovidos.length > 0) {
-      const convocadosRemovidosIds = convocadosRemovidos.map((item) => item.id);
-
-      await tx.espelhoRecesso.deleteMany({
-        where: {
-          convocadoId: {
-            in: convocadosRemovidosIds,
+    })) !==
+      ids.size + 1
+  )
+    return estadoErro(
+      "O convocado deve estar ativo na seccional. Selecione outro servidor ativo como chefia de cada competência.",
+    );
+  const datas = d.diasConvocados.map((dia) => dia.dataConvocacao);
+  if (new Set(datas).size !== datas.length)
+    return estadoErro("Data duplicada.");
+  const editar = texto(formData, "editarServidor") === d.servidorId;
+  const confirmados = new Set(formData.getAll("transferir"));
+  const resultado = await prisma
+    .$transaction(
+      async (tx) => {
+        const fechados = await tx.homologacaoRecesso.findMany({
+          where: {
+            servidorId: d.servidorId,
+            recessoId: d.recessoId,
+            status: { in: ["PENDENTE", "HOMOLOGADO", "ACEITO_SECAD"] },
           },
-        },
-      });
-
-      await tx.convocadoRecesso.deleteMany({
-        where: {
-          id: {
-            in: convocadosRemovidosIds,
+          select: { mesReferencia: true },
+        });
+        const outros = await tx.convocadoRecesso.findMany({
+          where: {
+            ...ativos,
+            recessoId: d.recessoId,
+            servidorId: d.servidorId,
           },
-        },
-      });
-    }
+          include: { convocacao: true },
+        });
+        if (
+          datas.some(
+            (data) =>
+              fechados.some(
+                (h) => h.mesReferencia === Number(data.slice(5, 7)),
+              ) &&
+              !outros.some(
+                (o) => o.dataConvocacao.toISOString().slice(0, 10) === data,
+              ),
+          )
+        )
+          return estadoErro(
+            "Não é possível incluir datas em competência já enviada.",
+          );
+        if (editar) {
+          const versao = outros
+            .filter((o) => o.convocacaoId === d.convocacaoId)
+            .map((o) => o.id + ":" + o.atualizadoEm.toISOString())
+            .sort();
+          if (
+            !versao.length ||
+            JSON.stringify(versao) !== texto(formData, "versaoDias")
+          )
+            return estadoErro(
+              "A convocação mudou. Reabra a edição antes de salvar.",
+            );
+        }
+        const transferencias = [];
+        for (const item of outros) {
+          const data = item.dataConvocacao.toISOString().slice(0, 10);
+          if (item.convocacaoId === d.convocacaoId) {
+            if (!editar) {
+              if (datas.includes(data))
+                return estadoErro(
+                  "Data já vinculada a esta portaria. Use Editar para alterá-la.",
+                );
+              if (
+                datas.some((x) => x.slice(0, 7) === data.slice(0, 7)) &&
+                chefe(data) !==
+                  (item.chefiaId ?? item.convocacao.chefiaResponsavelId)
+              )
+                return estadoErro("Mantenha a mesma chefia na competência.");
+              continue;
+            }
+            if (
+              fechados.some(
+                (h) => h.mesReferencia === Number(data.slice(5, 7)),
+              ) ||
+              !["CONVOCADO", "DEVOLVIDO"].includes(item.status)
+            ) {
+              const dia = d.diasConvocados.find(
+                (x) => x.dataConvocacao === data,
+              );
+              if (
+                !dia ||
+                dia.escolha !== item.escolha ||
+                dia.minutosPrevistos !== item.minutosPrevistos ||
+                chefe(data) !==
+                  (item.chefiaId ?? item.convocacao.chefiaResponsavelId)
+              )
+                return estadoErro(
+                  "Não altere datas já enviadas para homologação.",
+                );
+            }
+          } else if (datas.includes(data)) {
+            if (
+              editar ||
+              !confirmados.has(item.id + ":" + item.convocacaoId + ":" + data)
+            )
+              return estadoErro(
+                "Confirme a transferência em uma nova convocação para a portaria de destino.",
+              );
+            if (
+              !["CONVOCADO", "DEVOLVIDO"].includes(item.status) ||
+              fechados.some((h) => h.mesReferencia === Number(data.slice(5, 7)))
+            )
+              return estadoErro(
+                "Não é possível transferir uma data já enviada para homologação.",
+              );
+            transferencias.push({
+              id: item.id,
+              data,
+              portariaAnterior: item.convocacaoId,
+              numeroAnterior: item.convocacao.numeroPortaria,
+              minutosPrevistos: item.minutosPrevistos,
+              escolha: item.escolha,
+              chefiaId: item.chefiaId,
+              observacao: item.observacao,
+            });
+          } else if (
+            datas.some(
+              (x) =>
+                x.slice(0, 7) === data.slice(0, 7) &&
+                chefe(data) !==
+                  (item.chefiaId ?? item.convocacao.chefiaResponsavelId),
+            )
+          )
+            return estadoErro(
+              "Já existe convocação nessa data ou outra chefia na competência.",
+            );
+        }
+        const registros = [];
+        const datasSelecionadas = parsed.data.diasConvocados.map((dia) =>
+          criarDataUtc(dia.dataConvocacao),
+        );
 
-    for (const dia of parsed.data.diasConvocados) {
-      const dataConvocacao = criarDataUtc(dia.dataConvocacao);
+        const convocadosRemovidos = !editar
+          ? []
+          : await tx.convocadoRecesso.findMany({
+              where: {
+                recessoId: parsed.data.recessoId,
+                convocacaoId: parsed.data.convocacaoId,
+                servidorId: parsed.data.servidorId,
+                status: { in: ["CONVOCADO", "DEVOLVIDO"] },
+                dataConvocacao: {
+                  notIn: datasSelecionadas,
+                },
+              },
+              select: {
+                id: true,
+              },
+            });
 
-      const convocado = await tx.convocadoRecesso.upsert({
-        where: {
-          convocacaoId_servidorId_dataConvocacao: {
-            convocacaoId: parsed.data.convocacaoId,
-            servidorId: parsed.data.servidorId,
-            dataConvocacao,
-          },
-        },
-        update: {
-          escolha: dia.escolha,
-          minutosPrevistos: parsed.data.minutosPrevistos,
-          observacao: parsed.data.observacao || null,
-        },
-        create: {
-          recessoId: parsed.data.recessoId,
-          convocacaoId: parsed.data.convocacaoId,
-          servidorId: parsed.data.servidorId,
-          dataConvocacao,
-          escolha: dia.escolha,
-          minutosPrevistos: parsed.data.minutosPrevistos,
-          observacao: parsed.data.observacao || null,
-        },
-      });
+        if (convocadosRemovidos.length > 0) {
+          const convocadosRemovidosIds = convocadosRemovidos.map(
+            (item) => item.id,
+          );
 
-      await tx.espelhoRecesso.upsert({
-        where: {
-          recessoId_servidorId_dataReferencia: {
+          await tx.espelhoRecesso.deleteMany({
+            where: {
+              convocadoId: {
+                in: convocadosRemovidosIds,
+              },
+            },
+          });
+
+          await tx.convocadoRecesso.deleteMany({
+            where: {
+              id: {
+                in: convocadosRemovidosIds,
+              },
+            },
+          });
+        }
+
+        for (const dia of parsed.data.diasConvocados) {
+          const dataConvocacao = criarDataUtc(dia.dataConvocacao);
+          const anterior = outros.find(
+            (x) => +x.dataConvocacao === +dataConvocacao,
+          );
+          if (
+            anterior &&
+            (fechados.some(
+              (h) => h.mesReferencia === dataConvocacao.getUTCMonth() + 1,
+            ) ||
+              !["CONVOCADO", "DEVOLVIDO"].includes(anterior.status))
+          ) {
+            registros.push(anterior);
+            continue;
+          }
+
+          if (anterior && anterior.convocacaoId !== d.convocacaoId) {
+            await tx.convocadoRecesso.update({
+              where: { id: anterior.id },
+              data: { convocacaoId: d.convocacaoId },
+            });
+          }
+          const convocado = await tx.convocadoRecesso.upsert({
+            where: {
+              convocacaoId_servidorId_dataConvocacao: {
+                convocacaoId: parsed.data.convocacaoId,
+                servidorId: parsed.data.servidorId,
+                dataConvocacao,
+              },
+            },
+            update: {
+              escolha: dia.escolha,
+              chefiaId: chefe(dia.dataConvocacao),
+              minutosPrevistos: dia.minutosPrevistos,
+              observacao: parsed.data.observacao || undefined,
+            },
+            create: {
+              recessoId: parsed.data.recessoId,
+              convocacaoId: parsed.data.convocacaoId,
+              servidorId: parsed.data.servidorId,
+              dataConvocacao,
+              escolha: dia.escolha,
+              chefiaId: chefe(dia.dataConvocacao),
+              minutosPrevistos: dia.minutosPrevistos,
+              observacao: parsed.data.observacao || null,
+            },
+          });
+
+          await tx.espelhoRecesso.upsert({
+            where: {
+              recessoId_servidorId_dataReferencia: {
+                recessoId: parsed.data.recessoId,
+                servidorId: parsed.data.servidorId,
+                dataReferencia: dataConvocacao,
+              },
+            },
+            update: {
+              convocadoId: convocado.id,
+              status: "CONVOCADO",
+              escolha: convocado.escolha,
+            },
+            create: {
+              recessoId: parsed.data.recessoId,
+              servidorId: parsed.data.servidorId,
+              convocadoId: convocado.id,
+              dataReferencia: dataConvocacao,
+              status: "CONVOCADO",
+              escolha: convocado.escolha,
+            },
+          });
+
+          registros.push(convocado);
+        }
+
+        await registrarAuditoria(
+          tx,
+          permissao.usuarioId,
+          "ConvocacaoRecesso",
+          parsed.data.convocacaoId,
+          "SERVIDOR_CONVOCADO_RECESSO_LOTE",
+          {
             recessoId: parsed.data.recessoId,
             servidorId: parsed.data.servidorId,
-            dataReferencia: dataConvocacao,
+            transferencias,
+            totalDias: registros.length,
+            totalDiasRemovidos: convocadosRemovidos.length,
+            datas: registros.map((item) => ({
+              id: item.id,
+              dataConvocacao: item.dataConvocacao,
+              escolha: item.escolha,
+              chefiaId: item.chefiaId,
+              minutosPrevistos: item.minutosPrevistos,
+            })),
           },
-        },
-        update: {
-          convocadoId: convocado.id,
-          status: "CONVOCADO",
-          escolha: convocado.escolha,
-          minutosTrabalhados: 0,
-        },
-        create: {
-          recessoId: parsed.data.recessoId,
-          servidorId: parsed.data.servidorId,
-          convocadoId: convocado.id,
-          dataReferencia: dataConvocacao,
-          status: "CONVOCADO",
-          escolha: convocado.escolha,
-        },
-      });
+        );
 
-      registros.push(convocado);
-    }
-
-    await registrarAuditoria(
-      tx,
-      permissao.usuarioId,
-      "ConvocacaoRecesso",
-      parsed.data.convocacaoId,
-      "SERVIDOR_CONVOCADO_RECESSO_LOTE",
-      {
-        recessoId: parsed.data.recessoId,
-        servidorId: parsed.data.servidorId,
-        totalDias: registros.length,
-        totalDiasRemovidos: convocadosRemovidos.length,
-        datas: registros.map((item) => ({
-          id: item.id,
-          dataConvocacao: item.dataConvocacao,
-          escolha: item.escolha,
-        })),
+        return registros;
       },
-    );
-
-    return registros;
-  });
+      { isolationLevel: "Serializable" },
+    )
+    .catch((erro: unknown) => {
+      if (
+        erro &&
+        typeof erro === "object" &&
+        "code" in erro &&
+        ["P2034", "P2002"].includes(String(erro.code))
+      )
+        return estadoErro(
+          "Conflito de convocações. Atualize a página e confira as datas.",
+        );
+      throw erro;
+    });
+  if (!Array.isArray(resultado)) return resultado;
+  const convocados = resultado;
 
   revalidatePath(`/recesso-forense/${parsed.data.recessoId}`);
   revalidatePath(`/recesso-forense/${parsed.data.recessoId}/convocacoes`);
@@ -690,7 +824,10 @@ export async function escolherCompensacaoRecessoAction(formData: FormData) {
 
   const convocado = await prisma.$transaction(async (tx) => {
     const atualizado = await tx.convocadoRecesso.update({
-      where: { id: parsed.convocadoId },
+      where: {
+        id: parsed.convocadoId,
+        status: { in: ["CONVOCADO", "DEVOLVIDO"] },
+      },
       data: { escolha: parsed.escolha },
     });
 
@@ -717,7 +854,6 @@ export async function escolherCompensacaoRecessoAction(formData: FormData) {
 export async function fecharRecessoServidorAction(formData: FormData) {
   const permissao = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:fechar:proprio",
-    "recesso:gerenciar:global",
   ]);
 
   const parsed = fecharRecessoSchema.parse({
@@ -727,122 +863,174 @@ export async function fecharRecessoServidorAction(formData: FormData) {
     observacaoServidor: texto(formData, "observacaoServidor"),
   });
 
-  const podeGerenciar = usuarioPossuiAlgumaPermissaoNoPerfil(
-    permissao.perfilAtivoCodigo,
-    permissao.permissoes,
-    ["recesso:gerenciar:global"],
-  );
-
   const servidorSessao = permissao.usuarioId
     ? await prisma.servidor.findUnique({
         where: { usuarioId: permissao.usuarioId },
       })
     : null;
 
-  if (!podeGerenciar && parsed.servidorId !== servidorSessao?.id) {
+  if (!servidorSessao?.ativo || parsed.servidorId !== servidorSessao.id) {
     redirect("/acesso-negado?permissao=recesso%3Afechar%3Aproprio");
   }
 
-  const homologacao = await prisma.$transaction(async (tx) => {
-    const convocados = await tx.convocadoRecesso.findMany({
-      where: {
-        recessoId: parsed.recessoId,
-        servidorId: parsed.servidorId,
-      },
-    });
-
-    const convocadosMes = convocados.filter(
-      (convocado) =>
-        convocado.dataConvocacao.getUTCMonth() + 1 === parsed.mesReferencia,
-    );
-
-    const resumo = {
-      total: convocadosMes.length,
-      pecunia: convocadosMes.filter((item) => item.escolha === "PECUNIA")
-        .length,
-      folga: convocadosMes.filter((item) => item.escolha === "FOLGA").length,
-      minutos: convocadosMes.reduce(
-        (total, item) => total + item.minutosTrabalhados,
-        0,
-      ),
-    };
-
-    const criado = await tx.homologacaoRecesso.upsert({
-      where: {
-        recessoId_servidorId_mesReferencia: {
-          recessoId: parsed.recessoId,
-          servidorId: parsed.servidorId,
-          mesReferencia: parsed.mesReferencia,
-        },
-      },
-      update: {
-        status: "PENDENTE",
-        totalDiasConvocados: resumo.total,
-        diasPecunia: resumo.pecunia,
-        diasFolga: resumo.folga,
-        minutosTrabalhados: resumo.minutos,
-        observacaoServidor: parsed.observacaoServidor || null,
-      },
-      create: {
-        recessoId: parsed.recessoId,
-        servidorId: parsed.servidorId,
-        mesReferencia: parsed.mesReferencia,
-        status: "PENDENTE",
-        totalDiasConvocados: resumo.total,
-        diasPecunia: resumo.pecunia,
-        diasFolga: resumo.folga,
-        minutosTrabalhados: resumo.minutos,
-        observacaoServidor: parsed.observacaoServidor || null,
-      },
-    });
-
-    await tx.convocadoRecesso.updateMany({
-      where: {
-        recessoId: parsed.recessoId,
-        servidorId: parsed.servidorId,
-        dataConvocacao: {
-          in: convocadosMes.map((item) => item.dataConvocacao),
-        },
-      },
-      data: {
-        status: "FECHADO",
-        fechadoPorUsuarioId: permissao.usuarioId,
-        fechadoEm: new Date(),
-      },
-    });
-
-    await tx.espelhoRecesso.updateMany({
-      where: {
-        recessoId: parsed.recessoId,
-        servidorId: parsed.servidorId,
-        dataReferencia: {
-          in: convocadosMes.map((item) => item.dataConvocacao),
-        },
-      },
-      data: { status: "FECHADO" },
-    });
-
-    await registrarAuditoria(
-      tx,
-      permissao.usuarioId,
-      "HomologacaoRecesso",
-      criado.id,
-      "RECESSO_SERVIDOR_FECHADO",
-      criado,
-    );
-
-    return criado;
-  });
-
-  revalidatePath(`/recesso-forense/${parsed.recessoId}`);
-  redirect(
-    `/recesso-forense/${parsed.recessoId}/homologacao?homologacao=${homologacao.id}`,
+  await prisma.$transaction(
+    async (tx) => {
+      const recesso = await tx.recessoForense.findUniqueOrThrow({
+        where: { id: parsed.recessoId },
+      });
+      const mes = await carregarMes(
+        tx,
+        parsed.servidorId,
+        recesso.ano + Number(parsed.mesReferencia === 1),
+        parsed.mesReferencia,
+        parsed.recessoId,
+      );
+      if (!mes || !permissao.usuarioId)
+        throw new Error("Não há convocação nesta competência.");
+      await gravarResumo(
+        tx,
+        mes,
+        permissao.usuarioId,
+        parsed.observacaoServidor,
+      );
+    },
+    { isolationLevel: "Serializable" },
   );
+  revalidatePath("/recesso-forense", "layout");
+  redirect(
+    "/recesso-forense/" +
+      parsed.recessoId +
+      "/espelho?servidor=" +
+      parsed.servidorId +
+      "#mes-" +
+      parsed.mesReferencia,
+  );
+}
+
+export async function alterarChefiaRecessoAction(
+  _estado: RecessoFormState,
+  formData: FormData,
+): Promise<RecessoFormState> {
+  const permissao = await exigirUmaDasPermissoesOuRedirecionar([
+    "recesso:convocacao:global",
+    "recesso:convocacao:seccional",
+    "recesso:gerenciar:global",
+    "recesso:gerenciar:seccional",
+  ]);
+  const dados = z
+    .object({
+      recessoId: z.string().uuid(),
+      servidorId: z.string().uuid(),
+      chefiaId: z.string().uuid(),
+      mes: z.coerce
+        .number()
+        .int()
+        .refine((m) => m === 1 || m === 12),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!dados.success)
+    return estadoErro("Selecione um servidor ativo para a chefia.");
+  const { recessoId, servidorId, chefiaId, mes } = dados.data;
+  if (chefiaId === servidorId)
+    return estadoErro("O servidor não pode homologar a própria frequência.");
+  await exigirServidorNoEscopoRecesso(permissao, servidorId);
+  const escopo = await obterEscopoOrgaoDaSessao();
+  const resultado = await prisma
+    .$transaction(
+      async (tx) => {
+        const recesso = await tx.recessoForense.findUnique({
+          where: { id: recessoId },
+          select: { ano: true, orgaoId: true },
+        });
+        if (
+          !recesso?.orgaoId ||
+          (!escopo.global && !escopo.orgaoIds.includes(recesso.orgaoId))
+        )
+          return estadoErro("Recesso fora da seccional autorizada.");
+        const chefe = await tx.servidor.findFirst({
+          where: { id: chefiaId, ...filtroChefiaAtiva(recesso.orgaoId) },
+          select: { id: true },
+        });
+        if (!chefe) return estadoErro("Selecione uma chefia ativa.");
+        const where = {
+          ...ativos,
+          servidorId,
+          recessoId,
+          dataConvocacao: periodo(recesso.ano + Number(mes === 1), mes),
+        };
+        const dias = await tx.convocadoRecesso.findMany({
+          where,
+          select: {
+            id: true,
+            atualizadoEm: true,
+            chefiaId: true,
+            convocacao: { select: { chefiaResponsavelId: true } },
+          },
+        });
+        const versao = dias
+          .map(
+            (d) =>
+              d.id +
+              ":" +
+              d.atualizadoEm.toISOString() +
+              ":" +
+              (d.chefiaId ?? d.convocacao.chefiaResponsavelId ?? ""),
+          )
+          .sort();
+        if (
+          !dias.length ||
+          JSON.stringify(versao) !== texto(formData, "versao")
+        )
+          return estadoErro(
+            "A convocação mudou. Atualize a página antes de alterar a chefia.",
+          );
+        await tx.convocadoRecesso.updateMany({ where, data: { chefiaId } });
+        await registrarAuditoria(
+          tx,
+          permissao.usuarioId,
+          "RecessoForense",
+          recessoId,
+          "CHEFIA_PONTO_RECESSO_ALTERADA",
+          {
+            servidorId,
+            mes,
+            chefiaId,
+            anteriores: dias.map((d) => ({
+              id: d.id,
+              chefiaId: d.chefiaId ?? d.convocacao.chefiaResponsavelId,
+            })),
+          },
+        );
+        return {
+          sucesso: true,
+          mensagem: "Chefia atualizada em todas as portarias da competência.",
+        };
+      },
+      { isolationLevel: "Serializable" },
+    )
+    .catch((err: unknown) => {
+      if (
+        err &&
+        typeof err === "object" &&
+        "code" in err &&
+        err.code === "P2034"
+      )
+        return estadoErro(
+          "A convocação mudou. Atualize a página e tente novamente.",
+        );
+      throw err;
+    });
+  if (resultado.sucesso) {
+    revalidatePath("/recesso-forense", "layout");
+    revalidatePath("/homologacao");
+  }
+  return resultado;
 }
 
 export async function homologarRecessoAction(formData: FormData) {
   const permissao = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:homologar:chefia",
+    "recesso:consultar:proprio",
     "recesso:gerenciar:global",
   ]);
 
@@ -851,62 +1039,87 @@ export async function homologarRecessoAction(formData: FormData) {
     observacaoChefia: texto(formData, "observacaoChefia"),
   });
 
-  const homologacaoAtual = await prisma.homologacaoRecesso.findUnique({
-    where: { id: parsed.homologacaoId },
-    select: { servidorId: true },
-  });
+  const homologacao = await prisma.$transaction(
+    async (tx) => {
+      const h = await tx.homologacaoRecesso.findUniqueOrThrow({
+        where: { id: parsed.homologacaoId },
+        include: { recesso: true },
+      });
+      if (permissao.seccionalId && h.recesso.orgaoId !== permissao.seccionalId)
+        redirect("/acesso-negado");
+      if (h.recesso.emConferencia) throw new Error("Recesso em conferência.");
+      const ano = h.recesso.ano + Number(h.mesReferencia === 1);
+      const intervalo = periodo(ano, h.mesReferencia);
+      const mes = await carregarMes(
+        tx,
+        h.servidorId,
+        ano,
+        h.mesReferencia,
+        h.recessoId,
+      );
+      if (
+        !mes ||
+        !permissao.usuarioId ||
+        !(await tx.servidor.findFirst({
+          where: {
+            id: mes.chefiaId,
+            usuarioId: permissao.usuarioId,
+            ativo: true,
+          },
+        }))
+      )
+        redirect("/acesso-negado");
+      await gravarResumo(tx, mes, permissao.usuarioId, undefined, true);
+      const atualizada = await tx.homologacaoRecesso.update({
+        where: { id: parsed.homologacaoId, status: "PENDENTE" },
+        data: {
+          status: "HOMOLOGADO",
+          observacaoChefia: parsed.observacaoChefia || null,
+          homologadoPorUsuarioId: permissao.usuarioId,
+          homologadoEm: new Date(),
+        },
+      });
 
-  if (!homologacaoAtual) {
-    redirect("/acesso-negado?permissao=recesso%3Ahomologar%3Achefia");
-  }
+      await tx.convocadoRecesso.updateMany({
+        where: {
+          recessoId: atualizada.recessoId,
+          servidorId: atualizada.servidorId,
+          dataConvocacao: intervalo,
+          ...ativos,
+        },
+        data: { status: "HOMOLOGADO" },
+      });
 
-  await exigirServidorNoEscopoRecesso(permissao, homologacaoAtual.servidorId);
+      await tx.espelhoRecesso.updateMany({
+        where: {
+          recessoId: atualizada.recessoId,
+          servidorId: atualizada.servidorId,
+          dataReferencia: intervalo,
+        },
+        data: { status: "HOMOLOGADO" },
+      });
 
-  const homologacao = await prisma.$transaction(async (tx) => {
-    const atualizada = await tx.homologacaoRecesso.update({
-      where: { id: parsed.homologacaoId },
-      data: {
-        status: "HOMOLOGADO",
-        observacaoChefia: parsed.observacaoChefia || null,
-        homologadoPorUsuarioId: permissao.usuarioId,
-        homologadoEm: new Date(),
-      },
-    });
+      await registrarAuditoria(
+        tx,
+        permissao.usuarioId,
+        "HomologacaoRecesso",
+        atualizada.id,
+        "RECESSO_HOMOLOGADO_CHEFIA",
+        atualizada,
+      );
 
-    await tx.convocadoRecesso.updateMany({
-      where: {
-        recessoId: atualizada.recessoId,
-        servidorId: atualizada.servidorId,
-      },
-      data: { status: "HOMOLOGADO" },
-    });
+      return atualizada;
+    },
+    { isolationLevel: "Serializable" },
+  );
 
-    await tx.espelhoRecesso.updateMany({
-      where: {
-        recessoId: atualizada.recessoId,
-        servidorId: atualizada.servidorId,
-      },
-      data: { status: "HOMOLOGADO" },
-    });
-
-    await registrarAuditoria(
-      tx,
-      permissao.usuarioId,
-      "HomologacaoRecesso",
-      atualizada.id,
-      "RECESSO_HOMOLOGADO_CHEFIA",
-      atualizada,
-    );
-
-    return atualizada;
-  });
-
-  revalidatePath(`/recesso-forense/${homologacao.recessoId}/homologacao`);
+  revalidatePath(`/recesso-forense/${homologacao.recessoId}`, "layout");
 }
 
 export async function devolverHomologacaoRecessoAction(formData: FormData) {
   const permissao = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:homologar:chefia",
+    "recesso:consultar:proprio",
     "recesso:gerenciar:global",
   ]);
 
@@ -915,53 +1128,83 @@ export async function devolverHomologacaoRecessoAction(formData: FormData) {
     observacaoChefia: texto(formData, "observacaoChefia"),
   });
 
-  const homologacaoAtual = await prisma.homologacaoRecesso.findUnique({
-    where: { id: parsed.homologacaoId },
-    select: { servidorId: true },
-  });
+  const homologacao = await prisma.$transaction(
+    async (tx) => {
+      const h = await tx.homologacaoRecesso.findUniqueOrThrow({
+        where: { id: parsed.homologacaoId },
+        include: { recesso: true },
+      });
+      if (permissao.seccionalId && h.recesso.orgaoId !== permissao.seccionalId)
+        redirect("/acesso-negado");
+      if (h.recesso.emConferencia) throw new Error("Recesso em conferência.");
+      const ano = h.recesso.ano + Number(h.mesReferencia === 1);
+      const intervalo = periodo(ano, h.mesReferencia);
+      const mes = await carregarMes(
+        tx,
+        h.servidorId,
+        ano,
+        h.mesReferencia,
+        h.recessoId,
+      );
+      if (
+        !mes ||
+        !permissao.usuarioId ||
+        !(await tx.servidor.findFirst({
+          where: {
+            id: mes.chefiaId,
+            usuarioId: permissao.usuarioId,
+            ativo: true,
+          },
+        }))
+      )
+        redirect("/acesso-negado");
+      const atualizada = await tx.homologacaoRecesso.update({
+        where: { id: parsed.homologacaoId, status: "PENDENTE" },
+        data: {
+          status: "DEVOLVIDO",
+          observacaoChefia: parsed.observacaoChefia || null,
+        },
+      });
 
-  if (!homologacaoAtual) {
-    redirect("/acesso-negado?permissao=recesso%3Ahomologar%3Achefia");
-  }
+      await tx.convocadoRecesso.updateMany({
+        where: {
+          recessoId: atualizada.recessoId,
+          servidorId: atualizada.servidorId,
+          dataConvocacao: intervalo,
+          ...ativos,
+        },
+        data: { status: "DEVOLVIDO" },
+      });
+      await tx.espelhoRecesso.updateMany({
+        where: {
+          recessoId: h.recessoId,
+          servidorId: h.servidorId,
+          dataReferencia: intervalo,
+          status: "FECHADO",
+        },
+        data: { status: "CONVOCADO" },
+      });
 
-  await exigirServidorNoEscopoRecesso(permissao, homologacaoAtual.servidorId);
+      await registrarAuditoria(
+        tx,
+        permissao.usuarioId,
+        "HomologacaoRecesso",
+        atualizada.id,
+        "RECESSO_DEVOLVIDO_CHEFIA",
+        atualizada,
+      );
 
-  const homologacao = await prisma.$transaction(async (tx) => {
-    const atualizada = await tx.homologacaoRecesso.update({
-      where: { id: parsed.homologacaoId },
-      data: {
-        status: "DEVOLVIDO",
-        observacaoChefia: parsed.observacaoChefia || null,
-      },
-    });
+      return atualizada;
+    },
+    { isolationLevel: "Serializable" },
+  );
 
-    await tx.convocadoRecesso.updateMany({
-      where: {
-        recessoId: atualizada.recessoId,
-        servidorId: atualizada.servidorId,
-      },
-      data: { status: "DEVOLVIDO" },
-    });
-
-    await registrarAuditoria(
-      tx,
-      permissao.usuarioId,
-      "HomologacaoRecesso",
-      atualizada.id,
-      "RECESSO_DEVOLVIDO_CHEFIA",
-      atualizada,
-    );
-
-    return atualizada;
-  });
-
-  revalidatePath(`/recesso-forense/${homologacao.recessoId}/homologacao`);
+  revalidatePath(`/recesso-forense/${homologacao.recessoId}`, "layout");
 }
 
 export async function aceitarRecessoSecadAction(formData: FormData) {
   const permissao = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:aceitar:seccional",
-    "recesso:gerenciar:global",
   ]);
 
   const parsed = aceitarRecessoSecadSchema.parse({
@@ -969,9 +1212,26 @@ export async function aceitarRecessoSecadAction(formData: FormData) {
     observacaoSecad: texto(formData, "observacaoSecad"),
   });
 
+  const escopo = await obterEscopoOrgaoDaSessao();
   const homologacao = await prisma.$transaction(async (tx) => {
-    const atualizada = await tx.homologacaoRecesso.update({
+    const h = await tx.homologacaoRecesso.findUniqueOrThrow({
       where: { id: parsed.homologacaoId },
+      include: { recesso: true },
+    });
+    if (h.recesso.emConferencia) throw new Error("Recesso em conferência.");
+    if (h.status !== "HOMOLOGADO" || !h.homologadoPorUsuarioId)
+      throw new Error(
+        "A chefia precisa homologar este período antes da autorização da SECAD.",
+      );
+    const ano = h.recesso.ano + Number(h.mesReferencia === 1);
+    const intervalo = periodo(ano, h.mesReferencia);
+    if (
+      !escopo.global &&
+      (!h.recesso.orgaoId || !escopo.orgaoIds.includes(h.recesso.orgaoId))
+    )
+      redirect("/acesso-negado");
+    const atualizada = await tx.homologacaoRecesso.update({
+      where: { id: parsed.homologacaoId, status: "HOMOLOGADO" },
       data: {
         status: "ACEITO_SECAD",
         observacaoSecad: parsed.observacaoSecad || null,
@@ -984,6 +1244,8 @@ export async function aceitarRecessoSecadAction(formData: FormData) {
       where: {
         recessoId: atualizada.recessoId,
         servidorId: atualizada.servidorId,
+        dataConvocacao: intervalo,
+        ...ativos,
       },
       data: { status: "ACEITO_SECAD" },
     });
@@ -992,6 +1254,7 @@ export async function aceitarRecessoSecadAction(formData: FormData) {
       where: {
         recessoId: atualizada.recessoId,
         servidorId: atualizada.servidorId,
+        dataReferencia: intervalo,
       },
       data: { status: "ACEITO_SECAD" },
     });
@@ -1008,7 +1271,7 @@ export async function aceitarRecessoSecadAction(formData: FormData) {
     return atualizada;
   });
 
-  revalidatePath(`/recesso-forense/${homologacao.recessoId}/homologacao`);
+  revalidatePath(`/recesso-forense/${homologacao.recessoId}`, "layout");
 }
 
 export async function fecharRecessoForenseAction(formData: FormData) {
@@ -1018,9 +1281,29 @@ export async function fecharRecessoForenseAction(formData: FormData) {
 
   const recessoId = texto(formData, "recessoId");
 
+  const escopo = await obterEscopoOrgaoDaSessao();
   const recesso = await prisma.$transaction(async (tx) => {
-    const atualizado = await tx.recessoForense.update({
+    const atual = await tx.recessoForense.findUniqueOrThrow({
       where: { id: recessoId },
+    });
+    if (
+      !atual.orgaoId ||
+      (!escopo.global && !escopo.orgaoIds.includes(atual.orgaoId))
+    )
+      redirect("/acesso-negado");
+    if (
+      atual.status === "CANCELADO" ||
+      (await tx.convocadoRecesso.findFirst({
+        where: {
+          ...ativos,
+          recessoId,
+          status: { notIn: ["CANCELADO", "ACEITO_SECAD"] },
+        },
+      }))
+    )
+      throw new Error("Há convocações pendentes de autorização da SECAD.");
+    const atualizado = await tx.recessoForense.update({
+      where: { id: recessoId, emConferencia: false },
       data: {
         status: "FECHADO",
         fechadoPorUsuarioId: permissao.usuarioId,
@@ -1052,41 +1335,277 @@ export async function excluirRecessoForenseAction(formData: FormData) {
 
   const recessoId = texto(formData, "recessoId");
 
-  await prisma.$transaction(async (tx) => {
-    const recesso = await tx.recessoForense.findUnique({
-      where: { id: recessoId },
-      include: {
-        convocacoes: { select: { id: true } },
-        convocados: { select: { id: true } },
-        homologacoes: { select: { id: true } },
-      },
-    });
+  const escopo = await obterEscopoOrgaoDaSessao();
+  await prisma.$transaction(
+    async (tx) => {
+      const recesso = await tx.recessoForense.findUnique({
+        where: { id: recessoId },
+        include: {
+          convocacoes: { select: { id: true } },
+          convocados: { select: { id: true } },
+          homologacoes: { select: { id: true } },
+        },
+      });
 
-    if (!recesso) {
-      return;
-    }
+      if (!recesso) return;
+      if (
+        !recesso.orgaoId ||
+        (!escopo.global && !escopo.orgaoIds.includes(recesso.orgaoId))
+      )
+        redirect("/acesso-negado");
+      if (
+        recesso.homologacoes.length ||
+        recesso.convocados.length ||
+        recesso.status === "FECHADO"
+      )
+        throw new Error(
+          "Recesso com convocações, homologações ou fechamento não pode ser excluído.",
+        );
+      await registrarAuditoria(
+        tx,
+        permissao.usuarioId,
+        "RecessoForense",
+        recesso.id,
+        "RECESSO_FORENSE_EXCLUIDO",
+        {
+          id: recesso.id,
+          ano: recesso.ano,
+          status: recesso.status,
+          convocacoes: recesso.convocacoes.length,
+          convocados: recesso.convocados.length,
+          homologacoes: recesso.homologacoes.length,
+        },
+      );
 
-    await registrarAuditoria(
-      tx,
-      permissao.usuarioId,
-      "RecessoForense",
-      recesso.id,
-      "RECESSO_FORENSE_EXCLUIDO",
-      {
-        id: recesso.id,
-        ano: recesso.ano,
-        status: recesso.status,
-        convocacoes: recesso.convocacoes.length,
-        convocados: recesso.convocados.length,
-        homologacoes: recesso.homologacoes.length,
-      },
-    );
-
-    await tx.recessoForense.delete({
-      where: { id: recesso.id },
-    });
-  });
+      await tx.recessoForense.delete({
+        where: { id: recesso.id },
+      });
+    },
+    { isolationLevel: "Serializable" },
+  );
 
   revalidatePath("/recesso-forense");
   redirect("/recesso-forense");
+}
+
+export async function liberarRecessoAction(formData: FormData) {
+  const p = await exigirUmaDasPermissoesOuRedirecionar([
+    "recesso:gerenciar:global",
+    "recesso:gerenciar:seccional",
+  ]);
+  const escopo = await obterEscopoOrgaoDaSessao();
+  const id = texto(formData, "recessoId");
+  if (!p.usuarioId || texto(formData, "confirmar") !== "liberar") return;
+  await prisma.$transaction(async (tx) => {
+    const atual = await tx.recessoForense.findUniqueOrThrow({ where: { id } });
+    if (
+      !atual.orgaoId ||
+      (!escopo.global && !escopo.orgaoIds.includes(atual.orgaoId))
+    )
+      redirect("/acesso-negado");
+    const liberado = await tx.recessoForense.updateMany({
+      where: {
+        id,
+        orgaoId: atual.orgaoId,
+        emConferencia: true,
+        status: { notIn: ["CANCELADO", "FECHADO"] },
+      },
+      data: { emConferencia: false },
+    });
+    if (liberado.count)
+      await registrarAuditoria(
+        tx,
+        p.usuarioId,
+        "RecessoForense",
+        id,
+        "RECESSO_CONFERENCIA_ENCERRADA",
+        { ano: atual.ano, orgaoId: atual.orgaoId, emConferencia: false },
+      );
+  });
+  revalidatePath("/recesso-forense", "layout");
+}
+
+export async function editarRecessoAction(
+  _estado: RecessoFormState,
+  form: FormData,
+): Promise<RecessoFormState> {
+  const p = await exigirUmaDasPermissoesOuRedirecionar([
+    "recesso:gerenciar:global",
+    "recesso:gerenciar:seccional",
+  ]);
+  const escopo = await obterEscopoOrgaoDaSessao();
+  const id = z.string().uuid().parse(texto(form, "id"));
+  const status = z
+    .enum([
+      "PLANEJADO",
+      "ABERTO",
+      "EM_CONVOCACAO",
+      "EM_EXECUCAO",
+      "CANCELADO",
+      "FECHADO",
+    ])
+    .parse(texto(form, "status"));
+  const validado = recessoForenseSchema.safeParse(Object.fromEntries(form));
+  if (!validado.success)
+    return estadoErro(
+      "Confira o ano e a observação.",
+      validado.error.flatten().fieldErrors,
+    );
+  const dados = validado.data;
+  if (!escopo.global && !escopo.orgaoIds.includes(dados.orgaoId))
+    redirect("/acesso-negado");
+  const msg = await prisma.$transaction(
+    async (tx) => {
+      const antes = await tx.recessoForense.findFirstOrThrow({
+        where: { id, orgaoId: dados.orgaoId },
+        include: {
+          _count: { select: { convocados: true, homologacoes: true } },
+        },
+      });
+      if (antes.status !== status) {
+        if (antes.status === "FECHADO" || status === "FECHADO")
+          return "Use Fechar recesso após as autorizações da SECAD.";
+        if (
+          status === "CANCELADO" &&
+          (antes._count.convocados || antes._count.homologacoes)
+        )
+          return "Não é possível cancelar um recesso com convocados.";
+      }
+      if (antes.ano !== dados.ano) {
+        if (
+          antes._count.convocados ||
+          antes._count.homologacoes ||
+          ["FECHADO", "CANCELADO"].includes(antes.status)
+        )
+          return "Não é possível mudar o ano de um recesso encerrado ou com convocações.";
+        if (
+          await tx.recessoForense.findFirst({
+            where: { orgaoId: dados.orgaoId, ano: dados.ano },
+          })
+        )
+          return "Ano já cadastrado nesta seccional.";
+      }
+      const novo = await tx.recessoForense.update({
+        where: { id },
+        data: { ...dados, status },
+      });
+      await registrarAuditoria(
+        tx,
+        p.usuarioId,
+        "RecessoForense",
+        id,
+        "RECESSO_EDITADO",
+        { antes, novo },
+      );
+      return null;
+    },
+    { isolationLevel: "Serializable" },
+  );
+  if (msg) return estadoErro(msg);
+  revalidatePath("/recesso-forense", "layout");
+  redirect(`/recesso-forense/${id}/convocacoes`);
+}
+
+export async function removerVinculoRecessoAction(
+  _estado: RecessoFormState,
+  form: FormData,
+): Promise<RecessoFormState> {
+  const p = await exigirUmaDasPermissoesOuRedirecionar([
+    "recesso:gerenciar:global",
+    "recesso:gerenciar:seccional",
+    "recesso:convocacao:global",
+    "recesso:convocacao:seccional",
+  ]);
+  const escopo = await obterEscopoOrgaoDaSessao();
+  const recessoId = z.string().uuid().parse(texto(form, "recessoId"));
+  const servidorId = texto(form, "servidorId"),
+    convocacaoId = texto(form, "convocacaoId");
+  if (
+    Boolean(servidorId) === Boolean(convocacaoId) ||
+    texto(form, "confirmar") !== "sim"
+  )
+    return estadoErro("Confirme a operação.");
+  if (servidorId)
+    await exigirServidorNoEscopoRecesso(p, z.string().uuid().parse(servidorId));
+  else z.string().uuid().parse(convocacaoId);
+  const msg = await prisma.$transaction(
+    async (tx) => {
+      const rec = await tx.recessoForense.findFirstOrThrow({
+        where: { id: recessoId },
+      });
+      if (
+        !rec.orgaoId ||
+        (!escopo.global && !escopo.orgaoIds.includes(rec.orgaoId))
+      )
+        redirect("/acesso-negado");
+      if (["FECHADO", "CANCELADO"].includes(rec.status))
+        return "Recesso encerrado.";
+      const where = {
+        recessoId,
+        ...(servidorId ? { servidorId } : { convocacaoId }),
+      };
+      const dias = await tx.convocadoRecesso.findMany({ where });
+      if (
+        dias.some(
+          (d) => !["CONVOCADO", "DEVOLVIDO", "CANCELADO"].includes(d.status),
+        )
+      )
+        return "Há dias enviados para homologação. Nenhuma alteração realizada.";
+      const meses = dias.map((d) => ({
+        servidorId: d.servidorId,
+        mesReferencia: d.dataConvocacao.getUTCMonth() + 1,
+      }));
+      if (
+        meses.length &&
+        (await tx.homologacaoRecesso.findFirst({
+          where: { recessoId, status: { not: "DEVOLVIDO" }, OR: meses },
+        }))
+      )
+        return "Há competências já enviadas. Nenhuma alteração realizada.";
+      const portaria = convocacaoId
+        ? await tx.convocacaoRecesso.findFirstOrThrow({
+            where: { id: convocacaoId, recessoId },
+          })
+        : null;
+      await tx.espelhoRecesso.deleteMany({
+        where: { recessoId, convocadoId: { in: dias.map((d) => d.id) } },
+      });
+      await tx.convocadoRecesso.deleteMany({ where });
+      if (portaria)
+        await tx.convocacaoRecesso.delete({ where: { id: portaria.id } });
+      for (const m of new Map(
+        meses.map((m) => [m.servidorId + "/" + m.mesReferencia, m]),
+      ).values()) {
+        if (
+          !(await tx.convocadoRecesso.findFirst({
+            where: {
+              ...ativos,
+              recessoId,
+              servidorId: m.servidorId,
+              dataConvocacao: periodo(
+                rec.ano + Number(m.mesReferencia === 1),
+                m.mesReferencia,
+              ),
+            },
+          }))
+        )
+          await tx.homologacaoRecesso.deleteMany({
+            where: { recessoId, ...m, status: "DEVOLVIDO" },
+          });
+      }
+      await registrarAuditoria(
+        tx,
+        p.usuarioId,
+        "RecessoForense",
+        recessoId,
+        servidorId ? "SERVIDOR_DESCONVOCADO" : "PORTARIA_EXCLUIDA",
+        { dias, portaria },
+      );
+      return null;
+    },
+    { isolationLevel: "Serializable" },
+  );
+  if (msg) return estadoErro(msg);
+  revalidatePath("/recesso-forense", "layout");
+  redirect("/recesso-forense/" + recessoId + "/convocacoes");
 }

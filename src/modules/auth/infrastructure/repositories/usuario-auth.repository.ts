@@ -1,3 +1,4 @@
+import { permissoesRecesso } from "../../application/services/permissoes-recesso";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import {
   definirCacheJson,
@@ -22,6 +23,7 @@ import type {
 
 export async function buscarUsuarioParaLoginPorMatricula(
   matricula: string,
+  options?: { ignorarCache?: boolean; seccionalId?: string },
 ): Promise<
   | (UsuarioAutenticado & {
       senhaHash: string | null;
@@ -31,16 +33,29 @@ export async function buscarUsuarioParaLoginPorMatricula(
   | null
 > {
   const matriculaNormalizada = matricula.trim().toUpperCase();
+  if (matriculaNormalizada.startsWith("JU")) {
+    const { buscarJuizNaSeccional } = await import("./juiz.repository");
+    return buscarJuizNaSeccional(matriculaNormalizada, options?.seccionalId);
+  }
   const cacheKey = `secp:auth:usuario:${matriculaNormalizada}`;
   const ttl = Number(process.env.AUTH_SESSION_CACHE_TTL_SECONDS ?? "60");
   const cached =
-    ttl > 0
+    ttl > 0 && !options?.ignorarCache
       ? await obterCacheJson<
           Awaited<ReturnType<typeof buscarUsuarioParaLoginPorMatricula>>
         >(cacheKey)
       : null;
 
-  if (cached) {
+  if (
+    cached &&
+    !cached.perfis.some(
+      (p) =>
+        p.codigo === "SEPAG" &&
+        p.permissoes.some(
+          (c) => c.startsWith("recesso:") && !c.startsWith("recesso:folha:"),
+        ),
+    )
+  ) {
     return cached;
   }
 
@@ -239,7 +254,9 @@ export async function buscarUsuarioParaLoginPorMatricula(
       perfisComExcecoes.map(async (perfil) => ({
         ...perfil,
         permissoes: expandirPermissoesCompatibilidade(
-          await filtrarPermissoesLiberadas(perfil.permissoes),
+          await filtrarPermissoesLiberadas(
+            permissoesRecesso(perfil.codigo, perfil.permissoes),
+          ),
         ),
       })),
     ),
@@ -249,7 +266,9 @@ export async function buscarUsuarioParaLoginPorMatricula(
     perfisHerdadosRaw.map(async (perfil) => ({
       ...perfil,
       permissoes: expandirPermissoesCompatibilidade(
-        await filtrarPermissoesLiberadas(perfil.permissoes),
+        await filtrarPermissoesLiberadas(
+          permissoesRecesso(perfil.codigo, perfil.permissoes),
+        ),
       ),
     })),
   );

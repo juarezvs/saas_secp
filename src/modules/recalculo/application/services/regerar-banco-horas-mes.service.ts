@@ -1,3 +1,4 @@
+import { situacaoBancoRecesso } from "@/modules/recesso-forense/application/services/intervalo-recesso";
 import {
   aplicarLimiteCreditoMensal,
   calcularDataExpiracaoCompensacao,
@@ -171,6 +172,26 @@ export async function regerarBancoHorasMesService(
   transacao?: Prisma.TransactionClient,
 ) {
   const db = transacao ?? prisma;
+  // A regeneração remove e recria movimentos do mês inteiro, inclusive em
+  // rotas de limpeza. Em conferência só é permitido ler o saldo persistido.
+  const recesso = await situacaoBancoRecesso({ servidorId, anoReferencia, mesReferencia }, db);
+  if (recesso?.emConferencia) {
+    const saldo = await db.bancoHorasSaldo.findUnique({
+      where: { servidorId },
+      select: {
+        saldoMinutos: true, creditosValidadosMinutos: true, debitosValidadosMinutos: true,
+        creditosPendentesMinutos: true, debitosPendentesMinutos: true,
+        horasAcimaLimiteMinutos: true, horasNaoAutorizadasMinutos: true,
+      },
+    });
+    return {
+      emConferencia: true,
+      apuracoesProcessadas: 0,
+      autorizacoesConsideradas: 0,
+      movimentosCriados: 0,
+      saldo: saldo ?? calcularSaldoBancoHoras([]),
+    };
+  }
   const inicio = new Date(Date.UTC(anoReferencia, mesReferencia - 1, 1));
   const fim = new Date(Date.UTC(anoReferencia, mesReferencia, 1));
   const saldoAtual = await db.bancoHorasSaldo.findUnique({
@@ -272,8 +293,10 @@ export async function regerarBancoHorasMesService(
       : prisma.$transaction(limparMovimentos);
   }
 
+  const intervaloRecesso = recesso?.intervalo;
   const apuracoes = await db.apuracaoDiaria.findMany({
     where: {
+      ...(intervaloRecesso ? { NOT: { dataReferencia: intervaloRecesso } } : {}),
       servidorId,
       dataReferencia: {
         gte: inicio,

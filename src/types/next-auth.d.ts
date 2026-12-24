@@ -7,6 +7,7 @@ import type {
 declare module "next-auth" {
   interface Session {
     user: {
+      seccionalId?: string;
       id: string;
       matricula: string;
       nome: string;
@@ -29,6 +30,7 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
   interface JWT {
+    seccionalId?: string;
     id?: string;
     matricula?: string;
     nome?: string;

@@ -18,7 +18,7 @@ export function ExcluirRecessoForenseButton({
 }: ExcluirRecessoForenseButtonProps) {
   function confirmarExclusao(event: FormEvent<HTMLFormElement>) {
     const confirmado = window.confirm(
-      `Confirma a exclusão do recesso forense ${ano}? Esta ação remove também convocações, espelhos e homologações vinculados.`,
+      `Confirma a exclusão do recesso forense ${ano}? As portarias sem convocados também serão removidas.`,
     );
 
     if (!confirmado) {

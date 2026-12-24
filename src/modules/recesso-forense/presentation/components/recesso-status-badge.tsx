@@ -13,7 +13,7 @@ const labels: Record<string, string> = {
   PENDENTE: "Pendente",
   HOMOLOGADO: "Homologado",
   DEVOLVIDO: "Devolvido",
-  ACEITO_SECAD: "Aceito SECAD",
+  ACEITO_SECAD: "Autorizado pela SECAD",
   RECESSO_FORENSE: "Recesso forense",
   PECUNIA: "Pecúnia",
   FOLGA: "Folga",

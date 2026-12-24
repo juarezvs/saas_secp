@@ -21,6 +21,7 @@ export type ResultadoPermissao = {
   permitido: boolean;
   usuarioId?: string;
   usuarioMatricula?: string;
+  seccionalId?: string;
   usuarioNome?: string;
   perfilAtivoId?: string;
   perfilAtivoNome?: string;
@@ -43,6 +44,7 @@ export async function obterPermissoesDaSessao(): Promise<ResultadoPermissao> {
 
   const usuario = await buscarUsuarioParaLoginPorMatricula(
     session.user.matricula,
+    { seccionalId: session.user.seccionalId },
   );
 
   if (!usuario) {
@@ -55,8 +57,7 @@ export async function obterPermissoesDaSessao(): Promise<ResultadoPermissao> {
   const perfilPreferido =
     usuario.perfis.find(
       (perfil) => perfil.codigo === session.user.perfilAtivo?.codigo,
-    ) ??
-    usuario.perfilAtivo;
+    ) ?? usuario.perfilAtivo;
   const perfilAtivo = escolherPerfilInicial({
     tipoUsuario: usuario.tipo,
     perfis: usuario.perfis,
@@ -68,6 +69,7 @@ export async function obterPermissoesDaSessao(): Promise<ResultadoPermissao> {
     permitido: true,
     usuarioId: usuario.id,
     usuarioMatricula: usuario.matricula,
+    seccionalId: usuario.seccionalId,
     usuarioNome: usuario.nome,
     perfilAtivoId: perfilAtivo?.id,
     perfilAtivoNome: perfilAtivo?.nome,

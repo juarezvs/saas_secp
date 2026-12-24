@@ -1,3 +1,4 @@
+import { ativos } from "@/modules/recesso-forense/application/services/intervalo-recesso";
 import { Clock, ClipboardList, Hourglass } from "lucide-react";
 
 import { minutosParaTexto } from "@/modules/apuracao/application/services/calcular-tempo.service";
@@ -110,6 +111,7 @@ function calcularTempoRealTrabalhado(
 }
 
 export async function buscarResumoDashboardServidor(usuarioId: string): Promise<{
+  minutosRecesso: number | null;
   metricas: MetricaServidor[];
   alertas: AlertaServidor[];
 } | null> {
@@ -142,6 +144,7 @@ export async function buscarResumoDashboardServidor(usuarioId: string): Promise<
     homologacaoMes,
     apuracoesMes,
     marcacoesHoje,
+    convocado,
   ] = await Promise.all([
     prisma.bancoHorasSaldo.findUnique({
       where: {
@@ -237,6 +240,15 @@ export async function buscarResumoDashboardServidor(usuarioId: string): Promise<
         dataHora: "asc",
       },
     }),
+    [12, 1].includes(competencia.mes)
+      ? prisma.convocadoRecesso.findFirst({
+          where: { ...ativos, servidorId: servidor.id, dataConvocacao: dataHoje },
+          select: {
+            minutosPrevistos: true,
+            convocacao: { select: { limiteDiarioMinutos: true } },
+          },
+        })
+      : null,
   ]);
 
   const pendenciasHomologacao = Array.isArray(homologacaoMes?.pendencias)
@@ -247,7 +259,11 @@ export async function buscarResumoDashboardServidor(usuarioId: string): Promise<
       : 0;
   const totalPendencias =
     ocorrenciasAbertas + solicitacoesPendentes + pendenciasHomologacao;
+  const minutosRecesso = convocado
+    ? convocado.minutosPrevistos || convocado.convocacao.limiteDiarioMinutos
+    : null;
   const jornadaHoje =
+    minutosRecesso ??
     apuracaoHoje?.cargaPrevistaMinutos ??
     apuracoesMes.find(
       (item) => item.dataReferencia.getTime() === dataHoje.getTime(),
@@ -324,6 +340,7 @@ export async function buscarResumoDashboardServidor(usuarioId: string): Promise<
   }
 
   return {
+    minutosRecesso,
     metricas: [
       {
         titulo: "Jornada hoje",

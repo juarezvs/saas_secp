@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import path from "node:path";
 
 const nextConfig: NextConfig = {
+  experimental: { cpus: 4 },
   output: "standalone",
   serverExternalPackages: ["oracledb"],
 

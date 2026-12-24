@@ -111,6 +111,13 @@ export async function homologarServidorMesAction(
       (lotacao) => unidadesSubordinadas.includes(lotacao.unidadeId),
     );
 
+    if (
+      session.user.seccionalId &&
+      (!fechamentoEstaAbaixoDaChefia ||
+        !servidorEstaAbaixoDaChefia ||
+        homologacaoAtual.servidor.orgaoId !== session.user.seccionalId)
+    )
+      redirect("/acesso-negado");
     if (!fechamentoEstaAbaixoDaChefia && !servidorEstaAbaixoDaChefia) {
       redirect("/acesso-negado");
     }

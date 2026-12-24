@@ -24,6 +24,7 @@ export async function obterEscopoOrgaoDaSessao(): Promise<EscopoOrgaoSessao> {
 
   const usuario = await buscarUsuarioParaLoginPorMatricula(
     session.user.matricula,
+    { seccionalId: session.user.seccionalId },
   );
 
   if (!usuario) {
@@ -71,10 +72,7 @@ export function aplicarEscopoOrgaoId<
     orgaoId?: string;
     orgaoIdsPermitidos?: string[];
   },
->(
-  params: T,
-  escopo: EscopoOrgaoSessao,
-): T {
+>(params: T, escopo: EscopoOrgaoSessao): T {
   if (escopo.global) {
     return params;
   }
@@ -106,9 +104,7 @@ export function whereOrgaoPermitido(escopo: EscopoOrgaoSessao) {
 
   return {
     id: {
-      in: escopo.orgaoIds.length
-        ? escopo.orgaoIds
-        : [ORGAO_ID_SEM_ACESSO],
+      in: escopo.orgaoIds.length ? escopo.orgaoIds : [ORGAO_ID_SEM_ACESSO],
     },
   };
 }

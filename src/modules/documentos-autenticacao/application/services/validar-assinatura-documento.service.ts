@@ -17,6 +17,7 @@ export async function validarAssinaturaDocumento({
 
   const usuarioAutenticado = await autenticarUsuarioPorCredenciais({
     matricula: session.user.matricula,
+    seccionalId: session.user.seccionalId,
     senha,
   });
 

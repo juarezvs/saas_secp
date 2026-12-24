@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { EntradasRecesso } from "@/modules/recesso-forense/presentation/components/entradas-recesso";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -35,6 +37,42 @@ export default async function DashboardPage({
 
   if (!session?.user) {
     redirect("/login");
+  }
+  if (session.user.seccionalId) {
+    const { perfilAtivo: perfil, id, seccionalId } = session.user;
+    return (
+      <DashboardComBreadcrumb>
+        <div className="space-y-5">
+          <h1 className="text-2xl font-bold">
+            Ponto eletrônico · {perfil?.orgaos?.[0]?.sigla}
+          </h1>
+          <p>
+            {session.user.nome} · {perfil?.nome}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {perfil?.permissoes.includes("minha-equipe:consultar:chefia") && (
+              <Link
+                className="rounded-xl border p-4 font-semibold"
+                href="/minha-equipe"
+              >
+                Minha equipe
+              </Link>
+            )}
+            {perfil?.permissoes.includes("homologacao:gerenciar:chefia") && (
+              <Link
+                className="rounded-xl border p-4 font-semibold"
+                href="/homologacao"
+              >
+                Homologar frequência
+              </Link>
+            )}
+          </div>
+          {perfil?.permissoes.includes("recesso:consultar:proprio") && (
+            <EntradasRecesso usuarioId={id} seccionalId={seccionalId} />
+          )}
+        </div>
+      </DashboardComBreadcrumb>
+    );
   }
 
   const params = searchParams ? await searchParams : {};

@@ -1,0 +1,113 @@
+export type BaseFolha = {
+  centavos: number;
+  competencia: string;
+  descricao: string;
+  rubricas: { codigo: number; descricao: string; centavos: number }[];
+};
+export type DiaFolha = {
+  data: string;
+  portaria: string;
+  chefia: string;
+  escolha: string;
+  status: string;
+  fluxo: string;
+  previsto: number;
+  trabalhado: number;
+};
+export type PessoaFolha = {
+  id: string;
+  nome: string;
+  matricula: string;
+  cargo: string;
+  unidade: string;
+  dias: DiaFolha[];
+  base: BaseFolha | null;
+};
+export const divisor = 12000;
+export const moeda = (valor: number | null) =>
+  valor === null
+    ? "Indisponível"
+    : (valor / 100).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      });
+export const mesDia = (dia: DiaFolha) => Number(dia.data.slice(5, 7));
+export function folhaServidor(
+  p: PessoaFolha,
+  percentual: number,
+  simular: boolean,
+) {
+  const fator = 100 + percentual;
+  const base = p.base?.centavos;
+  const valor = (minutos: number) =>
+    minutos === 0
+      ? 0
+      : base
+        ? Math.round((base * minutos * fator) / (100 * divisor))
+        : null;
+  const dias = p.dias.map((d) => {
+    const previsto = simular && !d.trabalhado;
+    const minutos = previsto ? d.previsto : Math.min(d.trabalhado, d.previsto);
+    const credito = Math.round((minutos * fator) / 100);
+    return {
+      ...d,
+      minutos,
+      credito,
+      origem: previsto ? "Previsto" : d.trabalhado ? "Apurado" : "Sem ponto",
+      valor: d.escolha === "PECUNIA" ? valor(minutos) : 0,
+    };
+  });
+  const pecunia = dias.filter((d) => d.escolha === "PECUNIA" && d.minutos > 0);
+  const folgas = dias.filter((d) => d.escolha === "FOLGA" && d.minutos > 0);
+  const total = (mes?: number) => {
+    const grupo = pecunia.filter((d) => !mes || mesDia(d) === mes);
+    return grupo.some((d) => d.valor === null)
+      ? null
+      : grupo.reduce((s, d) => s + (d.valor ?? 0), 0);
+  };
+  return {
+    ...p,
+    dias,
+    pecunia: pecunia.length,
+    folgas: folgas.length,
+    folgasComAdicional: (folgas.length * fator) / 100,
+    minPecunia: pecunia.reduce((s, d) => s + d.minutos, 0),
+    minFolga: folgas.reduce((s, d) => s + d.minutos, 0),
+    creditoFolga: folgas.reduce((s, d) => s + d.credito, 0),
+    creditoPecunia: pecunia.reduce((s, d) => s + d.credito, 0),
+    hora: base ? Math.round(base / 200) : null,
+    horaRecesso: valor(60),
+    dezembro: total(12),
+    janeiro: total(1),
+    total: total(),
+  };
+}
+export function diaAceito(d: DiaFolha) {
+  return d.status === "ACEITO_SECAD" && d.fluxo === "ACEITO_SECAD";
+}
+export type LinhaFolha = ReturnType<typeof folhaServidor>;
+export function filtrarFolha(
+  pessoas: PessoaFolha[],
+  percentual: number,
+  mes: number,
+  aceitos: boolean,
+  previsto: boolean,
+  busca: string,
+) {
+  const norm = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+  return pessoas
+    .filter((p) => norm(p.nome + " " + p.matricula).includes(norm(busca)))
+    .flatMap((p) => {
+      const dias = p.dias.filter(
+        (d) => (!mes || mesDia(d) === mes) && (!aceitos || diaAceito(d)),
+      );
+      return dias.length
+        ? [folhaServidor({ ...p, dias }, percentual, previsto)]
+        : [];
+    });
+}

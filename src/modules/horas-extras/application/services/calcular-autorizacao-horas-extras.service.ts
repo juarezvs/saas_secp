@@ -49,7 +49,7 @@ function tipoDiaDaClassificacao(
   return "DIA_UTIL";
 }
 
-async function obterPoliticaFinanceira(params: {
+export async function obterPoliticaFinanceira(params: {
   orgaoId: string;
   unidadeId: string;
   competencia: string;

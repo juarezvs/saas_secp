@@ -6,6 +6,13 @@ import { Loader2, Save } from "lucide-react";
 import type { RecessoFormState } from "../../application/schemas/recesso-forense.schema";
 
 type RecessoForenseFormProps = {
+  inicial?: {
+    id?: string;
+    ano: number;
+    status: string;
+    orgaoId: string | null;
+    observacao: string | null;
+  };
   action: (
     state: RecessoFormState,
     formData: FormData,
@@ -29,13 +36,26 @@ function erro(estado: RecessoFormState, campo: string) {
 export function RecessoForenseForm({
   action,
   orgaos,
+  inicial,
 }: RecessoForenseFormProps) {
   const [estado, formAction, pendente] = useActionState(action, estadoInicial);
   const anoAtual = new Date().getFullYear();
-  const orgaoPadrao = String(estado.campos?.orgaoId ?? orgaos[0]?.id ?? "");
+  const orgaoPadrao = String(
+    estado.campos?.orgaoId ?? inicial?.orgaoId ?? orgaos[0]?.id ?? "",
+  );
 
   return (
     <form action={formAction} className="space-y-6">
+      {inicial?.id ? (
+        <input type="hidden" name="id" value={inicial.id} />
+      ) : (
+        inicial && (
+          <p>
+            O novo cadastro copia a seccional e a observação. Portarias,
+            servidores e homologações permanecem no ano de origem.
+          </p>
+        )
+      )}
       {estado.mensagem && (
         <div
           role="alert"
@@ -84,7 +104,9 @@ export function RecessoForenseForm({
               type="number"
               min={2024}
               max={2100}
-              defaultValue={Number(estado.campos?.ano ?? anoAtual)}
+              defaultValue={Number(
+                estado.campos?.ano ?? inicial?.ano ?? anoAtual,
+              )}
               className="h-11 w-full rounded-md border bg-[var(--card)] px-3 text-sm outline-none focus:border-blue-800 focus:ring-2 focus:ring-blue-800/20"
               required
             />
@@ -101,6 +123,31 @@ export function RecessoForenseForm({
           </div>
 
           <div className="space-y-2 md:col-span-2">
+            {inicial?.id && (
+              <label className="block text-sm font-semibold">
+                Situação
+                <select
+                  name="status"
+                  className="mt-2 block w-full rounded-md border bg-[var(--card)] p-3"
+                  defaultValue={inicial.status}
+                >
+                  {(inicial.status === "FECHADO"
+                    ? ["FECHADO"]
+                    : [
+                        "PLANEJADO",
+                        "ABERTO",
+                        "EM_CONVOCACAO",
+                        "EM_EXECUCAO",
+                        "CANCELADO",
+                      ]
+                  ).map((s) => (
+                    <option key={s} value={s}>
+                      {s.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label htmlFor="observacao" className="text-sm font-semibold">
               Observacao
             </label>
@@ -108,7 +155,9 @@ export function RecessoForenseForm({
               id="observacao"
               name="observacao"
               rows={4}
-              defaultValue={String(estado.campos?.observacao ?? "")}
+              defaultValue={String(
+                estado.campos?.observacao ?? inicial?.observacao ?? "",
+              )}
               className="w-full rounded-md border bg-[var(--card)] px-3 py-2 text-sm outline-none focus:border-blue-800 focus:ring-2 focus:ring-blue-800/20"
             />
           </div>
@@ -126,7 +175,7 @@ export function RecessoForenseForm({
           ) : (
             <Save className="size-4" aria-hidden="true" />
           )}
-          Criar recesso
+          {inicial?.id ? "Salvar alterações" : "Criar recesso"}
         </button>
       </div>
     </form>

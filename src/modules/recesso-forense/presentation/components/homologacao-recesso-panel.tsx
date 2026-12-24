@@ -1,15 +1,19 @@
+import { horas } from "../../application/services/apuracao-recesso";
 import {
   aceitarRecessoSecadAction,
   devolverHomologacaoRecessoAction,
   homologarRecessoAction,
 } from "../../application/actions/recesso-forense.actions";
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
-import { RecessoStatusBadge } from "./recesso-status-badge";
+import { situacaoPeriodo } from "./fluxo-periodo";
 
 type HomologacaoRecessoPanelProps = {
   homologacoes: Array<{
     id: string;
     mesReferencia: number;
+    referencia: string;
+    podeHomologar: boolean;
+    podeAceitarSecad: boolean;
     status: string;
     totalDiasConvocados: number;
     diasPecunia: number;
@@ -21,23 +25,22 @@ type HomologacaoRecessoPanelProps = {
       usuario: { nome: string };
     };
   }>;
-  podeHomologar?: boolean;
-  podeAceitarSecad?: boolean;
 };
 
 export function HomologacaoRecessoPanel({
   homologacoes,
-  podeHomologar = true,
-  podeAceitarSecad = true,
 }: HomologacaoRecessoPanelProps) {
-  const exibirAcoes = podeHomologar || podeAceitarSecad;
+  const exibirAcoes = homologacoes.some(
+    (h) => h.podeHomologar || h.podeAceitarSecad,
+  );
 
   return (
     <section className="rounded-xl border bg-[var(--card)] shadow-sm">
       <div className="border-b p-5">
-        <h2 className="text-lg font-bold">Homologacoes do recesso</h2>
+        <h2 className="text-lg font-bold">Períodos enviados</h2>
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-          Chefia homologa e SECAD aceita antes dos relatorios SEPAG/SECAP.
+          A chefia homologa cada período enviado. A autorização da SECAD libera
+          somente esse período para a SEPAG.
         </p>
       </div>
 
@@ -46,17 +49,21 @@ export function HomologacaoRecessoPanel({
           <thead className="border-b bg-[var(--muted)] text-xs uppercase text-[var(--muted-foreground)]">
             <tr>
               <th className="px-5 py-3">Servidor</th>
-              <th className="px-5 py-3">Mes</th>
+              <th className="px-5 py-3">Período</th>
+              <th className="px-5 py-3">Carga</th>
               <th className="px-5 py-3">Status</th>
               <th className="px-5 py-3">Dias</th>
-              <th className="px-5 py-3">Pecunia</th>
+              <th className="px-5 py-3">Pecúnia</th>
               <th className="px-5 py-3">Folga</th>
-              {exibirAcoes && <th className="px-5 py-3">Acoes</th>}
+              {exibirAcoes && <th className="px-5 py-3">Deliberação</th>}
             </tr>
           </thead>
           <tbody>
             {homologacoes.map((homologacao) => (
-              <tr key={homologacao.id} className="border-b align-top last:border-b-0">
+              <tr
+                key={homologacao.id}
+                className="border-b align-top last:border-b-0"
+              >
                 <td className="px-5 py-4">
                   <div className="font-semibold">
                     {nomeServidor(homologacao.servidor)}
@@ -69,7 +76,18 @@ export function HomologacaoRecessoPanel({
                   {homologacao.mesReferencia === 12 ? "Dezembro" : "Janeiro"}
                 </td>
                 <td className="px-5 py-4">
-                  <RecessoStatusBadge status={homologacao.status} />
+                  {horas(homologacao.minutosTrabalhados)}
+                  <a
+                    className="block text-xs underline"
+                    href={"#periodo-" + homologacao.referencia}
+                  >
+                    Demonstrativo
+                  </a>
+                </td>
+                <td className="px-5 py-4">
+                  <span className="text-xs font-semibold">
+                    {situacaoPeriodo(homologacao.status)}
+                  </span>
                 </td>
                 <td className="px-5 py-4">{homologacao.totalDiasConvocados}</td>
                 <td className="px-5 py-4">{homologacao.diasPecunia}</td>
@@ -77,30 +95,67 @@ export function HomologacaoRecessoPanel({
                 {exibirAcoes && (
                   <td className="px-5 py-4">
                     <div className="flex flex-col gap-2">
-                      {podeHomologar && (
+                      {homologacao.podeHomologar && (
                         <>
-                          <form action={homologarRecessoAction} className="flex gap-2">
-                            <input type="hidden" name="homologacaoId" value={homologacao.id} />
-                            <input type="hidden" name="observacaoChefia" value="" />
+                          <form
+                            action={homologarRecessoAction}
+                            className="flex gap-2"
+                          >
+                            <input
+                              type="hidden"
+                              name="homologacaoId"
+                              value={homologacao.id}
+                            />
+                            <input
+                              className="rounded border px-2"
+                              name="observacaoChefia"
+                              maxLength={2000}
+                              placeholder="Observação da chefia"
+                            />
                             <button className="rounded-md border px-3 py-1 text-xs font-semibold hover:bg-[var(--muted)]">
-                              Homologar
+                              Homologar e enviar à SECAD
                             </button>
                           </form>
-                          <form action={devolverHomologacaoRecessoAction} className="flex gap-2">
-                            <input type="hidden" name="homologacaoId" value={homologacao.id} />
-                            <input type="hidden" name="observacaoChefia" value="Devolvido para ajuste." />
+                          <form
+                            action={devolverHomologacaoRecessoAction}
+                            className="flex gap-2"
+                          >
+                            <input
+                              type="hidden"
+                              name="homologacaoId"
+                              value={homologacao.id}
+                            />
+                            <input
+                              className="rounded border px-2"
+                              name="observacaoChefia"
+                              required
+                              maxLength={2000}
+                              placeholder="Motivo da devolução"
+                            />
                             <button className="rounded-md border px-3 py-1 text-xs font-semibold hover:bg-[var(--muted)]">
                               Devolver
                             </button>
                           </form>
                         </>
                       )}
-                      {podeAceitarSecad && (
-                        <form action={aceitarRecessoSecadAction} className="flex gap-2">
-                          <input type="hidden" name="homologacaoId" value={homologacao.id} />
-                          <input type="hidden" name="observacaoSecad" value="" />
+                      {homologacao.podeAceitarSecad && (
+                        <form
+                          action={aceitarRecessoSecadAction}
+                          className="flex gap-2"
+                        >
+                          <input
+                            type="hidden"
+                            name="homologacaoId"
+                            value={homologacao.id}
+                          />
+                          <input
+                            className="rounded border px-2"
+                            name="observacaoSecad"
+                            maxLength={2000}
+                            placeholder="Observação da SECAD"
+                          />
                           <button className="rounded-md bg-blue-900 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-950">
-                            Aceite SECAD
+                            Autorizar para a SEPAG
                           </button>
                         </form>
                       )}
@@ -112,7 +167,7 @@ export function HomologacaoRecessoPanel({
             {homologacoes.length === 0 && (
               <tr>
                 <td
-                  colSpan={exibirAcoes ? 7 : 6}
+                  colSpan={exibirAcoes ? 8 : 7}
                   className="px-5 py-10 text-center text-[var(--muted-foreground)]"
                 >
                   Nenhum fechamento de recesso aguardando fluxo.

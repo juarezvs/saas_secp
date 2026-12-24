@@ -61,7 +61,7 @@ COPY . .
 
 RUN npx prisma generate
 
-RUN npm run build
+RUN RAYON_NUM_THREADS=4 npm run build
 
 FROM deps AS worker
 

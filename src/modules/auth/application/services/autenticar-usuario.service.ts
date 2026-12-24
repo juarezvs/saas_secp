@@ -1,16 +1,17 @@
 import type { UsuarioAutenticado } from "../../domain/entities/usuario-autenticado";
-import { autenticarNoActiveDirectory } from "../../infrastructure/active-directory/active-directory-auth.service";
+import { matriculaEhJuiz } from "../../domain/juiz";
+import {
+  autenticarAdDaSeccional,
+  autenticarNoActiveDirectory,
+} from "../../infrastructure/active-directory/active-directory-auth.service";
 import { buscarUsuarioParaLoginPorMatricula } from "../../infrastructure/repositories/usuario-auth.repository";
 import { compararSenhaComHash } from "./senha-hash.service";
 
 type AutenticarUsuarioParams = {
   matricula: string;
+  seccionalId?: string;
   senha: string;
 };
-
-function matriculaEhJuiz(matricula: string) {
-  return matricula.trim().toUpperCase().startsWith("JU");
-}
 
 function valoresUnicos<T>(valores: Array<T | null | undefined>) {
   return Array.from(
@@ -18,17 +19,11 @@ function valoresUnicos<T>(valores: Array<T | null | undefined>) {
   );
 }
 
-function resolverOrgaosAutenticacao(usuario: Awaited<
-  ReturnType<typeof buscarUsuarioParaLoginPorMatricula>
->) {
+function resolverOrgaosAutenticacao(
+  usuario: Awaited<ReturnType<typeof buscarUsuarioParaLoginPorMatricula>>,
+) {
   if (!usuario) {
     return null;
-  }
-
-  if (matriculaEhJuiz(usuario.matricula)) {
-    return usuario.orgaoIdsAutenticacao.length > 0
-      ? usuario.orgaoIdsAutenticacao
-      : usuario.orgaoId;
   }
 
   const orgaos = valoresUnicos([
@@ -42,8 +37,43 @@ function resolverOrgaosAutenticacao(usuario: Awaited<
 export async function autenticarUsuarioPorCredenciais({
   matricula,
   senha,
+  seccionalId,
 }: AutenticarUsuarioParams): Promise<UsuarioAutenticado | null> {
   const matriculaNormalizada = matricula.trim().toUpperCase();
+  if (matriculaEhJuiz(matriculaNormalizada)) {
+    if (!seccionalId || !/^JU[A-Z0-9]+$/.test(matriculaNormalizada))
+      return null;
+    if (
+      !(await autenticarAdDaSeccional(matriculaNormalizada, senha, seccionalId))
+    )
+      return null;
+    const { registrarMagistrado } = await import("./magistrado.service");
+    try {
+      if (!(await registrarMagistrado(seccionalId, matriculaNormalizada)))
+        return null;
+      const juiz = await buscarUsuarioParaLoginPorMatricula(
+        matriculaNormalizada,
+        { seccionalId },
+      );
+      if (!juiz?.perfis.length) return null;
+      return {
+        id: juiz.id,
+        matricula: juiz.matricula,
+        nome: juiz.nome,
+        email: juiz.email,
+        tipo: juiz.tipo,
+        preferenciasAcessibilidade: juiz.preferenciasAcessibilidade,
+        perfis: juiz.perfis,
+        perfilAtivo: juiz.perfilAtivo,
+        seccionalId,
+      };
+    } catch {
+      console.error(
+        "Não foi possível validar o cadastro de magistrado na seccional.",
+      );
+      return null;
+    }
+  }
   const usuario =
     await buscarUsuarioParaLoginPorMatricula(matriculaNormalizada);
 

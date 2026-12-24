@@ -54,12 +54,18 @@ function lerCredenciaisLembradas(): CredenciaisLembradas | null {
   }
 }
 
-export function LoginForm() {
+import { matriculaEhJuiz } from "@/modules/auth/domain/juiz";
+export function LoginForm({
+  seccionais = [],
+}: {
+  seccionais?: Array<{ id: string; sigla: string; nome: string }>;
+}) {
   const [estado, formAction, pendente] = useActionState(
     loginAction,
     estadoInicial,
   );
   const [matricula, setMatricula] = useState("");
+  const juiz = matriculaEhJuiz(matricula);
   const [senha, setSenha] = useState("");
   const [lembrarCredenciais, setLembrarCredenciais] = useState(false);
   const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -84,7 +90,7 @@ export function LoginForm() {
   }, []);
 
   function salvarPreferenciaLogin() {
-    if (!lembrarCredenciais) {
+    if (juiz || !lembrarCredenciais) {
       window.localStorage.removeItem(CREDENCIAIS_LOGIN_STORAGE_KEY);
       return;
     }
@@ -127,6 +133,29 @@ export function LoginForm() {
       </div>
 
       <div className="space-y-2">
+        {juiz && (
+          <div className="space-y-2 pb-3">
+            <Label htmlFor="seccionalId" className="text-slate-800">
+              Seccional de acesso
+            </Label>
+            <select
+              id="seccionalId"
+              required
+              name="seccionalId"
+              defaultValue=""
+              className="h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-950"
+            >
+              <option disabled value="">
+                Escolha uma seccional
+              </option>
+              {seccionais.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.sigla} — {o.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <Label htmlFor="senha" className="text-slate-800">
           Senha da rede
         </Label>
@@ -161,15 +190,17 @@ export function LoginForm() {
         </div>
       </div>
 
-      <label className="-mt-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
-        <input
-          type="checkbox"
-          checked={lembrarCredenciais}
-          onChange={(event) => setLembrarCredenciais(event.target.checked)}
-          className="size-4 rounded border-slate-300 text-blue-950 accent-blue-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        />
-        Lembrar matrícula e senha
-      </label>
+      {!juiz && (
+        <label className="-mt-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+          <input
+            type="checkbox"
+            checked={lembrarCredenciais}
+            onChange={(event) => setLembrarCredenciais(event.target.checked)}
+            className="size-4 rounded border-slate-300 text-blue-950 accent-blue-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          />
+          Lembrar matrícula e senha
+        </label>
+      )}
 
       {estado.mensagem && (
         <div

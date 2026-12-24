@@ -1417,6 +1417,7 @@ model Servidor {
   pagamentosSubstituicaoComoTitular    PagamentoSubstituicaoFuncao[]                  @relation("PagamentosSubstituicaoTitular")
   pagamentosSubstituicaoComoSubstituto PagamentoSubstituicaoFuncao[]                  @relation("PagamentosSubstituicaoSubstituto")
   procedimentosFrequenciaExecucoes     ProcedimentoAdministrativoFrequenciaExecucao[]
+  diasChefiaRecesso ConvocadoRecesso[] @relation("ChefiaDiaRecesso")
   convocacoesRecessoChefia             ConvocacaoRecesso[]                            @relation("ConvocacoesRecessoPorChefia")
   convocadosRecesso                    ConvocadoRecesso[]
   espelhosRecesso                      EspelhoRecesso[]
@@ -3513,6 +3514,7 @@ model DominioCaracteristicaPessoal {
 }
 
 model RecessoForense {
+  emConferencia Boolean @default(true) @map("em_conferencia")
   id      String  @id @default(uuid()) @db.Uuid
   ano     Int
   orgaoId String? @map("orgao_id") @db.Uuid
@@ -3547,6 +3549,7 @@ model RecessoForense {
 }
 
 model ConvocacaoRecesso {
+  limiteDiarioMinutos Int @default(420) @map("limite_diario_minutos")
   id        String @id @default(uuid()) @db.Uuid
   recessoId String @map("recesso_id") @db.Uuid
 
@@ -3576,6 +3579,9 @@ model ConvocacaoRecesso {
 }
 
 model ConvocadoRecesso {
+  chefiaId String? @map("chefia_id") @db.Uuid
+  chefia Servidor? @relation("ChefiaDiaRecesso", fields: [chefiaId], references: [id], onDelete: Restrict)
+  @@index([chefiaId])
   id           String @id @default(uuid()) @db.Uuid
   recessoId    String @map("recesso_id") @db.Uuid
   convocacaoId String @map("convocacao_id") @db.Uuid

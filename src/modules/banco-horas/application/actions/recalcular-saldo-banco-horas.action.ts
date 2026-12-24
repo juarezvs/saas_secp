@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { temConferenciaAtiva } from "@/modules/recesso-forense/application/services/intervalo-recesso";
 import { auth } from "@/auth";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { usuarioPossuiPermissaoNoPerfil } from "@/modules/auth/application/services/permissao.service";
@@ -51,6 +52,7 @@ export async function recalcularSaldoBancoHorasAction(formData: FormData) {
   });
 
   await prisma.$transaction(async (tx) => {
+    if (await temConferenciaAtiva(tx, servidorId)) return;
     await tx.bancoHorasSaldo.upsert({
       where: {
         servidorId,

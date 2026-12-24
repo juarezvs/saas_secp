@@ -1,3 +1,4 @@
+import { escopoDeChefia } from "@/modules/chefias/application/services/escopo-juiz";
 import { prismaListagem } from "@/shared/infrastructure/database/prisma-listagem";
 import { listarIdsUnidadesBasePorSubstituicaoAutomatica } from "./substituicoes-automaticas.service";
 
@@ -20,20 +21,22 @@ export async function listarIdsUnidadesSubordinadasPorUsuario(
     },
     select: {
       unidadeId: true,
+      servidor: { select: { matricula: true } },
+      unidade: { select: { orgaoId: true } },
     },
   });
 
-  const unidadesSubstituicao =
-    await listarIdsUnidadesBasePorSubstituicaoAutomatica(usuarioId, hoje);
-  const visitadas = new Set([
-    ...gestores.map((gestor) => gestor.unidadeId),
-    ...unidadesSubstituicao,
-  ]);
+  const escopoChefia = await escopoDeChefia(gestores, usuarioId);
+  const unidadesSubstituicao = escopoChefia.orgaoId
+    ? []
+    : await listarIdsUnidadesBasePorSubstituicaoAutomatica(usuarioId, hoje);
+  const visitadas = new Set([...escopoChefia.ids, ...unidadesSubstituicao]);
   let fronteira = Array.from(visitadas);
 
   while (fronteira.length > 0) {
     const filhas = await prismaListagem.unidadeOrganizacional.findMany({
       where: {
+        ...(escopoChefia.orgaoId ? { orgaoId: escopoChefia.orgaoId } : {}),
         unidadePaiId: {
           in: fronteira,
         },

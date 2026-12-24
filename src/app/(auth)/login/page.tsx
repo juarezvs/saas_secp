@@ -16,7 +16,15 @@ const pontosConfianca = [
   "Fuso e regras por órgão",
 ];
 
-export default function LoginPage() {
+import { prisma } from "@/shared/infrastructure/database/prisma";
+export const dynamic = "force-dynamic";
+export default async function LoginPage() {
+  const seccionais = await prisma.orgao.findMany({
+    where: { ativo: true },
+    select: { id: true, sigla: true, nome: true },
+    orderBy: { sigla: "asc" },
+  });
+
   return (
     <main className="min-h-screen bg-slate-950 text-white">
       <div className="grid min-h-screen lg:grid-cols-[1.08fr_0.92fr]">
@@ -125,7 +133,7 @@ export default function LoginPage() {
               </div>
 
               <div className="mt-7">
-                <LoginForm />
+                <LoginForm seccionais={seccionais} />
               </div>
             </div>
 

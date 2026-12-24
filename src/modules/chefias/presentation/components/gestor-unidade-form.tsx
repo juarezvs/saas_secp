@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { JuizesSarh } from "./juizes-sarh";
+import { useActionState, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { SearchableSelect } from "@/components/ui";
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
@@ -14,6 +15,7 @@ type UnidadeItem = {
   sigla: string;
   nome: string;
   tipo: string;
+  orgaoId?: string;
 };
 
 type ServidorItem = {
@@ -64,6 +66,11 @@ export function GestorUnidadeForm({
 }: GestorUnidadeFormProps) {
   const [estado, formAction, pendente] = useActionState(action, estadoInicial);
 
+  const [unidadeId, setUnidade] = useState(
+    unidadeFixaId ?? estado.campos?.unidadeId ?? "",
+  );
+  const [servidorId, setServidor] = useState(estado.campos?.servidorId ?? "");
+  const orgaoId = unidades.find((u) => u.id === unidadeId)?.orgaoId;
   return (
     <form
       action={formAction}
@@ -103,7 +110,11 @@ export function GestorUnidadeForm({
           <SearchableSelect
             id="unidadeId"
             name="unidadeId"
-            defaultValue={unidadeFixaId ?? estado.campos?.unidadeId ?? ""}
+            value={unidadeId}
+            onValueChange={(v) => {
+              setUnidade(v);
+              setServidor("");
+            }}
             disabled={Boolean(unidadeFixaId)}
             required
             placeholder="Selecione a unidade"
@@ -123,14 +134,22 @@ export function GestorUnidadeForm({
         </div>
 
         <div className="space-y-2 md:col-span-2">
+          {orgaoId && (
+            <JuizesSarh
+              key={orgaoId}
+              orgaoId={orgaoId}
+              onIncluir={setServidor}
+            />
+          )}
           <label htmlFor="servidorId" className="text-sm font-semibold">
-            Servidor
+            Servidor ou juiz
           </label>
 
           <SearchableSelect
             id="servidorId"
             name="servidorId"
-            defaultValue={estado.campos?.servidorId ?? ""}
+            value={servidorId}
+            onValueChange={setServidor}
             required
             placeholder="Selecione o servidor"
             searchPlaceholder="Pesquisar por matrícula, nome ou lotação..."

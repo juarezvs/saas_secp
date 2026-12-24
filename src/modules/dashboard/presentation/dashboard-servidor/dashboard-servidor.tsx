@@ -125,9 +125,37 @@ function montarPrevisaoJornadaDia(
   marcacoes: Awaited<
     ReturnType<typeof listarMarcacoesDoUsuarioNoDia>
   >["marcacoes"],
+  minutosRecesso?: number | null,
 ): PrevisaoJornadaDia | null {
   const vinculoJornada = servidor.jornadas[0];
   const fusoHorario = resolverFusoHorarioServidor(servidor);
+
+  if (minutosRecesso != null) {
+    const entrada = marcacoes.find((m) => m.tipo === "ENTRADA");
+    const pausa = marcacoes.find((m) => m.tipo === "SAIDA_INTERVALO");
+    const retorno = marcacoes.find((m) => m.tipo === "RETORNO_INTERVALO");
+    const emCurso = entrada && !marcacoes.some((m) => m.tipo === "SAIDA");
+    const intervalo =
+      pausa && retorno
+        ? Math.max(0, Math.floor((+retorno.dataHora - +pausa.dataHora) / 60000))
+        : 0;
+    return {
+      titulo: "Horário do recesso",
+      recesso: true,
+      carga: minutosParaTexto(minutosRecesso),
+      horarios: [],
+      entradaReferencia:
+        entrada && formatarHoraMarcacao(entrada.dataHora, fusoHorario),
+      saidaEstimada:
+        emCurso && (!pausa || retorno)
+          ? formatarMinutosComoHora(
+              minutosDoDiaLocal(entrada.dataHora, fusoHorario) +
+                minutosRecesso +
+                intervalo,
+            )
+          : undefined,
+    };
+  }
 
   if (!vinculoJornada) {
     return null;
@@ -235,21 +263,21 @@ function montarPrevisaoJornadaDia(
   };
 }
 
-async function buscarMarcacoesDashboard(usuarioId: string): Promise<{
-  marcacoes: MarcacaoDia[];
-  previsao: PrevisaoJornadaDia | null;
-}> {
-  const { servidor, marcacoes } = await listarMarcacoesDoUsuarioNoDia(usuarioId);
+function montarMarcacoesDashboard(
+  {
+    servidor,
+    marcacoes,
+    exigeIntervalo,
+  }: Awaited<ReturnType<typeof listarMarcacoesDoUsuarioNoDia>>,
+  minutosRecesso?: number | null,
+): { marcacoes: MarcacaoDia[]; previsao: PrevisaoJornadaDia | null } {
+  if (!servidor) return { marcacoes: [], previsao: null };
 
-  if (!servidor) {
-    return {
-      marcacoes: [],
-      previsao: null,
-    };
-  }
-
-  const exigeIntervalo = servidor.jornadas[0]?.jornada.exigeIntervalo ?? true;
-  const slots = exigeIntervalo ? SLOTS_COM_INTERVALO : SLOTS_SEM_INTERVALO;
+  const mostrarIntervalo =
+    minutosRecesso != null
+      ? exigeIntervalo
+      : (servidor.jornadas[0]?.jornada.exigeIntervalo ?? true);
+  const slots = mostrarIntervalo ? SLOTS_COM_INTERVALO : SLOTS_SEM_INTERVALO;
   const fusoHorario = resolverFusoHorarioServidor(servidor);
 
   return {
@@ -264,7 +292,7 @@ async function buscarMarcacoesDashboard(usuarioId: string): Promise<{
         status: marcacao?.status === "VALIDA" ? "registrada" : "pendente",
       };
     }),
-    previsao: montarPrevisaoJornadaDia(servidor, marcacoes),
+    previsao: montarPrevisaoJornadaDia(servidor, marcacoes, minutosRecesso),
   };
 }
 
@@ -280,22 +308,25 @@ export async function DashboardServidor({
     contexto,
     totalNotificacoes,
     frequenciaMes,
-    marcacoesDashboard,
+    dadosMarcacoes,
     resumoDashboard,
-  ] =
-    await Promise.all([
-      buscarNomeServidorPorUsuarioId(usuarioId),
-      buscarContextoDashboardServidor(usuarioId),
-      contarNotificacoesUsuario(usuarioId, {
-        perfilAtivo: {
-          codigo: perfilAtivoCodigo ?? "SERVIDOR",
-          permissoes: permissoesPerfil,
-        },
-      }),
-      buscarFrequenciaMesServidorPorUsuarioId(usuarioId),
-      buscarMarcacoesDashboard(usuarioId),
-      buscarResumoDashboardServidor(usuarioId),
-    ]);
+  ] = await Promise.all([
+    buscarNomeServidorPorUsuarioId(usuarioId),
+    buscarContextoDashboardServidor(usuarioId),
+    contarNotificacoesUsuario(usuarioId, {
+      perfilAtivo: {
+        codigo: perfilAtivoCodigo ?? "SERVIDOR",
+        permissoes: permissoesPerfil,
+      },
+    }),
+    buscarFrequenciaMesServidorPorUsuarioId(usuarioId),
+    listarMarcacoesDoUsuarioNoDia(usuarioId),
+    buscarResumoDashboardServidor(usuarioId),
+  ]);
+  const marcacoesDashboard = montarMarcacoesDashboard(
+    dadosMarcacoes,
+    resumoDashboard?.minutosRecesso,
+  );
   const nome = nomeServidor(servidor) || nomeFallback;
   const primeiroNome = nome.trim().split(/\s+/)[0] || "Servidor";
   const bancoHorasLiberado = permissoesEfetivas.some((permissao) =>

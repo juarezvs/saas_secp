@@ -1,3 +1,4 @@
+import { escopoDeChefia } from "@/modules/chefias/application/services/escopo-juiz";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { prismaListagem } from "@/shared/infrastructure/database/prisma-listagem";
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
@@ -104,24 +105,26 @@ export async function listarIdsUnidadesSubordinadasNaData(params: {
     },
     select: {
       unidadeId: true,
+      servidor: { select: { matricula: true } },
+      unidade: { select: { orgaoId: true } },
     },
   });
 
-  const unidadesSubstituicao =
-    await listarIdsUnidadesBasePorSubstituicaoAutomatica(
-      params.usuarioId,
-      params.data,
-    );
-  const visitadas = new Set([
-    ...gestores.map((gestor) => gestor.unidadeId),
-    ...unidadesSubstituicao,
-  ]);
+  const escopoChefia = await escopoDeChefia(gestores, params.usuarioId);
+  const unidadesSubstituicao = escopoChefia.orgaoId
+    ? []
+    : await listarIdsUnidadesBasePorSubstituicaoAutomatica(
+        params.usuarioId,
+        params.data,
+      );
+  const visitadas = new Set([...escopoChefia.ids, ...unidadesSubstituicao]);
   let fronteira = Array.from(visitadas);
 
   while (fronteira.length > 0) {
     const filhas = await prismaListagem.unidadeOrganizacional.findMany({
       where: {
         ativo: true,
+        ...(escopoChefia.orgaoId ? { orgaoId: escopoChefia.orgaoId } : {}),
         unidadePaiId: {
           in: fronteira,
         },
@@ -181,12 +184,13 @@ type UnidadeComOrgao = {
 };
 
 function normalizarSigla(valor: string) {
-  return valor.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return valor
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
 }
 
-export function recortarHierarquiasPorSeccional(
-  unidades: UnidadeComOrgao[],
-) {
+export function recortarHierarquiasPorSeccional(unidades: UnidadeComOrgao[]) {
   const porOrgao = new Map<string, UnidadeComOrgao[]>();
 
   for (const unidade of unidades) {
@@ -588,7 +592,7 @@ export async function buscarMinhaEquipe(params: {
               ? `${formatarHora(primeiraMarcacao)} - ${formatarHora(ultimaMarcacao)}`
               : primeiraMarcacao
                 ? `${formatarHora(primeiraMarcacao)} - aguardando saída`
-              : null,
+                : null,
           ]
             .filter(Boolean)
             .join(" · ")
@@ -667,28 +671,29 @@ export async function buscarCalendarioFeriasEquipe(params: {
     };
   }
 
-  const unidadesConsultadas = await prismaListagem.unidadeOrganizacional.findMany({
-    where: params.visualizarTodasEquipes
-      ? {
-          ativo: true,
-          ...(params.orgaoIds !== undefined
-            ? { orgaoId: { in: params.orgaoIds } }
-            : {}),
-        }
-      : {
-          id: { in: idsSubordinados },
-          ativo: true,
-    },
-    select: {
-      id: true,
-      sigla: true,
-      nome: true,
-      unidadePaiId: true,
-      orgaoId: true,
-      orgao: { select: { sigla: true } },
-    },
-    orderBy: [{ sigla: "asc" }, { nome: "asc" }],
-  });
+  const unidadesConsultadas =
+    await prismaListagem.unidadeOrganizacional.findMany({
+      where: params.visualizarTodasEquipes
+        ? {
+            ativo: true,
+            ...(params.orgaoIds !== undefined
+              ? { orgaoId: { in: params.orgaoIds } }
+              : {}),
+          }
+        : {
+            id: { in: idsSubordinados },
+            ativo: true,
+          },
+      select: {
+        id: true,
+        sigla: true,
+        nome: true,
+        unidadePaiId: true,
+        orgaoId: true,
+        orgao: { select: { sigla: true } },
+      },
+      orderBy: [{ sigla: "asc" }, { nome: "asc" }],
+    });
   const unidadesBase = params.visualizarTodasEquipes
     ? recortarHierarquiasPorSeccional(unidadesConsultadas)
     : unidadesConsultadas.map((unidade) => ({
