@@ -1,4 +1,5 @@
 "use client";
+import { Save } from "lucide-react";
 import { useActionState } from "react";
 import { SearchableSelect } from "@/components/ui";
 import { alterarChefiaRecessoAction } from "../../application/actions/recesso-forense.actions";
@@ -49,8 +50,9 @@ export function AlterarChefiaRecesso({
       <button
         type="submit"
         disabled={pendente}
-        className="rounded-md bg-blue-900 text-white px-3 py-2 text-sm font-semibold"
+        className="inline-flex items-center gap-2 rounded-md bg-blue-900 text-white px-3 py-2 text-sm font-semibold"
       >
+        <Save size={15} />
         {pendente ? "Salvando…" : "Salvar chefia"}
       </button>
       {estado.mensagem && (

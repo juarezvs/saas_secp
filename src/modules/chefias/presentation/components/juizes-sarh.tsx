@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { SearchableSelect } from "@/components/ui";
-import { Scale } from "lucide-react";
+import { Scale, UserPlus } from "lucide-react";
 import {
   consultarJuizesAction,
   incluirJuizAction,
@@ -82,7 +82,7 @@ export function JuizesSarh({
               })
             }
           >
-            Incluir na lista de chefias
+            <UserPlus size={16} /> Incluir na lista de chefias
           </button>
         </>
       )}

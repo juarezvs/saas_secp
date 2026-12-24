@@ -115,8 +115,8 @@ export function PainelRecesso(p: Props) {
         "1",
         "Cadastre a portaria original",
         "Registre o ato de convocação antes de escolher os servidores.",
-        "Nova portaria",
-        "/convocacoes?nova=1#portaria",
+        "Ver convocações",
+        "/convocacoes#portaria",
       ]
     : !p.servidores
       ? [
@@ -226,7 +226,7 @@ export function PainelRecesso(p: Props) {
                 Editar
               </Link>
               <Link className={btn} href={base}>
-                Dados e liberação
+                <FileText size={14} /> Dados e liberação
               </Link>
               <Link
                 href="/recesso-forense/novo"
@@ -251,7 +251,7 @@ export function PainelRecesso(p: Props) {
               {...antecipar(base + "/acompanhamento")}
               href={base + "/acompanhamento"}
             >
-              Acompanhamento
+              <ClipboardCheck size={14} /> Acompanhamento
             </Link>
           )}
         </div>

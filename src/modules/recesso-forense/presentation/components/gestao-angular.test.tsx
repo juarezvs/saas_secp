@@ -126,8 +126,8 @@ it("oferece as quatro etapas e orienta o cadastro da primeira portaria", () => {
   expect(abas[2].textContent).toContain("A chefia homologa. A SECAD autoriza.");
   expect(abas[3].getAttribute("aria-current")).toBe("page");
   expect(abas[3].textContent).toContain("SEPAG");
-  expect(screen.getByText("Nova portaria").getAttribute("href")).toContain(
-    "?nova=1",
+  expect(screen.getByText("Ver convocações").getAttribute("href")).toContain(
+    "#portaria",
   );
 });
 it("salva o vínculo de retificação no formato do cadastro de origem", () => {
@@ -264,49 +264,112 @@ it("mantém a janela de portarias no tamanho normal", () => {
   ).toBeNull();
 });
 
+const painel = () => (
+  <ConvocacoesRecessoPanel
+    recesso={{
+      id: "r",
+      ano: 2026,
+      emConferencia: false,
+      dataInicio: new Date("2026-12-20"),
+      dataFim: new Date("2027-01-06"),
+      convocacoes: [
+        {
+          id: "p",
+          limiteDiarioMinutos: 360,
+          chefiaResponsavelId: null,
+          unidadeId: null,
+          numeroPortaria: "123",
+          descricao: null,
+          dataPortaria: null,
+          status: "PUBLICADA",
+          unidade: null,
+          chefiaResponsavel: null,
+          convocados: ["José da Silva", "Ana Souza"].map((nome, i) => ({
+            id: "d" + i,
+            atualizadoEm: new Date("2026-12-20"),
+            minutosTrabalhados: 0,
+            carga: { previsto: 360, real: 0, valido: 0, excesso: 0 },
+            minutosPrevistos: 360,
+            chefiaId: null,
+            dataConvocacao: new Date("2026-12-21"),
+            escolha: "PECUNIA",
+            status: "CONVOCADO",
+            servidor: {
+              id: "s" + i,
+              matricula: "AM00" + i,
+              usuario: { nome },
+              lotacoes: [],
+            },
+          })),
+        },
+      ],
+    }}
+    servidores={[
+      { id: "s0", matricula: "AM000", usuario: { nome: "José da Silva" } },
+    ]}
+    chefias={[]}
+    unidades={[]}
+    podeEditarPortaria
+    podeGerenciarConvocados
+  />
+);
+it("filtra convocados por nome sem acentos ou matrícula e mantém os ícones das ações", () => {
+  render(painel());
+  const busca = screen.getByRole("searchbox", {
+    name: "Pesquisar servidor convocado",
+  });
+  fireEvent.change(busca, { target: { value: "jose silva" } });
+  expect(screen.queryByText("Ana Souza")).toBeNull();
+  expect(screen.getByText("José da Silva")).toBeTruthy();
+  for (const acao of ["Alterar", "Alterar chefia", "Desconvocar", "Espelho"]) {
+    expect(screen.getByText(acao).querySelector("svg")).toBeTruthy();
+  }
+  fireEvent.change(busca, { target: { value: "am001" } });
+  expect(screen.getByText("Ana Souza")).toBeTruthy();
+  expect(screen.queryByText("José da Silva")).toBeNull();
+  fireEvent.change(busca, { target: { value: "xyz" } });
+  expect(screen.getByText(/Nenhum convocado encontrado/)).toBeTruthy();
+  fireEvent.change(busca, { target: { value: "" } });
+  expect(screen.getAllByText("Alterar")).toHaveLength(2);
+});
 it("abre a edição de portaria e a convocação sem solicitar outra página", () => {
   window.history.replaceState(null, "", "/recesso-forense/r/convocacoes");
-  const painel = () => (
-    <ConvocacoesRecessoPanel
-      recesso={{
-        id: "r",
-        ano: 2026,
-        emConferencia: false,
-        dataInicio: new Date("2026-12-20"),
-        dataFim: new Date("2027-01-06"),
-        convocacoes: [
-          {
-            id: "p",
-            limiteDiarioMinutos: 360,
-            chefiaResponsavelId: null,
-            unidadeId: null,
-            numeroPortaria: "123",
-            descricao: null,
-            dataPortaria: null,
-            status: "PUBLICADA",
-            unidade: null,
-            chefiaResponsavel: null,
-            convocados: [],
-          },
-        ],
-      }}
-      servidores={[]}
-      chefias={[]}
-      unidades={[]}
-      podeEditarPortaria
-      podeGerenciarConvocados
-    />
-  );
   const { rerender, container } = render(painel());
-  fireEvent.click(screen.getByText("Editar portaria"));
-  expect(location.search).toBe("?convocacao=p");
-  rerender(painel());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText("Editar portaria")).toBeNull();
+  fireEvent.click(screen.getByText("Mostrar Portaria"));
   expect(
-    container.querySelector<HTMLInputElement>("#numeroPortaria")?.value,
+    screen.getByRole("table", { name: "Portarias do recesso" }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByText("Nova portaria"));
+  expect(screen.getByText("Cadastrar nova portaria")).toBeTruthy();
+  fireEvent.click(screen.getByText("Cancelar"));
+  fireEvent.click(screen.getByText("Editar portaria"));
+  expect(
+    document.querySelector<HTMLInputElement>("#numeroPortaria")?.value,
   ).toBe("123");
-  fireEvent.click(screen.getByText("Convocar servidor"));
+  fireEvent.click(screen.getByText("Cancelar"));
+  fireEvent.click(screen.getByRole("dialog").querySelector("a")!);
+  expect(location.search).toBe("?portaria=p");
   rerender(painel());
   expect(container.querySelector("#nova-convocacao")).toBeTruthy();
-  expect(container.querySelector("#portaria")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  window.history.replaceState(null, "", "/");
+});
+
+it("abre a edição do servidor diretamente sem abrir portarias e permite cancelar", () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/recesso-forense/r/convocacoes?convocacao=p&servidor=s0#convocado-form-p",
+  );
+  const { rerender } = render(painel());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const cancelar = screen.getByText("Cancelar edição");
+  expect(cancelar.querySelector("svg")).toBeTruthy();
+  expect(cancelar.className).not.toContain("bg-blue-900");
+  fireEvent.click(cancelar);
+  rerender(painel());
+  expect(screen.queryByText("Modo edição ativo")).toBeNull();
   window.history.replaceState(null, "", "/");
 });

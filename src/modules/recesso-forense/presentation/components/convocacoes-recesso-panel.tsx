@@ -1,11 +1,16 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useEffect, type MouseEvent } from "react";
-import { ConvocacaoRecessoForm } from "./convocacao-recesso-form";
+import { useEffect, useState, type MouseEvent } from "react";
 import {
-  criarConvocacaoRecessoAction,
-  atualizarConvocacaoRecessoAction,
-} from "../../application/actions/recesso-forense.actions";
+  ArrowLeft,
+  CalendarDays,
+  ClipboardList,
+  Pencil,
+  Search,
+  UserCog,
+  UserPlus,
+} from "lucide-react";
+import { PortariasSheet } from "./portarias-sheet";
 import { RemoverVinculo } from "./remover-vinculo";
 import { AlterarChefiaRecesso } from "./alterar-chefia-recesso";
 import { AvisoConferencia } from "./aviso-conferencia";
@@ -30,7 +35,7 @@ type ServidorOption = {
   };
 };
 
-type ConvocacoesRecessoPanelProps = {
+export type ConvocacoesRecessoPanelProps = {
   recesso: {
     emConferencia: boolean;
     id: string;
@@ -155,6 +160,10 @@ function statusConsolidado(statuses: string[]) {
   return unicos.length === 1 ? unicos[0] : "MISTO";
 }
 
+function normalizar(valor: string) {
+  return valor.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
 export function ConvocacoesRecessoPanel({
   recesso,
   servidores,
@@ -176,12 +185,7 @@ export function ConvocacoesRecessoPanel({
     filtros.has("lote") ||
     (janela === "servidores" && !alterarChefiaDe && !filtros.has("lista"))
   );
-  const selecionada = !edicao.servidorId
-    ? recesso.convocacoes.find((p) => p.id === edicao.convocacaoId)
-    : undefined;
-  const nova =
-    filtros.has("nova") ||
-    (!mostrarLote && janela === "portarias" && !filtros.has("lista"));
+  const [busca, setBusca] = useState("");
   const caminho = "/recesso-forense/" + recesso.id + "/convocacoes";
   // As trocas de formulário usam os dados já autorizados. A gravação continua no servidor.
   function navegar(event: MouseEvent<HTMLDivElement>) {
@@ -203,7 +207,6 @@ export function ConvocacoesRecessoPanel({
       url.searchParams.set(janela, recesso.id);
       if (!link.search) url.searchParams.set("lista", "1");
     }
-    if (url.searchParams.has("convocacao") && !url.hash) url.hash = "portaria";
     window.history.pushState(null, "", url);
   }
   useEffect(() => {
@@ -226,6 +229,11 @@ export function ConvocacoesRecessoPanel({
     porServidor.set(d.servidor.id, lista);
   }
   const resumo = agruparConvocadosPorServidor(todos);
+  const termos = normalizar(busca).split(/\s+/);
+  const filtrados = resumo.filter(({ nome, matricula }) => {
+    const texto = normalizar(nome + " " + matricula);
+    return termos.every((t) => texto.includes(t));
+  });
   const chefes = new Map(chefias.map((s) => [s.id, nomeServidor(s)]));
   const escala =
     alterarChefiaDe && podeEditarPortaria
@@ -257,42 +265,19 @@ export function ConvocacoesRecessoPanel({
     unidade: p.unidade?.sigla,
     chefiaPadrao: p.chefiaResponsavelId,
   }));
+  const botaoPortarias = janela !== "servidores" && (
+    <PortariasSheet
+      key={filtros.toString()}
+      recesso={recesso}
+      unidades={unidades}
+      chefias={chefias}
+      podeEditarPortaria={podeEditarPortaria}
+      podeGerenciarConvocados={podeGerenciarConvocados}
+    />
+  );
   return (
     <div className="space-y-6" onClickCapture={navegar}>
-      {podeEditarPortaria && janela !== "servidores" && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">
-            Portarias de convocação · {recesso.convocacoes.length}
-          </h2>
-          <Link
-            prefetch={false}
-            href={caminho + "?nova=1#portaria"}
-            className="rounded-xl bg-[#007a33] px-4 py-2 text-sm font-semibold text-white"
-          >
-            + Nova portaria
-          </Link>
-        </div>
-      )}
-      {podeEditarPortaria &&
-        (selecionada || nova || !recesso.convocacoes.length) && (
-          <div id="portaria" className="scroll-mt-24">
-            <ConvocacaoRecessoForm
-              key={selecionada?.id ?? "nova"}
-              recessoId={recesso.id}
-              action={
-                selecionada
-                  ? atualizarConvocacaoRecessoAction
-                  : criarConvocacaoRecessoAction
-              }
-              anteriores={publicadas
-                .filter((p) => p.id !== selecionada?.id)
-                .map((p) => p.numeroPortaria)}
-              unidades={unidades}
-              servidores={chefias}
-              convocacao={selecionada}
-            />
-          </div>
-        )}
+      {janela === "portarias" && botaoPortarias}
       {recesso.emConferencia && <AvisoConferencia />}
       {alterarChefiaDe && escala.length > 0 && (
         <section
@@ -341,120 +326,42 @@ export function ConvocacoesRecessoPanel({
           </div>
           <Link
             prefetch={false}
-            className="inline-block text-sm underline"
+            className="inline-flex items-center gap-2 text-sm underline"
             href={`/recesso-forense/${recesso.id}/convocacoes`}
           >
-            Voltar às convocações
+            <ArrowLeft size={15} /> Voltar às convocações
           </Link>
         </section>
       )}
-      {recesso.convocacoes.length === 0 && (
-        <section className="rounded-xl border bg-[var(--card)] p-8 text-center text-sm text-[var(--muted-foreground)] shadow-sm">
-          Nenhuma portaria de convocação cadastrada para este recesso.
-        </section>
-      )}
-
       {recesso.convocacoes.map((convocacao) => {
         if (
-          janela === "servidores" &&
-          !(edicao.servidorId && edicao.convocacaoId === convocacao.id)
+          !podeGerenciarConvocados ||
+          !edicao.servidorId ||
+          edicao.convocacaoId !== convocacao.id ||
+          convocacao.status !== "PUBLICADA"
         )
           return null;
-
-        const servidorEmEdicao =
-          podeGerenciarConvocados && edicao?.convocacaoId === convocacao.id
-            ? agruparConvocadosPorServidor(convocacao.convocados).find(
-                (item) => item.servidorId === edicao.servidorId,
-              )
-            : undefined;
-
+        const servidorEmEdicao = agruparConvocadosPorServidor(
+          convocacao.convocados,
+        ).find((item) => item.servidorId === edicao.servidorId);
+        if (!servidorEmEdicao) return null;
         return (
-          <section
-            key={convocacao.id}
-            className="rounded-xl border bg-[var(--card)] shadow-sm"
-          >
-            <div className="border-b p-5">
-              <div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
-                <div>
-                  <span className="mb-1 inline-block rounded-full bg-blue-50 px-2 py-1 text-[10px] font-extrabold text-[#002f6c]">
-                    {/\[RETIFICADORA|RETIF/i.test(
-                      (convocacao.descricao ?? "") +
-                        " " +
-                        convocacao.numeroPortaria,
-                    )
-                      ? "RETIFICADORA"
-                      : "ORIGINAL"}
-                  </span>
-                  <h2 className="text-base font-bold">
-                    {convocacao.numeroPortaria} · Limite diário{" "}
-                    {horas(convocacao.limiteDiarioMinutos)}
-                  </h2>
-                  <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                    {convocacao.descricao && (
-                      <span className="block">{convocacao.descricao}</span>
-                    )}
-                    {convocacao.dataPortaria
-                      ? formatarDataRecesso(convocacao.dataPortaria)
-                      : "Sem data"}{" "}
-                    - {convocacao.unidade?.sigla ?? "Unidade não informada"} -
-                    Chefia:{" "}
-                    {convocacao.chefiaResponsavel?.usuario.nome ??
-                      "não definida"}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  {podeGerenciarConvocados &&
-                    convocacao.status === "PUBLICADA" && (
-                      <Link
-                        prefetch={false}
-                        className="rounded-xl bg-[#007a33] px-3 py-2 text-xs font-bold text-white"
-                        href={`/recesso-forense/${recesso.id}/convocacoes?portaria=${convocacao.id}#nova-convocacao`}
-                      >
-                        Convocar servidor
-                      </Link>
-                    )}
-                  {podeEditarPortaria && (
-                    <Link
-                      prefetch={false}
-                      href={`/recesso-forense/${recesso.id}/convocacoes?convocacao=${convocacao.id}`}
-                      className="inline-flex rounded-md border px-3 py-1.5 text-xs font-semibold text-blue-900 transition hover:bg-[var(--muted)] dark:text-blue-300"
-                    >
-                      Editar portaria
-                    </Link>
-                  )}
-                  {podeEditarPortaria && (
-                    <RemoverVinculo
-                      recessoId={recesso.id}
-                      convocacaoId={convocacao.id}
-                      nome={convocacao.numeroPortaria}
-                    />
-                  )}
-                  <RecessoStatusBadge status={convocacao.status} />
-                </div>
-              </div>
-            </div>
-
-            {servidorEmEdicao && convocacao.status === "PUBLICADA" && (
-              <div className="p-5">
-                <ConvocadoRecessoForm
-                  key={`${convocacao.id}-${servidorEmEdicao?.servidorId ?? "novo"}`}
-                  recessoId={recesso.id}
-                  convocacaoId={convocacao.id}
-                  numero={convocacao.numeroPortaria}
-                  limite={convocacao.limiteDiarioMinutos}
-                  chefiaPadrao={convocacao.chefiaResponsavelId}
-                  anoRecesso={recesso.ano}
-                  dataInicio={recesso.dataInicio}
-                  dataFim={recesso.dataFim}
-                  servidores={servidores}
-                  chefias={chefias}
-                  servidorIdInicial={servidorEmEdicao?.servidorId}
-                  diasIniciais={servidorEmEdicao?.dias}
-                  action={convocarServidorRecessoEmLoteAction}
-                />
-              </div>
-            )}
-          </section>
+          <ConvocadoRecessoForm
+            key={`${convocacao.id}-${servidorEmEdicao?.servidorId ?? "novo"}`}
+            recessoId={recesso.id}
+            convocacaoId={convocacao.id}
+            numero={convocacao.numeroPortaria}
+            limite={convocacao.limiteDiarioMinutos}
+            chefiaPadrao={convocacao.chefiaResponsavelId}
+            anoRecesso={recesso.ano}
+            dataInicio={recesso.dataInicio}
+            dataFim={recesso.dataFim}
+            servidores={servidores}
+            chefias={chefias}
+            servidorIdInicial={servidorEmEdicao?.servidorId}
+            diasIniciais={servidorEmEdicao?.dias}
+            action={convocarServidorRecessoEmLoteAction}
+          />
         );
       })}
       {mostrarLote &&
@@ -493,21 +400,43 @@ export function ConvocacoesRecessoPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <h2 className="font-extrabold text-[#002f6c] dark:text-blue-200">
-              Servidores Convocados no Recesso · {resumo.length}
+              Servidores Convocados no Recesso ·{" "}
+              <span aria-live="polite">
+                {busca.trim() ? filtrados.length + " de " : ""}
+                {resumo.length}
+              </span>
             </h2>
-            {podeGerenciarConvocados && publicadas.length > 0 && (
-              <Link
-                prefetch={false}
-                href={
-                  "/recesso-forense/" +
-                  recesso.id +
-                  "/convocacoes?lote=1#nova-convocacao"
-                }
-                className="rounded-xl bg-[#002f6c] px-3 py-2 text-xs font-bold text-white"
-              >
-                + Convocar servidor
-              </Link>
-            )}
+            <label className="flex min-w-0 flex-auto items-center gap-2 rounded-xl border bg-[var(--background)] px-3 focus-within:ring-2 focus-within:ring-blue-500 sm:max-w-sm">
+              <Search
+                aria-hidden
+                size={17}
+                className="shrink-0 text-[var(--muted-foreground)]"
+              />
+              <input
+                type="search"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                aria-label="Pesquisar servidor convocado"
+                placeholder="Buscar por nome ou matrícula"
+                className="h-10 w-full min-w-0 border-0 bg-transparent text-sm outline-none"
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {botaoPortarias}
+              {podeGerenciarConvocados && publicadas.length > 0 && (
+                <Link
+                  prefetch={false}
+                  href={
+                    "/recesso-forense/" +
+                    recesso.id +
+                    "/convocacoes?lote=1#nova-convocacao"
+                  }
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#002f6c] px-3 py-2 text-xs font-bold text-white"
+                >
+                  <UserPlus size={16} /> Convocar servidor
+                </Link>
+              )}
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[960px] text-left text-xs [&_td]:p-3 [&_th]:p-3">
@@ -530,7 +459,7 @@ export function ConvocacoesRecessoPanel({
                 </tr>
               </thead>
               <tbody>
-                {resumo.map((item) => {
+                {filtrados.map((item) => {
                   const dias = porServidor.get(item.servidorId)!;
                   const portarias = [...new Set(dias.map((d) => d.portaria))];
                   const total = (campo: keyof (typeof dias)[number]["carga"]) =>
@@ -582,7 +511,11 @@ export function ConvocacoesRecessoPanel({
                       {[item.pecunia, item.folga].map((datas, i) => (
                         <td key={i}>
                           <details>
-                            <summary className="cursor-pointer font-semibold">
+                            <summary
+                              className="flex cursor-pointer items-center gap-1 font-semibold"
+                              title="Ver datas"
+                            >
+                              <CalendarDays size={14} />
                               {datas.length}d
                             </summary>
                             {formatarDatas(datas)}
@@ -621,7 +554,7 @@ export function ConvocacoesRecessoPanel({
                             <Link
                               prefetch={false}
                               key={p.id}
-                              className="block font-semibold text-blue-800 dark:text-blue-200"
+                              className="flex items-center gap-1.5 font-semibold text-blue-800 hover:underline dark:text-blue-200"
                               href={
                                 base +
                                 "/convocacoes?convocacao=" +
@@ -632,7 +565,7 @@ export function ConvocacoesRecessoPanel({
                                 p.id
                               }
                             >
-                              Alterar{" "}
+                              <Pencil size={14} /> Alterar{" "}
                               {portarias.length > 1 ? p.numeroPortaria : ""}
                             </Link>
                           ))}
@@ -640,7 +573,7 @@ export function ConvocacoesRecessoPanel({
                             <>
                               <Link
                                 prefetch={false}
-                                className="block font-semibold underline"
+                                className="flex items-center gap-1.5 font-semibold hover:underline"
                                 href={
                                   base +
                                   "/convocacoes?chefia=" +
@@ -648,7 +581,7 @@ export function ConvocacoesRecessoPanel({
                                   "#chefia-ponto"
                                 }
                               >
-                                Alterar chefia
+                                <UserCog size={15} /> Alterar chefia
                               </Link>
                               <RemoverVinculo
                                 recessoId={recesso.id}
@@ -658,10 +591,10 @@ export function ConvocacoesRecessoPanel({
                             </>
                           )}
                           <Link
-                            className="block underline"
+                            className="flex items-center gap-1.5 font-semibold hover:underline"
                             href={base + "/espelho?servidor=" + item.servidorId}
                           >
-                            Espelho
+                            <ClipboardList size={14} /> Espelho
                           </Link>
                         </td>
                       )}
@@ -671,9 +604,12 @@ export function ConvocacoesRecessoPanel({
               </tbody>
             </table>
           </div>
-          {!resumo.length && (
+          {!filtrados.length && (
             <p className="p-6 text-center text-sm">
-              Nenhum servidor convocado neste recesso.
+              {" "}
+              {resumo.length
+                ? "Nenhum convocado encontrado. Confira o nome ou a matrícula."
+                : "Nenhum servidor convocado neste recesso."}
             </p>
           )}
         </section>

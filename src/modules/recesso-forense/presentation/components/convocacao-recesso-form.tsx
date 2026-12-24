@@ -1,9 +1,9 @@
 "use client";
 
 import { horas } from "../../application/services/apuracao-recesso";
-import Link from "next/link";
+
 import { useActionState, useState } from "react";
-import { Loader2, Pencil, Save, UserPlus } from "lucide-react";
+import { X, Loader2, Pencil, Save, UserPlus } from "lucide-react";
 import { SearchableSelect } from "@/components/ui";
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
 
@@ -25,6 +25,7 @@ type ServidorOption = {
 };
 
 type ConvocacaoRecessoFormProps = {
+  onCancelar?: () => void;
   anteriores?: string[];
   recessoId: string;
   action: (
@@ -57,6 +58,7 @@ export function ConvocacaoRecessoForm({
   recessoId,
   action,
   unidades,
+  onCancelar,
   anteriores = [],
   servidores,
   convocacao,
@@ -268,14 +270,16 @@ export function ConvocacaoRecessoForm({
       </div>
 
       <div className="mt-5 flex justify-end gap-3">
-        {
-          <Link
-            href={`/recesso-forense/${recessoId}/convocacoes`}
-            className="inline-flex items-center rounded-md border px-4 py-2 text-sm font-semibold transition hover:bg-[var(--muted)]"
+        {onCancelar && (
+          <button
+            type="button"
+            onClick={onCancelar}
+            className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold hover:bg-[var(--muted)]"
           >
+            <X size={16} />
             Cancelar
-          </Link>
-        }
+          </button>
+        )}
         <button
           type="submit"
           disabled={pendente}
