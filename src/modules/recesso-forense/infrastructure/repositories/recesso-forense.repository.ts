@@ -347,6 +347,7 @@ export async function listarRecessosPorServidores(
 export async function listarEspelhoRecessoPorServidor(
   recessoId: string,
   servidorId: string,
+  datas: Date[],
 ) {
   const pessoa = {
     select: {
@@ -359,6 +360,7 @@ export async function listarEspelhoRecessoPorServidor(
     where: {
       recessoId,
       servidorId,
+      dataReferencia: { in: datas },
     },
     include: {
       convocado: {

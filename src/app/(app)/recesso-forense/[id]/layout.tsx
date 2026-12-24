@@ -4,6 +4,7 @@ import { obterPermissoesDaSessao } from "@/modules/auth/application/services/per
 import { obterEscopoOrgaoDaSessao } from "@/modules/auth/application/services/escopo-orgao.service";
 import { resolverEscopoServidoresRecesso } from "@/modules/recesso-forense/application/services/escopo-recesso-forense.service";
 import { PainelRecesso } from "@/modules/recesso-forense/presentation/components/painel-recesso";
+import { escopoEspelho } from "@/modules/recesso-forense/application/services/escopo-espelho";
 import { ativos } from "@/modules/recesso-forense/application/services/intervalo-recesso";
 import type { ReactNode } from "react";
 
@@ -77,6 +78,9 @@ export default async function Layout({
   function acesso(alvo: (typeof anos)[number]) {
     const dentro =
       !!alvo.orgaoId && (org.global || org.orgaoIds.includes(alvo.orgaoId));
+    const escopo = alvo.orgaoId
+      ? escopoEspelho(p, org, eu, alvo.orgaoId)
+      : null;
     const gestor =
       dentro &&
       !esc.restrito &&
@@ -95,14 +99,12 @@ export default async function Layout({
       gestor,
       convocar,
       folha,
-      espelho:
-        gestor ||
-        convocar ||
-        !!(
-          eu &&
-          eu.orgaoId === alvo.orgaoId &&
-          pode("consultar:proprio", "fechar:proprio")
-        ),
+      espelho: Boolean(
+        escopo?.administrador ||
+        (escopo?.chefia && ids.includes(alvo.id)) ||
+        (escopo?.proprio &&
+          pode("consultar:proprio", "fechar:proprio", "homologar:chefia")),
+      ),
       homologar:
         gestor || aceitar || ids.includes(alvo.id) || pode("homologar:chefia"),
       acompanhar:

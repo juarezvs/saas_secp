@@ -108,3 +108,12 @@ it("a SEPAG antiga recebe apenas acesso à folha e mantém as permissões de out
   expect(permissoesRecesso("SECAD", permissoes)).toEqual(permissoes);
   expect(permissoesRecesso("SEPAG", [])).toEqual([]);
 });
+
+it("omite a seção da competência fora do escopo da chefia", () => {
+  render(
+    <EspelhoRecessoReal {...dados} somenteLeitura dias={dados.dias.slice(1)} />,
+  );
+  expect(screen.queryByText(/Dezembro de/)).toBeNull();
+  expect(screen.getByText(/Janeiro de/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Enviar/ })).toBeNull();
+});
