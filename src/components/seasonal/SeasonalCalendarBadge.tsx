@@ -14,14 +14,14 @@ export function SeasonalCalendarBadge({
   return (
     <span
       aria-hidden="true"
-      className="inline-flex w-12 shrink-0 flex-col overflow-hidden rounded-lg border border-white/80 bg-white text-center font-bold text-slate-900 shadow-sm"
+      className="inline-flex relative w-16 shrink-0 flex-col overflow-hidden rounded-xl border border-white/80 bg-linear-to-b from-white to-amber-50 text-center font-bold text-slate-900 shadow-lg"
     >
-      <span className={"text-[10px] leading-4 " + header[theme]}>
+      <span className={"text-[11px] tracking-wide leading-6 " + header[theme]}>
         {theme === "natal" ? "DEZ" : theme === "ano-novo" ? "DEZ/JAN" : "JAN"}
       </span>
-      <span className="grid h-7 place-items-center text-xl leading-none">
+      <span className="grid h-10 place-items-center text-3xl leading-none">
         {theme === "recesso" ? (
-          <CalendarCheck className="size-5 text-blue-900" />
+          <CalendarCheck className="size-8 text-blue-900" />
         ) : theme === "natal" ? (
           "25"
         ) : (

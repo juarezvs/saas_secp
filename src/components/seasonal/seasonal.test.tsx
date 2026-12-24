@@ -79,7 +79,9 @@ it("prioriza a URL sobre a configuração e não monta elementos no padrão", ()
     </>
   );
   const view = render(contents());
-  expect(screen.getAllByText("Recesso forense")).toHaveLength(2);
+  expect(
+    screen.getAllByText("Recesso forense", { selector: ":not([aria-hidden])" }),
+  ).toHaveLength(2);
   history.replaceState(null, "", "/?tema=default");
   view.rerender(contents());
   expect(view.container.innerHTML).toBe("");
