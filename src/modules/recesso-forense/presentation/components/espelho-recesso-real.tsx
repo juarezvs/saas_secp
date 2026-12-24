@@ -87,6 +87,7 @@ export function EspelhoRecessoReal({
         const periodo = dias.filter(
           (d) => d.dataReferencia.getUTCMonth() + 1 === m,
         );
+        if (!periodo.length) return null;
         const convocados = periodo.filter((d) => d.convocado);
         const mes = m === 12 ? "dezembro" : "janeiro";
         const competencia = mes + " de " + (recesso.ano + Number(m === 1));

@@ -29,7 +29,11 @@ export type Escala = {
     limiteDiarioMinutos: number;
   };
 };
-export function chefiaDoMes(dias: Escala[]) {
+export type ChefiaDaEscala = {
+  chefiaId: string | null;
+  convocacao: { chefiaResponsavelId: string | null };
+};
+export function chefiaDoMes(dias: ChefiaDaEscala[]) {
   const ids = new Set(
     dias.map((d) => d.chefiaId ?? d.convocacao.chefiaResponsavelId),
   );

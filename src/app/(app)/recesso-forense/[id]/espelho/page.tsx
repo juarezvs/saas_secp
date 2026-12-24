@@ -4,7 +4,10 @@ import { notFound } from "next/navigation";
 
 import { InspecionarEspelho } from "@/modules/recesso-forense/presentation/components/inspecionar-espelho";
 import { obterEscopoOrgaoDaSessao } from "@/modules/auth/application/services/escopo-orgao.service";
-import { resolverEscopoServidoresRecesso } from "@/modules/recesso-forense/application/services/escopo-recesso-forense.service";
+import {
+  escopoEspelho,
+  mesesDoEspelho,
+} from "@/modules/recesso-forense/application/services/escopo-espelho";
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
 import { ativos } from "@/modules/recesso-forense/application/services/intervalo-recesso";
 
@@ -34,9 +37,12 @@ export default async function RecessoEspelhoPage({
   searchParams,
 }: RecessoEspelhoPageProps) {
   const acesso = await exigirUmaDasPermissoesOuRedirecionar([
+    "recesso:consultar:proprio",
+    "recesso:consultar:seccional",
+    "recesso:gerenciar:seccional",
+    "recesso:convocacao:seccional",
     "recesso:homologar:chefia",
     "recesso:convocacao:global",
-    "recesso:consultar:proprio",
     "recesso:consultar:global",
     "recesso:fechar:proprio",
     "recesso:gerenciar:global",
@@ -45,12 +51,11 @@ export default async function RecessoEspelhoPage({
   const { id } = await params;
   const alvo = (await searchParams).servidor;
   if (!acesso.usuarioId) notFound();
-  const [scope, org, eu, recesso] = await Promise.all([
-    resolverEscopoServidoresRecesso(acesso),
+  const [org, eu, recesso] = await Promise.all([
     obterEscopoOrgaoDaSessao(),
     prisma.servidor.findUnique({
       where: { usuarioId: acesso.usuarioId },
-      select: { id: true, orgaoId: true },
+      select: { id: true, orgaoId: true, ativo: true },
     }),
     prisma.recessoForense.findUnique({
       where: { id },
@@ -65,34 +70,23 @@ export default async function RecessoEspelhoPage({
     }),
   ]);
   if (!recesso?.orgaoId) notFound();
-  const inspecionar =
-    !scope.perfilServidor &&
-    (org.global || org.orgaoIds.includes(recesso.orgaoId)) &&
-    acesso.permissoes.some((x) =>
-      [
-        "recesso:gerenciar:global",
-        "recesso:convocacao:global",
-        "recesso:homologar:chefia",
-      ].includes(x),
-    );
-  const visiveis = inspecionar
-    ? await prisma.convocadoRecesso.findMany({
-        where: {
-          ...ativos,
-          recessoId: id,
-          ...(scope.restrito
-            ? { servidorId: { in: scope.servidorIdsPermitidos ?? [] } }
-            : {}),
-        },
-        distinct: ["servidorId"],
-        select: { servidorId: true },
-      })
-    : [];
-  const ids = visiveis.map((d) => d.servidorId);
-  if (eu?.orgaoId === recesso.orgaoId && !ids.includes(eu.id)) ids.push(eu.id);
+  const escopo = escopoEspelho(acesso, org, eu, recesso.orgaoId);
+  if (!escopo) notFound();
+  const convocacoes = { ...ativos, recessoId: id };
   const pessoas = await prisma.servidor.findMany({
-    where: { id: { in: ids }, orgaoId: recesso.orgaoId },
+    where: {
+      orgaoId: recesso.orgaoId,
+      convocadosRecesso: { some: { ...convocacoes, ...escopo.filtro } },
+    },
     select: {
+      convocadosRecesso: {
+        where: convocacoes,
+        select: {
+          dataConvocacao: true,
+          chefiaId: true,
+          convocacao: { select: { chefiaResponsavelId: true } },
+        },
+      },
       id: true,
       matricula: true,
       nomeFuncional: true,
@@ -107,22 +101,37 @@ export default async function RecessoEspelhoPage({
     },
     orderBy: { usuario: { nome: "asc" } },
   });
-  const servidor = pessoas.find((s) => s.id === (alvo || ids[0]));
+  const visiveis = pessoas
+    .map(({ convocadosRecesso, ...pessoa }) => ({
+      ...pessoa,
+      meses: mesesDoEspelho(escopo, pessoa.id, convocadosRecesso),
+    }))
+    .filter((s) => s.meses.length);
+  const servidor = alvo
+    ? visiveis.find((s) => s.id === alvo)
+    : (visiveis.find((s) => s.id === eu?.id) ?? visiveis[0]);
   if (!servidor) {
-    if (!alvo && inspecionar)
-      return <p>Nenhum servidor convocado neste recesso.</p>;
-    notFound();
+    if (alvo) notFound();
+    return <p>Nenhuma convocação disponível para este perfil neste recesso.</p>;
   }
+  const datas = enumerarDias(recesso.dataInicio, recesso.dataFim).filter(
+    (data) => servidor.meses.includes(data.getUTCMonth() + 1),
+  );
+  const dataReferencia = { in: datas };
   const [homologacoes, espelhosPersistidos, pontos, marcacoes] =
     await Promise.all([
       prisma.homologacaoRecesso.findMany({
-        where: { recessoId: id, servidorId: servidor.id },
+        where: {
+          recessoId: id,
+          servidorId: servidor.id,
+          mesReferencia: { in: servidor.meses },
+        },
       }),
-      listarEspelhoRecessoPorServidor(recesso.id, servidor.id),
+      listarEspelhoRecessoPorServidor(recesso.id, servidor.id, datas),
       prisma.apuracaoDiaria.findMany({
         where: {
           servidorId: servidor.id,
-          dataReferencia: { gte: recesso.dataInicio, lte: recesso.dataFim },
+          dataReferencia,
         },
         select: {
           dataReferencia: true,
@@ -135,7 +144,7 @@ export default async function RecessoEspelhoPage({
         where: {
           servidorId: servidor.id,
           status: "VALIDA",
-          dataReferencia: { gte: recesso.dataInicio, lte: recesso.dataFim },
+          dataReferencia,
         },
         orderBy: { dataHora: "asc" },
         select: { dataHora: true, dataReferencia: true, fusoHorario: true },
@@ -148,11 +157,11 @@ export default async function RecessoEspelhoPage({
       ? [e.convocado]
       : [],
   );
-  const resumo = [12, 1].flatMap(
+  const resumo = servidor.meses.flatMap(
     (m) =>
       apurarRecesso(recesso.ano + Number(m === 1), m, escala, pontos, "").dias,
   );
-  const dias = enumerarDias(recesso.dataInicio, recesso.dataFim).map((data) => {
+  const dias = datas.map((data) => {
     const persistido = espelhosPersistidos.find(
       (item) =>
         item.dataReferencia.toISOString().slice(0, 10) ===
@@ -199,11 +208,11 @@ export default async function RecessoEspelhoPage({
 
   return (
     <div className="space-y-6">
-      {inspecionar && (
+      {visiveis.length > 1 && (
         <InspecionarEspelho
           id={id}
           atual={servidor.id}
-          opcoes={pessoas.map((s) => ({
+          opcoes={visiveis.map((s) => ({
             value: s.id,
             label:
               nomeServidor(s) +
