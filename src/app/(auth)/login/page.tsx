@@ -31,7 +31,7 @@ export default async function LoginPage() {
     <main className="min-h-screen bg-slate-950 text-white">
       <div className="grid min-h-screen lg:grid-cols-[1.08fr_0.92fr]">
         <section
-          className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between"
+          className="group/login relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between"
           style={{
             backgroundImage:
               "linear-gradient(90deg, rgba(2, 6, 23, 0.96), rgba(15, 23, 42, 0.72), rgba(15, 23, 42, 0.36)), url('https://images.unsplash.com/photo-1556761175-b413da4baf72?auto=format&fit=crop&w=2200&q=80')",
@@ -39,10 +39,7 @@ export default async function LoginPage() {
             backgroundSize: "cover",
           }}
         >
-          <Suspense fallback={null}>
-            <SeasonalLoginOverlay />
-          </Suspense>
-          <div className="relative z-10 p-10 xl:p-12">
+          <div className="relative z-10 p-10 xl:p-12 group-has-[[data-seasonal]]/login:pb-3">
             <Link
               href="/"
               className="inline-flex items-center gap-2 rounded-md border border-white/20 bg-white/10 px-3 py-2 text-sm font-bold text-white transition hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
@@ -51,7 +48,7 @@ export default async function LoginPage() {
               Apresentação
             </Link>
 
-            <div className="mt-14 max-w-3xl">
+            <div className="mt-14 max-w-3xl group-has-[[data-seasonal]]/login:mt-7">
               <div className="flex items-center gap-5">
                 <SecpLogo
                   variant="mark"
@@ -71,10 +68,10 @@ export default async function LoginPage() {
                 <Building2 className="size-4" aria-hidden="true" />
                 Justiça Federal · SECP
               </div>
-              <h1 className="mt-6 text-5xl font-black tracking-normal text-white xl:text-7xl">
+              <h1 className="mt-6 text-5xl font-black tracking-normal text-white xl:text-7xl group-has-[[data-seasonal]]/login:text-[clamp(2.5rem,4vw,4rem)] group-has-[[data-seasonal]]/login:leading-[1.04]">
                 Frequência funcional com governança.
               </h1>
-              <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-100">
+              <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-100 group-has-[[data-seasonal]]/login:mt-4 group-has-[[data-seasonal]]/login:max-w-[72%] group-has-[[data-seasonal]]/login:text-base group-has-[[data-seasonal]]/login:leading-6">
                 Acesso seguro ao controle eletrônico de ponto, espelho,
                 solicitações, homologação e banco de horas em ambiente
                 multi-órgãos.
@@ -82,7 +79,11 @@ export default async function LoginPage() {
             </div>
           </div>
 
-          <div className="relative z-10 grid gap-3 border-t border-white/15 bg-slate-950/35 p-10 backdrop-blur-sm xl:grid-cols-3 xl:p-12">
+          <Suspense fallback={null}>
+            <SeasonalLoginOverlay />
+          </Suspense>
+
+          <div className="relative z-10 grid gap-3 border-t border-white/15 bg-slate-950/35 p-10 backdrop-blur-sm xl:grid-cols-3 xl:p-12 group-has-[[data-seasonal]]/login:py-5">
             {pontosConfianca.map((item) => (
               <div key={item} className="flex items-center gap-3">
                 <CheckCircle2 className="size-5 text-emerald-300" />
