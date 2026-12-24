@@ -1096,3 +1096,20 @@ html[data-font-size="30"] {
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
 }
+
+@keyframes header-snowfall {
+  from { transform: translate3d(0, -18px, 0); }
+  50% { transform: translate3d(8px, 50cqh, 0); }
+  to { transform: translate3d(-4px, calc(100cqh + 18px), 0); }
+}
+
+@keyframes header-twinkle {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}
+
+@keyframes header-shimmer {
+  from { transform: translate3d(-57%, 0, 0); opacity: .55; }
+  50% { opacity: 1; }
+  to { transform: translate3d(57%, 0, 0); opacity: .65; }
+}

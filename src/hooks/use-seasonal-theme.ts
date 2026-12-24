@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";
-import { getSeasonalTheme } from "@/lib/seasonal-theme";
+import { getManausDay, getSeasonalTheme } from "@/lib/seasonal-theme";
 
 // Atualiza também abas que ficaram abertas durante a troca de período.
 function subscribe(update: () => void) {
@@ -28,12 +28,21 @@ function subscribe(update: () => void) {
   };
 }
 
-export function useSeasonalTheme() {
+// A data faz parte do snapshot mesmo quando o tema continua igual.
+export function useSeasonalDate(initialDay?: string) {
   const override =
     useSearchParams()?.get("tema") || process.env.NEXT_PUBLIC_SEASONAL_THEME;
-  return useSyncExternalStore(
+  const day = useSyncExternalStore(
     subscribe,
-    () => getSeasonalTheme(new Date(), override),
-    () => null,
+    getManausDay,
+    () => initialDay ?? null,
   );
+  const theme = day
+    ? getSeasonalTheme(new Date(day + "T12:00:00Z"), override)
+    : "default";
+  return { day, theme };
+}
+
+export function useSeasonalTheme() {
+  return useSeasonalDate().theme;
 }

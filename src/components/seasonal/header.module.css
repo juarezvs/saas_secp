@@ -1,0 +1,184 @@
+.layer {
+  --shine: rgb(253 230 138 / 12%);
+  background: linear-gradient(108deg, #162f4e, #19395a 58%, #163454);
+  container-type: size;
+  contain: strict;
+  user-select: none;
+}
+.layer[data-seasonal-header="ano-novo"] {
+  --shine: rgb(253 224 71 / 15%);
+}
+.layer[data-seasonal-header="recesso"] {
+  --shine: rgb(186 230 253 / 10%);
+}
+.shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    152deg,
+    transparent 37%,
+    var(--shine) 49%,
+    var(--shine) 51%,
+    transparent 63%
+  );
+  animation: var(--secp-header-shimmer, header-shimmer) 32s linear -19s infinite;
+}
+.flake {
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+  animation: var(--secp-header-snowfall, header-snowfall) linear infinite;
+}
+.string {
+  display: flex;
+  position: absolute;
+  inset: 0 0 auto 16rem;
+  height: 24px;
+}
+.wave {
+  position: relative;
+  flex: 1;
+}
+.wave:nth-child(n + 7) {
+  display: none;
+}
+.bulb {
+  position: absolute;
+  width: 5.5px;
+  height: 5.5px;
+  margin-left: -2.75px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    0 0 5px currentColor,
+    0 0 12px currentColor,
+    inset 1px 1px 2px #fffc;
+  animation: var(--secp-header-twinkle, header-twinkle) 4.8s ease-in-out
+    infinite;
+}
+.bulb::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 2px;
+  height: 3px;
+  width: 1.5px;
+  background: #cfb17c;
+}
+.upper,
+.lower {
+  position: absolute;
+  width: 59px;
+}
+.upper {
+  left: calc(16rem - 21px);
+  top: -8px;
+  transform: rotate(6deg);
+}
+.lower {
+  bottom: -12px;
+  left: -10px;
+  width: 50px;
+  transform: rotate(-29deg);
+}
+.stars {
+  position: absolute;
+  right: 5%;
+  bottom: 2px;
+  width: 68px;
+  animation: var(--secp-header-twinkle, header-twinkle) 5.6s ease-in-out -2s
+    infinite;
+}
+@media (min-width: 1800px) {
+  .wave:nth-child(n + 7) {
+    display: block;
+  }
+}
+@media (max-width: 1350px) {
+  .wave:nth-child(n + 5) {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .string {
+    left: 14rem;
+  }
+  .upper {
+    left: calc(14rem - 20px);
+  }
+  .wave:nth-child(n + 3) {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .string {
+    left: 0;
+    transform-origin: top;
+    transform: scaleY(0.65);
+  }
+  .bulb {
+    transform: scaleY(1.5);
+  }
+  .upper {
+    left: auto;
+    right: 0;
+    top: -6px;
+    width: 31px;
+  }
+  .lower {
+    width: 34px;
+    bottom: -8px;
+  }
+  .stars {
+    width: 50px;
+  }
+  .flake:nth-of-type(even) {
+    display: none;
+  }
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  .layer {
+    display: none;
+  }
+}
+:global(html.contrast-more) .layer {
+  display: none;
+}
+
+/* O cabeçalho sticky já é o bloco de referência. Recortar só a decoração
+   permite que o seletor de perfis se expanda para fora da barra. */
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
+  :global(html:not(.contrast-more)) .layer + div {
+    position: relative;
+    z-index: 10;
+    padding-block: 11px 9px;
+  }
+  :global(html:not(.contrast-more)) .layer + div [data-header-brand] {
+    background: transparent;
+    border-color: transparent;
+  }
+  :global(html:not(.contrast-more)) .layer + div [data-header-brand] p {
+    color: white;
+  }
+  :global(html:not(.contrast-more))
+    .layer
+    + div
+    [data-header-brand]
+    :global(.secp-brand-menu-button),
+  :global(html:not(.contrast-more))
+    .layer
+    + div
+    [data-header-brand]
+    :global(.bg-secp-blue-900\/10) {
+    background: rgb(255 255 255 / 12%) !important;
+    border-color: rgb(255 255 255 / 32%);
+    color: white !important;
+  }
+  :global(html:not(.contrast-more))
+    .layer
+    + div
+    [data-header-brand]
+    :global(.secp-brand-menu-button:hover) {
+    background: rgb(255 255 255 / 25%) !important;
+  }
+}

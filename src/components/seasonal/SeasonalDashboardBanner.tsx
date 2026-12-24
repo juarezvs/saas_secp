@@ -20,7 +20,7 @@ const backgrounds = {
     "border-sky-300 bg-sky-50/90 bg-linear-to-r from-sky-200 via-sky-50 to-sky-200 text-blue-950 dark:bg-none dark:border-sky-700 dark:bg-slate-900 dark:text-sky-100",
 };
 
-function Banner({ theme }: { theme: NonNullable<SeasonalTheme> }) {
+function Banner({ theme }: { theme: Exclude<SeasonalTheme, "default"> }) {
   const [hidden, setHidden] = useState(() => {
     try {
       return sessionStorage.getItem(storageKey) === theme;
@@ -135,5 +135,5 @@ function Banner({ theme }: { theme: NonNullable<SeasonalTheme> }) {
 
 export function SeasonalDashboardBanner() {
   const theme = useSeasonalTheme();
-  return theme ? <Banner key={theme} theme={theme} /> : null;
+  return theme !== "default" ? <Banner key={theme} theme={theme} /> : null;
 }
