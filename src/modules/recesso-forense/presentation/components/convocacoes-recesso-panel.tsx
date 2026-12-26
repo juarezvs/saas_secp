@@ -86,6 +86,127 @@ export type ConvocacoesRecessoPanelProps = {
   podeGerenciarConvocados: boolean;
 };
 
+function linkServidor(
+  caminho: string,
+  servidorId: string,
+  portariaId: string,
+  individual = false,
+) {
+  const params = new URLSearchParams({
+    convocacao: portariaId,
+    servidor: servidorId,
+  });
+  if (individual) params.set("individual", "1");
+  return caminho + "?" + params + "#convocado-form-" + portariaId;
+}
+
+type Portaria = ConvocacoesRecessoPanelProps["recesso"]["convocacoes"][number];
+type DiaComPortaria = Portaria["convocados"][number] & { portaria: Portaria };
+
+function EscalaPortarias({
+  caminho,
+  dias,
+  portarias,
+  ativa,
+  podeEditar,
+}: {
+  caminho: string;
+  dias: DiaComPortaria[];
+  portarias: Portaria[];
+  ativa: string | null;
+  podeEditar: boolean;
+}) {
+  const servidor = dias[0].servidor;
+  const visiveis = dias
+    .filter((d) => !ativa || d.portaria.id === ativa)
+    .sort((a, b) => a.dataConvocacao.getTime() - b.dataConvocacao.getTime());
+  const total = visiveis.reduce((s, d) => s + d.carga.previsto, 0);
+  const botao =
+    "inline-flex min-h-9 items-center rounded-xl border px-3 text-xs font-semibold hover:bg-[var(--muted)] aria-[current=page]:border-[#002f6c] aria-[current=page]:bg-[#002f6c] aria-[current=page]:text-white";
+  return (
+    <section
+      aria-label="Convocações por portaria"
+      className="space-y-3 rounded-2xl border bg-[var(--card)] p-4 shadow-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold text-[#002f6c] dark:text-blue-200">
+          {nomeServidor(servidor)} · {servidor.matricula}
+        </h2>
+        <Link
+          href={caminho + "#servidores"}
+          className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+        >
+          <ArrowLeft size={14} />
+          Voltar à lista
+        </Link>
+      </div>
+      <nav
+        aria-label="Filtrar convocações por portaria"
+        className="flex flex-wrap gap-2"
+      >
+        <Link
+          prefetch={false}
+          className={botao}
+          aria-current={!ativa ? "page" : undefined}
+          href={linkServidor(caminho, servidor.id, portarias[0].id)}
+        >
+          Todas as portarias ({portarias.length})
+        </Link>
+        {portarias.map((p) => (
+          <Link
+            key={p.id}
+            prefetch={false}
+            className={botao}
+            aria-current={ativa === p.id ? "page" : undefined}
+            href={linkServidor(caminho, servidor.id, p.id, true)}
+          >
+            Portaria {p.numeroPortaria}
+          </Link>
+        ))}
+      </nav>
+      <p role="status" className="text-sm font-semibold">
+        {visiveis.length}{" "}
+        {visiveis.length === 1 ? "dia convocado" : "dias convocados"} ·{" "}
+        {horas(total)} previstas
+      </p>
+      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {visiveis.map((d) => (
+          <li
+            key={d.id}
+            className="flex min-w-0 flex-col gap-1 rounded-xl border bg-[var(--muted)]/40 p-3 text-xs"
+          >
+            <strong className="text-sm tabular-nums">
+              {formatarDataRecesso(d.dataConvocacao)}
+            </strong>
+            <Link
+              href={linkServidor(caminho, servidor.id, d.portaria.id, true)}
+              prefetch={false}
+              className="break-words text-blue-800 underline dark:text-blue-200"
+            >
+              Portaria {d.portaria.numeroPortaria}
+            </Link>
+            <span>
+              {d.escolha === "FOLGA"
+                ? "Folga"
+                : d.escolha === "PECUNIA"
+                  ? "Pecúnia"
+                  : "Pendente"}{" "}
+              · {horas(d.carga.previsto)}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {podeEditar && (
+        <p className="text-xs text-[var(--muted-foreground)]">
+          {ativa
+            ? "A edição abaixo se aplica à portaria selecionada."
+            : "Selecione uma portaria para editar a convocação."}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function agruparConvocadosPorServidor(
   convocados: ConvocacoesRecessoPanelProps["recesso"]["convocacoes"][number]["convocados"],
 ) {
@@ -186,6 +307,7 @@ export function ConvocacoesRecessoPanel({
     (janela === "servidores" && !alterarChefiaDe && !filtros.has("lista"))
   );
   const [busca, setBusca] = useState("");
+  const [dataFiltro, setDataFiltro] = useState("");
   const caminho = "/recesso-forense/" + recesso.id + "/convocacoes";
   // As trocas de formulário usam os dados já autorizados. A gravação continua no servidor.
   function navegar(event: MouseEvent<HTMLDivElement>) {
@@ -230,10 +352,34 @@ export function ConvocacoesRecessoPanel({
   }
   const resumo = agruparConvocadosPorServidor(todos);
   const termos = normalizar(busca).split(/\s+/);
-  const filtrados = resumo.filter(({ nome, matricula }) => {
+  const filtrados = resumo.filter(({ nome, matricula, dias }) => {
+    if (
+      dataFiltro &&
+      !dias.some(
+        (d) => d.dataConvocacao.toISOString().slice(0, 10) === dataFiltro,
+      )
+    )
+      return false;
     const texto = normalizar(nome + " " + matricula);
     return termos.every((t) => texto.includes(t));
   });
+  const diasServidor = edicao.servidorId
+    ? (porServidor.get(edicao.servidorId) ?? [])
+    : [];
+  const portariasServidor = [...new Set(diasServidor.map((d) => d.portaria))];
+  const selecionada = portariasServidor.find(
+    (p) => p.id === edicao.convocacaoId,
+  );
+  const consolidado =
+    portariasServidor.length > 1 && filtros.get("individual") !== "1";
+  const diasPortaria = diasServidor.filter((d) => d.portaria === selecionada);
+  const vinculos = todos.map((d) => ({
+    id: d.id,
+    servidorId: d.servidor.id,
+    portariaId: d.portaria.id,
+    numero: d.portaria.numeroPortaria,
+    data: d.dataConvocacao.toISOString().slice(0, 10),
+  }));
   const chefes = new Map(chefias.map((s) => [s.id, nomeServidor(s)]));
   const escala =
     alterarChefiaDe && podeEditarPortaria
@@ -333,37 +479,45 @@ export function ConvocacoesRecessoPanel({
           </Link>
         </section>
       )}
-      {recesso.convocacoes.map((convocacao) => {
-        if (
-          !podeGerenciarConvocados ||
-          !edicao.servidorId ||
-          edicao.convocacaoId !== convocacao.id ||
-          convocacao.status !== "PUBLICADA"
-        )
-          return null;
-        const servidorEmEdicao = agruparConvocadosPorServidor(
-          convocacao.convocados,
-        ).find((item) => item.servidorId === edicao.servidorId);
-        if (!servidorEmEdicao) return null;
-        return (
-          <ConvocadoRecessoForm
-            key={`${convocacao.id}-${servidorEmEdicao?.servidorId ?? "novo"}`}
-            recessoId={recesso.id}
-            convocacaoId={convocacao.id}
-            numero={convocacao.numeroPortaria}
-            limite={convocacao.limiteDiarioMinutos}
-            chefiaPadrao={convocacao.chefiaResponsavelId}
-            anoRecesso={recesso.ano}
-            dataInicio={recesso.dataInicio}
-            dataFim={recesso.dataFim}
-            servidores={servidores}
-            chefias={chefias}
-            servidorIdInicial={servidorEmEdicao?.servidorId}
-            diasIniciais={servidorEmEdicao?.dias}
-            action={convocarServidorRecessoEmLoteAction}
-          />
-        );
-      })}
+      {selecionada && edicao.servidorId && (
+        <div
+          id={"convocado-form-" + selecionada.id}
+          className="scroll-mt-24 space-y-3"
+        >
+          {portariasServidor.length > 1 && (
+            <EscalaPortarias
+              caminho={caminho}
+              dias={diasServidor}
+              portarias={portariasServidor}
+              ativa={consolidado ? null : selecionada.id}
+              podeEditar={podeGerenciarConvocados}
+            />
+          )}
+          {!consolidado && podeGerenciarConvocados && (
+            <ConvocadoRecessoForm
+              key={selecionada.id + "-" + edicao.servidorId}
+              recessoId={recesso.id}
+              convocacaoId={selecionada.id}
+              numero={selecionada.numeroPortaria}
+              limite={selecionada.limiteDiarioMinutos}
+              chefiaPadrao={selecionada.chefiaResponsavelId}
+              anoRecesso={recesso.ano}
+              dataInicio={recesso.dataInicio}
+              dataFim={recesso.dataFim}
+              servidores={servidores}
+              chefias={chefias}
+              servidorIdInicial={edicao.servidorId}
+              diasIniciais={agruparConvocadosPorServidor(diasPortaria)[0].dias}
+              vinculos={vinculos.filter(
+                (v) =>
+                  v.servidorId === edicao.servidorId &&
+                  v.portariaId !== selecionada.id,
+              )}
+              action={convocarServidorRecessoEmLoteAction}
+            />
+          )}
+        </div>
+      )}
       {mostrarLote &&
         podeGerenciarConvocados &&
         publicadas.length > 0 &&
@@ -372,17 +526,7 @@ export function ConvocacoesRecessoPanel({
             key={portariaInicial ?? "nova"}
             portarias={portarias}
             inicial={portariaInicial}
-            vinculos={publicadas.flatMap((p) =>
-              p.convocados
-                .filter((d) => d.status !== "CANCELADO")
-                .map((d) => ({
-                  id: d.id,
-                  servidorId: d.servidor.id,
-                  portariaId: p.id,
-                  numero: p.numeroPortaria,
-                  data: d.dataConvocacao.toISOString().slice(0, 10),
-                })),
-            )}
+            vinculos={vinculos}
             recessoId={recesso.id}
             anoRecesso={recesso.ano}
             dataInicio={recesso.dataInicio}
@@ -405,7 +549,7 @@ export function ConvocacoesRecessoPanel({
                 aria-live="polite"
                 className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-[#007a33]"
               >
-                {busca.trim() ? filtrados.length + " de " : ""}
+                {busca.trim() || dataFiltro ? filtrados.length + " de " : ""}
                 {resumo.length}
               </span>
             </h2>
@@ -424,14 +568,28 @@ export function ConvocacoesRecessoPanel({
                 className="h-10 w-full min-w-0 border-0 bg-transparent text-sm outline-none"
               />
             </label>
+            <label className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-xl border bg-[var(--background)] px-3 text-xs font-semibold focus-within:ring-2 focus-within:ring-blue-500">
+              Data da convocação
+              <input
+                type="date"
+                value={dataFiltro}
+                min={recesso.dataInicio.toISOString().slice(0, 10)}
+                max={recesso.dataFim.toISOString().slice(0, 10)}
+                onChange={(e) => setDataFiltro(e.target.value)}
+                className="h-10 min-w-0 bg-transparent text-sm font-normal outline-none"
+              />
+            </label>
             <div className="flex flex-wrap gap-2">
-              {busca && (
+              {(busca || dataFiltro) && (
                 <button
                   type="button"
-                  onClick={() => setBusca("")}
+                  onClick={() => {
+                    setBusca("");
+                    setDataFiltro("");
+                  }}
                   className="rounded-xl border px-3 py-2 text-xs font-semibold"
                 >
-                  Limpar busca
+                  Limpar filtros
                 </button>
               )}
               {botaoPortarias}
@@ -489,7 +647,38 @@ export function ConvocacoesRecessoPanel({
                       </td>
                       <td>{item.unidade}</td>
                       <td>
-                        {portarias.map((p) => p.numeroPortaria).join(", ")}
+                        {portarias.length === 1 ? (
+                          portarias[0].numeroPortaria
+                        ) : (
+                          <div className="flex flex-col items-start gap-1.5">
+                            <Link
+                              prefetch={false}
+                              className="font-semibold text-blue-800 hover:underline dark:text-blue-200"
+                              href={linkServidor(
+                                caminho,
+                                item.servidorId,
+                                portarias[0].id,
+                              )}
+                            >
+                              Todas ({portarias.length})
+                            </Link>
+                            {portarias.map((p) => (
+                              <Link
+                                key={p.id}
+                                prefetch={false}
+                                className="underline underline-offset-2"
+                                href={linkServidor(
+                                  caminho,
+                                  item.servidorId,
+                                  p.id,
+                                  true,
+                                )}
+                              >
+                                {p.numeroPortaria}
+                              </Link>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td>
                         {[12, 1].map((m) => {
@@ -561,31 +750,28 @@ export function ConvocacoesRecessoPanel({
                         />
                       </td>
                       {podeGerenciarConvocados && (
-                        <td className="space-y-2">
-                          {portarias.map((p) => (
+                        <td className="w-px">
+                          <div
+                            role="group"
+                            aria-label={"Ações de " + item.nome}
+                            className="grid min-w-56 grid-cols-2 gap-1.5 text-[11px] [&>a]:inline-flex [&>a]:min-h-8 [&>a]:items-center [&>a]:justify-center [&>a]:gap-1 [&>a]:rounded-lg [&>a]:border [&>a]:px-1.5 [&>a]:text-center [&>a]:font-semibold [&_svg]:shrink-0"
+                          >
                             <Link
                               prefetch={false}
-                              key={p.id}
-                              className="flex items-center gap-1.5 font-semibold text-blue-800 hover:underline dark:text-blue-200"
-                              href={
-                                base +
-                                "/convocacoes?convocacao=" +
-                                p.id +
-                                "&servidor=" +
-                                item.servidorId +
-                                "#convocado-form-" +
-                                p.id
-                              }
+                              className="border-blue-200 bg-blue-50 text-[#002f6c] hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                              href={linkServidor(
+                                caminho,
+                                item.servidorId,
+                                portarias[0].id,
+                              )}
                             >
-                              <Pencil size={14} /> Alterar{" "}
-                              {portarias.length > 1 ? p.numeroPortaria : ""}
+                              <Pencil size={14} />{" "}
+                              {portarias.length > 1 ? "Convocações" : "Alterar"}
                             </Link>
-                          ))}
-                          {podeEditarPortaria && (
-                            <>
+                            {podeEditarPortaria && (
                               <Link
                                 prefetch={false}
-                                className="flex items-center gap-1.5 font-semibold hover:underline"
+                                className="bg-[var(--card)] hover:bg-[var(--muted)]"
                                 href={
                                   base +
                                   "/convocacoes?chefia=" +
@@ -595,19 +781,24 @@ export function ConvocacoesRecessoPanel({
                               >
                                 <UserCog size={15} /> Alterar chefia
                               </Link>
+                            )}
+                            <Link
+                              prefetch={false}
+                              className="bg-[var(--card)] hover:bg-[var(--muted)]"
+                              href={
+                                base + "/espelho?servidor=" + item.servidorId
+                              }
+                            >
+                              <ClipboardList size={14} /> Espelho
+                            </Link>
+                            {podeEditarPortaria && (
                               <RemoverVinculo
                                 recessoId={recesso.id}
                                 servidorId={item.servidorId}
                                 nome={item.nome}
                               />
-                            </>
-                          )}
-                          <Link
-                            className="flex items-center gap-1.5 font-semibold hover:underline"
-                            href={base + "/espelho?servidor=" + item.servidorId}
-                          >
-                            <ClipboardList size={14} /> Espelho
-                          </Link>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -620,7 +811,7 @@ export function ConvocacoesRecessoPanel({
             <p className="p-6 text-center text-sm">
               {" "}
               {resumo.length
-                ? "Nenhum convocado encontrado. Confira o nome ou a matrícula."
+                ? "Nenhum convocado encontrado. Confira a data, o nome ou a matrícula."
                 : !publicadas.length && podeEditarPortaria
                   ? "Cadastre uma portaria e publique-a para convocar servidores."
                   : "Nenhum servidor convocado neste recesso."}

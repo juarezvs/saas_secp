@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
 import { it, vi, expect, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  within,
+} from "@testing-library/react";
 import { JanelaRecesso } from "./janela-recesso";
-import { ConvocacoesRecessoPanel } from "./convocacoes-recesso-panel";
+import {
+  ConvocacoesRecessoPanel,
+  type ConvocacoesRecessoPanelProps,
+} from "./convocacoes-recesso-panel";
 import { GradeRecessos } from "./grade-recessos";
 import { PainelRecesso } from "./painel-recesso";
 import { ConvocadoRecessoForm } from "./convocado-recesso-form";
@@ -324,6 +333,17 @@ it("filtra convocados por nome sem acentos ou matrícula e mantém os ícones da
   for (const acao of ["Alterar", "Alterar chefia", "Desconvocar", "Espelho"]) {
     expect(screen.getByText(acao).querySelector("svg")).toBeTruthy();
   }
+  const acoes = within(
+    screen.getByRole("group", { name: "Ações de José da Silva" }),
+  );
+  expect(acoes.getAllByRole("link").map((a) => a.textContent?.trim())).toEqual([
+    "Alterar",
+    "Alterar chefia",
+    "Espelho",
+  ]);
+  fireEvent.click(acoes.getByText("Desconvocar"));
+  expect(acoes.getByRole("checkbox").hasAttribute("required")).toBe(true);
+  fireEvent.click(acoes.getByText("Desconvocar"));
   fireEvent.change(busca, { target: { value: "am001" } });
   expect(screen.getByText("Ana Souza")).toBeTruthy();
   expect(screen.queryByText("José da Silva")).toBeNull();
@@ -370,6 +390,114 @@ it("abre a edição do servidor diretamente sem abrir portarias e permite cancel
   expect(cancelar.className).not.toContain("bg-blue-900");
   fireEvent.click(cancelar);
   rerender(painel());
+  expect(screen.queryByText("Modo edição ativo")).toBeNull();
+  window.history.replaceState(null, "", "/");
+});
+
+function variasPortarias(gerenciar = true) {
+  const props = painel().props as ConvocacoesRecessoPanelProps;
+  const original = props.recesso.convocacoes[0];
+  const dia = original.convocados[0];
+  const segunda = {
+    ...original,
+    id: "q",
+    numeroPortaria: "456",
+    convocados: [
+      {
+        ...dia,
+        id: "jan",
+        dataConvocacao: new Date("2027-01-02"),
+        escolha: "FOLGA",
+      },
+    ],
+  };
+  const cancelada = {
+    ...segunda,
+    id: "x",
+    numeroPortaria: "789",
+    status: "CANCELADA",
+  };
+  const cancelado = {
+    ...dia,
+    id: "removido",
+    dataConvocacao: new Date("2027-01-03"),
+    status: "CANCELADO",
+  };
+  return (
+    <ConvocacoesRecessoPanel
+      {...props}
+      podeGerenciarConvocados={gerenciar}
+      recesso={{
+        ...props.recesso,
+        convocacoes: [
+          segunda,
+          cancelada,
+          { ...original, convocados: [...original.convocados, cancelado] },
+        ],
+      }}
+    />
+  );
+}
+
+it("abre o link antigo no consolidado e limita a edição aos dias da portaria selecionada", () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/recesso-forense/r/convocacoes?convocacao=p&servidor=s0#convocado-form-p",
+  );
+  const { rerender, container } = render(variasPortarias());
+  const escala = () =>
+    within(screen.getByRole("region", { name: "Convocações por portaria" }));
+  expect(
+    escala()
+      .getAllByRole("listitem")
+      .map((el) => el.textContent),
+  ).toEqual([
+    expect.stringContaining("21/12/2026"),
+    expect.stringContaining("02/01/2027"),
+  ]);
+  expect(escala().getByText(/12:00 previstas/)).toBeTruthy();
+  expect(screen.queryByText("Modo edição ativo")).toBeNull();
+  const abas = () => within(escala().getByRole("navigation"));
+  fireEvent.click(abas().getByText("Portaria 456"));
+  rerender(variasPortarias());
+  expect(escala().getAllByRole("listitem")).toHaveLength(1);
+  expect(escala().getByText("02/01/2027")).toBeTruthy();
+  const form = container.querySelector(
+    "form:has(input[name=versaoDias])",
+  ) as HTMLFormElement;
+  const dados = new FormData(form);
+  expect(dados.get("convocacaoId")).toBe("q");
+  expect(JSON.parse(String(dados.get("diasConvocados")))).toEqual([
+    { dataConvocacao: "2027-01-02", escolha: "FOLGA", minutosPrevistos: 360 },
+  ]);
+  fireEvent.click(abas().getByText(/Todas as portarias/));
+  rerender(variasPortarias());
+  expect(escala().getAllByRole("listitem")).toHaveLength(2);
+  window.history.replaceState(null, "", "/");
+});
+
+it("combina data e busca sem cortar a escala e respeita a consulta sem edição", () => {
+  window.history.replaceState(null, "", "/recesso-forense/r/convocacoes");
+  const { rerender } = render(variasPortarias(false));
+  const data = screen.getByLabelText("Data da convocação");
+  fireEvent.change(data, { target: { value: "2027-01-03" } });
+  expect(screen.getByText(/Nenhum convocado encontrado/)).toBeTruthy();
+  fireEvent.change(data, { target: { value: "2027-01-02" } });
+  expect(screen.queryByText("Ana Souza")).toBeNull();
+  expect(screen.getByText("José da Silva")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Pesquisar servidor convocado"), {
+    target: { value: "ana" },
+  });
+  expect(screen.getByText(/Nenhum convocado encontrado/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Limpar filtros"));
+  expect(screen.getByText("Ana Souza")).toBeTruthy();
+  fireEvent.click(screen.getByText("456"));
+  rerender(variasPortarias(false));
+  expect(
+    screen.getByRole("region", { name: "Convocações por portaria" })
+      .textContent,
+  ).toContain("02/01/2027");
   expect(screen.queryByText("Modo edição ativo")).toBeNull();
   window.history.replaceState(null, "", "/");
 });
