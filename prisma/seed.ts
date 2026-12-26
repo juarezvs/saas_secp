@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { prepararSepag } from "./seed-sepag";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
@@ -3531,10 +3532,16 @@ async function criarCategoriasPessoasPadrao() {
 }
 
 async function main() {
+  if (process.argv.includes("--somente-sepag")) {
+    await prepararSepag(prisma);
+    console.log("Perfil, permissões e menu da SEPAG preparados.");
+    return;
+  }
   console.log("Iniciando seed do SECP...");
 
   const permissoes = await criarPermissoes();
   await normalizarPermissoesLegadas();
+  await prepararSepag(prisma);
   await criarFusosHorarios();
 
   const perfilMaster = await criarPerfilMaster();

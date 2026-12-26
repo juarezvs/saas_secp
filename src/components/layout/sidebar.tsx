@@ -16,6 +16,7 @@ import {
   CalendarClock,
   CalendarMinus,
   CalendarRange,
+  Calculator,
   CalendarX,
   ChevronDown,
   ClipboardCheck,
@@ -661,6 +662,12 @@ export const MENU_ITEMS: MenuItem[] = [
       "boletim-frequencia:receber:global",
       "boletim-frequencia:consultar:global",
     ],
+  },
+  {
+    label: "Central de Conferência Financeira",
+    href: "/central-sepag",
+    icon: Calculator,
+    permissoes: ["sepag:consultar:seccional"],
   },
   {
     label: "Recesso forense",

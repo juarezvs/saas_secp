@@ -140,6 +140,61 @@ async function executar<T extends OracleRow>(
   return resultado.rows ?? [];
 }
 
+// Consulta somente a folha suplementar indicada e possíveis duplicidades
+// do mesmo exercício nas demais suplementares de recesso.
+export async function consultarSepag(
+  orgaoId: string,
+  chave: string,
+  competencia: string,
+  rubrica: number,
+  matriculas: string[],
+) {
+  const { connection } = await conectar(orgaoId);
+  try {
+    const folhas = await executar<{ descricao: string }>(
+      connection,
+      `
+ select descricao as "descricao" from spddba01.admfpt50
+ where chave_folha=to_date(:chave,'YYYY-MM-DD') and tipo_folha='S'
+ and upper(descricao) like '%RECESSO%'`,
+      { chave },
+    );
+    if (folhas.length !== 1) return null;
+    const binds: Record<string, string | number> = {
+      chave,
+      competencia,
+      rubrica,
+    };
+    const lista = matriculas
+      .map((m, i) => {
+        binds["m" + i] = m.trim().toUpperCase();
+        return ":m" + i;
+      })
+      .join(",");
+    const consulta = (digitacao: boolean) => `
+ select upper(trim(r.codiserv)) as "matricula", '${digitacao ? "Digitação" : "Ficha"}' as "etapa",
+ to_char(r.chave_folha,'YYYY-MM-DD') as "chave", to_number(r.cod_rubrica) as "rubrica",
+ round(r.${digitacao ? "valor" : "valor_rubrica"}*100) as "valor", r.sequencial as "sequencia",
+ to_number(r.ano_referencia) as "ano", to_number(r.mes_referencia) as "mes"
+ from spddba01.${digitacao ? "admfpt55" : "admfpt54"} r
+ join spddba01.admfpt50 f on f.chave_folha=r.chave_folha
+ where upper(trim(r.codiserv)) in (${lista}) and r.sequdepe=0 ${digitacao ? "" : "and r.sequpa=0"}
+ and r.tip_rubrica='R' and f.tipo_folha='S' and upper(f.descricao) like '%RECESSO%'
+ and ((r.chave_folha=to_date(:chave,'YYYY-MM-DD') and r.cod_rubrica in (114050,161094))
+ or (r.cod_rubrica=:rubrica and r.chave_folha>=to_date(:competencia,'YYYY-MM')
+ and r.chave_folha<add_months(trunc(to_date(:chave,'YYYY-MM-DD'),'YYYY'),12)
+ and (r.ano_referencia is null or r.ano_referencia=to_number(substr(:competencia,1,4)))
+ and (r.mes_referencia is null or r.mes_referencia=to_number(substr(:competencia,6,2)))))`;
+    return await executar<import("@/modules/sepag/dominio").Registro>(
+      connection,
+      consulta(true) + " union all " + consulta(false),
+      binds,
+    );
+  } finally {
+    await connection.close();
+  }
+}
+
 // Uma folha ordinária por matrícula. A subconsulta de incidências evita
 // multiplicar lançamentos quando há várias versões da descrição da rubrica.
 export async function rubricasHorasExtrasSarh(

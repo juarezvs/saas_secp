@@ -736,6 +736,7 @@ enum StatusIntegracaoProgramacaoFerias {
 }
 
 model Usuario {
+  eventosSepag EventoSepag[]
   id                         String      @id @default(uuid()) @db.Uuid
   matricula                  String      @unique @db.VarChar(50)
   cpf                        String?     @unique @db.VarChar(11)
@@ -1053,6 +1054,7 @@ model PerfilPermissaoOrgao {
 }
 
 model Orgao {
+  eventosSepag EventoSepag[]
   id            String  @id @default(uuid()) @db.Uuid
   sigla         String  @unique @db.VarChar(30)
   nome          String  @db.VarChar(200)
@@ -1348,6 +1350,7 @@ model Cargo {
 }
 
 model Servidor {
+  eventosSepag EventoSepag[]
   id                String  @id @default(uuid()) @db.Uuid
   usuarioId         String  @unique @map("usuario_id") @db.Uuid
   orgaoId           String  @map("orgao_id") @db.Uuid
@@ -3514,6 +3517,7 @@ model DominioCaracteristicaPessoal {
 }
 
 model RecessoForense {
+  eventosSepag EventoSepag[]
   emConferencia Boolean @default(true) @map("em_conferencia")
   id      String  @id @default(uuid()) @db.Uuid
   ano     Int
@@ -3546,6 +3550,33 @@ model RecessoForense {
   @@index([status])
   @@index([dataInicio, dataFim])
   @@map("recessos_forenses")
+}
+
+model EventoSepag {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgaoId     String   @map("orgao_id") @db.Uuid
+  recessoId   String   @map("recesso_id") @db.Uuid
+  servidorId  String   @map("servidor_id") @db.Uuid
+  usuarioId   String   @map("usuario_id") @db.Uuid
+  competencia String   @db.VarChar(7)
+  versao      Int
+  estado      String   @db.VarChar(20)
+  resumo      String   @db.VarChar(64)
+  lote        String?  @db.Uuid
+  motivo      String?
+  memoria     Json
+  folha       Json?
+  resultado   Json?
+  criadoEm    DateTime @default(now()) @map("criado_em")
+
+  orgao    Orgao          @relation(fields: [orgaoId], references: [id], onDelete: Restrict)
+  recesso  RecessoForense @relation(fields: [recessoId], references: [id], onDelete: Restrict)
+  servidor Servidor       @relation(fields: [servidorId], references: [id], onDelete: Restrict)
+  usuario  Usuario        @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@unique([recessoId, servidorId, competencia, versao], map: "sepag_versao")
+  @@index([lote])
+  @@map("eventos_sepag")
 }
 
 model ConvocacaoRecesso {

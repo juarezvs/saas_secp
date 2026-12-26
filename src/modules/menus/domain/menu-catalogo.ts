@@ -265,6 +265,12 @@ export const MENU_CATALOGO: MenuCatalogoItem[] = [
     ],
   },
   {
+    id: "/central-sepag",
+    label: "Central de Conferência Financeira",
+    href: "/central-sepag",
+    permissoes: ["sepag:consultar:seccional"],
+  },
+  {
     id: "/recesso-forense",
     label: "Recesso forense",
     href: "/recesso-forense",

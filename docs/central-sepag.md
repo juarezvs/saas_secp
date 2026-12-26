@@ -1,0 +1,19 @@
+# Central de Conferência Financeira da SEPAG
+
+A rota `/central-sepag` usa o perfil ativo e os órgãos vinculados à sessão. O perfil SEPAG continua com acesso à folha do recesso e recebe cinco permissões seccionais do recurso `sepag` (consultar, conferir, confirmar, exportar e conciliar). Conferir inclui registrar pendências. Nenhum usuário é vinculado pelo seed.
+
+## Publicação
+
+Usar a versão baseada na linha de produção, sem incluir migrations de laboratório. O deploy padrão executa `prisma migrate deploy` e `prisma db seed`. A migration `20261226160000_central_sepag` acrescenta o histórico. O seed cria os vínculos ausentes sem substituir menus, vínculos locais ou desativações existentes. Conferir os acessos de quem já tem o perfil SEPAG.
+
+Em uma publicação seletiva, após a migration, executar `npx tsx prisma/seed.ts --somente-sepag` no serviço de seed da nova versão. Essa opção não executa o cadastro inicial do administrador nem sincroniza outros perfis. Em ambos os casos atualizar a sessão após a renovação do cache de permissões. Verificar no menu do perfil os itens Central de Conferência Financeira e Recesso forense.
+
+## Operação
+
+1. Selecionar órgão e recesso liberado. A grade agrupa por matrícula e competência as convocações publicadas em pecúnia com aceite diário e mensal da SECAD. Clicar no nome para conferir os dias, as rubricas da base, os limites e as aprovações.
+2. Registrar uma pendência com motivo ou conferir os valores. Para requisitados, validar a remuneração de origem. Mudanças nos dados exigem nova conferência.
+3. Confirmar até 200 itens da mesma competência. Informar a chave de uma folha suplementar com RECESSO na descrição do SARH e verificar a rubrica proposta. O SECP usa 114050 para o exercício corrente e 161094 para exercício anterior. Os códigos seguem o histórico observado e devem ser homologados pela SEPAG. Processo e empenho são opcionais.
+4. Filtrar pelo lote e selecionar os itens para gerar a relação de conferência em Excel, CSV ou PDF. Os arquivos não constituem leiaute homologado de importação. O lançamento continua no SARH.
+5. Conciliar a seleção após o processamento. O SECP compara a digitação (ADMFPT55) e a ficha (ADMFPT54), incluindo chave, matrícula, rubrica, sequencial e centavos. Mês e ano são verificados quando preenchidos. Investigar duplicidades, ausências ou diferenças e repetir a consulta após a regularização. Conciliação não atesta crédito bancário.
+
+Lotes confirmados não são editáveis. Se a fonte mudar, a memória original permanece no histórico e a exportação é bloqueada. A Central não executa estornos, retificações ou escrita no SARH.

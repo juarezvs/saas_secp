@@ -86,7 +86,7 @@ function grupoPadraoItemMenu(href: string) {
     return "horasExtras";
   }
 
-  if (href.startsWith("/recesso-forense")) {
+  if (href.startsWith("/recesso-forense") || href === "/central-sepag") {
     return "recesso";
   }
 

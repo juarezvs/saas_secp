@@ -1,0 +1,198 @@
+import { expect, it, vi } from "vitest";
+import { prepararSepag } from "../../../prisma/seed-sepag";
+import { permissao, type Registro } from "./dominio";
+import { tabelas } from "./exportar";
+
+const ctx = vi.hoisted(() => ({
+  usuarioId: "",
+  orgaoIds: [] as string[],
+  permissoes: [] as string[],
+  base: 1000000,
+  registros: [] as Registro[],
+}));
+vi.mock("@/modules/auth/application/services/permissao.service", () => ({
+  exigirPermissaoOuRedirecionar: async () => ctx,
+}));
+vi.mock("@/modules/auth/application/services/escopo-orgao.service", () => ({
+  obterEscopoOrgaoDaSessao: async () => ctx,
+}));
+vi.mock("@/modules/recesso-forense/application/services/base-folha", () => ({
+  preencherBasesFolha: async (_: string, pessoas: { id: string }[]) =>
+    new Map(
+      pessoas.map((p) => [
+        p.id + ":2025-12",
+        {
+          competencia: "2025-12",
+          centavos: ctx.base,
+          descricao: "Teste",
+          rubricas: [
+            { codigo: 990089, centavos: ctx.base, descricao: "Origem" },
+          ],
+        },
+      ]),
+    ),
+}));
+vi.mock(
+  "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
+  () => ({ consultarSepag: async () => ctx.registros }),
+);
+
+// Execute apenas em banco efêmero migrado, com autorização explícita.
+it.skipIf(
+  process.env.SEPAG_TEST_DB !== "isolado" ||
+    !process.env.DATABASE_URL?.includes("@127.0.0.1:15437/postgres"),
+)(
+  "seed, escopo, conferência, lote, exportação e reconciliação no PostgreSQL",
+  async () => {
+    const { prisma } = await import("@/shared/infrastructure/database/prisma");
+    const { carregar } = await import("./consulta");
+    const { executarSepag } = await import("./acoes");
+    await prepararSepag(prisma);
+    await prepararSepag(prisma);
+    const perfil = await prisma.perfil.findUniqueOrThrow({
+      where: { codigo: "SEPAG" },
+      include: { _count: true, permissoes: { include: { permissao: true } } },
+    });
+    expect(perfil._count).toMatchObject({
+      usuarios: 0,
+      permissoes: 6,
+      menusItens: 2,
+    });
+    const matricula = "TESTE123";
+    const { id: orgaoId } = await prisma.orgao.create({
+      data: { sigla: "FICTICIO", nome: "Teste" },
+    });
+    const usuario = await prisma.usuario.create({
+      data: { nome: "Teste", matricula },
+    });
+    ctx.usuarioId = usuario.id;
+    const { id: servidorId } = await prisma.servidor.create({
+      data: { orgaoId, usuarioId: usuario.id, matricula },
+    });
+    const { id: recesso } = await prisma.recessoForense.create({
+      data: {
+        ano: 2025,
+        orgaoId,
+        emConferencia: false,
+        dataInicio: new Date("2025-12-20"),
+        dataFim: new Date("2026-01-06"),
+      },
+    });
+    for (const data of ["2025-12-21", "2025-12-22", "2026-01-02"]) {
+      const { id: convocacaoId } = await prisma.convocacaoRecesso.create({
+        data: { recessoId: recesso, numeroPortaria: data, status: "PUBLICADA" },
+      });
+      await prisma.convocadoRecesso.create({
+        data: {
+          recessoId: recesso,
+          convocacaoId,
+          servidorId,
+          dataConvocacao: new Date(data),
+          minutosPrevistos: 120,
+          minutosTrabalhados: 60,
+          status: "ACEITO_SECAD",
+          escolha: "PECUNIA",
+        },
+      });
+    }
+    await prisma.homologacaoRecesso.create({
+      data: {
+        recessoId: recesso,
+        servidorId,
+        mesReferencia: 12,
+        status: "ACEITO_SECAD",
+      },
+    });
+    async function linha() {
+      const { linhas } = await carregar(prisma, recesso, orgaoId);
+      expect(linhas).toHaveLength(1);
+      return linhas[0];
+    }
+    const inicial = await linha();
+    expect(inicial.memoria.total).toBe(20000);
+    const dados = {
+      recesso,
+      itens: [inicial],
+      acao: "conferir",
+      validou: true,
+    };
+    ctx.permissoes = [permissao("consultar")];
+    ctx.orgaoIds = [orgaoId];
+    expect(await executarSepag(dados)).toHaveProperty("erro");
+    ctx.permissoes = perfil.permissoes.map((p) => p.permissao.codigo);
+    ctx.orgaoIds = [];
+    expect(await executarSepag(dados)).toHaveProperty("erro");
+    ctx.orgaoIds = [orgaoId];
+    expect(await executarSepag({ ...dados, validou: false })).toHaveProperty(
+      "erro",
+    );
+    expect(
+      await executarSepag({ ...dados, acao: "pendencia", motivo: "Checar" }),
+    ).toHaveProperty("ok");
+    expect(await executarSepag(dados)).toHaveProperty("erro");
+    expect(
+      await executarSepag({ ...dados, itens: [await linha()] }),
+    ).toHaveProperty("ok");
+    const folha = {
+      chave: "2026-01-15",
+      rubrica: 161094,
+      processo: "",
+      empenho: "",
+    };
+    const confirmar = {
+      ...dados,
+      acao: "confirmar",
+      folha,
+      itens: [await linha()],
+    };
+    ctx.base++;
+    expect(await executarSepag(confirmar)).toHaveProperty("erro");
+    ctx.base--;
+    const registro = {
+      matricula,
+      chave: folha.chave,
+      rubrica: 161094,
+      etapa: "Digitação",
+      sequencia: 1,
+      mes: null,
+      ano: null,
+      valor: 20000,
+    };
+    ctx.registros = [registro];
+    expect(await executarSepag(confirmar)).toHaveProperty("erro");
+    ctx.registros = [];
+    const respostas = await Promise.all([
+      executarSepag(confirmar),
+      executarSepag(confirmar),
+    ]);
+    expect(respostas.filter((r) => "ok" in r)).toHaveLength(1);
+    const lote = await linha();
+    expect(lote.estado).toBe("CONFIRMADO");
+    const exp = await executarSepag({
+      ...dados,
+      itens: [lote],
+      acao: "exportar",
+    });
+    if (!("linhas" in exp) || !exp.linhas) throw Error("Exportação bloqueada");
+    expect(tabelas(exp.linhas).Conferencia[1][5]).toBe(200);
+    expect(
+      await executarSepag({ ...dados, itens: [lote], acao: "conciliar" }),
+    ).toHaveProperty("ok");
+    expect((await linha()).estado).toBe("DIVERGENTE");
+    ctx.registros = [registro, { ...registro, etapa: "Ficha" }];
+    expect(
+      await executarSepag({
+        ...dados,
+        itens: [await linha()],
+        acao: "conciliar",
+      }),
+    ).toHaveProperty("ok");
+    ctx.base++;
+    const final = await linha();
+    expect(final.estado).toBe("CONCILIADO");
+    expect(final.alerta).toBeTruthy();
+    expect(final.memoria.base?.centavos).toBe(1000000);
+    expect(final.historico).toHaveLength(5);
+  },
+  30000,
+);

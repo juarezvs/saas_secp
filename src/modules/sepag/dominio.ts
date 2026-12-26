@@ -1,0 +1,131 @@
+import type { LinhaFolha } from "@/modules/recesso-forense/application/services/folha-recesso";
+
+export const estados = {
+  AGUARDANDO: "A conferir",
+  PENDENTE: "Pendência",
+  CONFERIDO: "Conferido",
+  CONFIRMADO: "Confirmado",
+  DIVERGENTE: "Divergência",
+  CONCILIADO: "Conciliado",
+};
+export type Estado = keyof typeof estados;
+export type Memoria = LinhaFolha & {
+  competencia: string;
+  percentual: number;
+  norma: string;
+  homologacao: string;
+  aceite: string;
+  revisao: string;
+};
+export type Folha = {
+  chave: string;
+  rubrica: number;
+  processo: string;
+  empenho: string;
+};
+export type Registro = {
+  matricula: string;
+  etapa: string;
+  chave: string;
+  rubrica: number;
+  valor: number | null;
+  sequencia: number;
+  ano: number | null;
+  mes: number | null;
+};
+export type Resultado = {
+  mensagem: string;
+  registros: Registro[];
+  ok: boolean;
+};
+export type Linha = {
+  id: string;
+  estado: Estado;
+  versao: number;
+  resumo: string;
+  memoria: Memoria;
+  alerta: string;
+  lote: string | null;
+  folha: Folha | null;
+  historico: {
+    autor: string;
+    data: string;
+    estado: Estado;
+    motivo: string | null;
+    resultado: Resultado | null;
+  }[];
+};
+export type Acao =
+  | "conferir"
+  | "pendencia"
+  | "confirmar"
+  | "conciliar"
+  | "exportar";
+export const permissao = (acao: Acao | "consultar") =>
+  "sepag:" + (acao === "pendencia" ? "conferir" : acao) + ":seccional";
+export const origem = (m: Memoria) =>
+  m.base?.rubricas.some((r) => r.codigo === 990089);
+export function bloqueio(m: Memoria) {
+  if (!m.base || m.base.competencia !== m.competencia || m.base.centavos <= 0)
+    return "Base SARH ausente ou inconsistente";
+  if (
+    !Number.isSafeInteger(m.total) ||
+    !m.total ||
+    m.total < 0 ||
+    m.dias.some((d) => d.minutos <= 0)
+  )
+    return "Verifique os dias sem horas válidas";
+  if (new Set(m.dias.map((d) => d.data)).size !== m.dias.length)
+    return "Data repetida em convocações";
+  return "";
+}
+export function permitido(a: Acao, l: Linha) {
+  if (a === "exportar")
+    return !!l.lote && !l.alerta && l.estado !== "DIVERGENTE";
+  if (a === "conciliar") return !!l.lote;
+  if (l.lote) return false;
+  if (a === "pendencia") return true;
+  return (
+    !l.alerta &&
+    (a === "confirmar" ? l.estado === "CONFERIDO" : l.estado !== "CONFERIDO")
+  );
+}
+export function rubrica(competencia: string, chave: string) {
+  if (!chave || chave.slice(0, 7) < competencia) return 0;
+  return chave.slice(0, 4) === competencia.slice(0, 4) ? 114050 : 161094;
+}
+export function comparar(
+  m: Memoria,
+  f: Folha,
+  registros: Registro[],
+): Resultado {
+  const resposta = (mensagem: string, ok = false) => ({
+    mensagem,
+    registros,
+    ok,
+  });
+  if (!registros.length) return resposta("Sem lançamento no SARH");
+  if (registros.some((r) => r.chave !== f.chave))
+    return resposta("Possível duplicidade em outra folha de recesso");
+  if (
+    registros.some(
+      (r) =>
+        r.rubrica !== f.rubrica ||
+        r.matricula !== m.matricula.trim().toUpperCase() ||
+        (r.ano != null && r.ano !== +m.competencia.slice(0, 4)) ||
+        (r.mes != null && r.mes !== +m.competencia.slice(5)),
+    )
+  )
+    return resposta("Referência ou rubrica incompatível");
+  const digitado = registros.filter((r) => r.etapa === "Digitação");
+  const ficha = registros.filter((r) => r.etapa === "Ficha");
+  if (digitado.length > 1 || ficha.length > 1)
+    return resposta("Múltiplos lançamentos para a matrícula");
+  if (registros.some((r) => r.valor !== m.total))
+    return resposta("Valor divergente");
+  if (!digitado.length || !ficha.length)
+    return resposta("Falta digitação ou ficha financeira");
+  if (digitado[0].sequencia !== ficha[0].sequencia)
+    return resposta("Sequenciais diferentes");
+  return resposta("Digitação e ficha financeira conferem", true);
+}
