@@ -351,7 +351,7 @@ export function ConvocadoRecessoForm({
       <input type="hidden" name="servidorId" value={servidorId} />
 
       <div
-        id={`convocado-form-${convocacaoId}`}
+        id={servidorIdInicial ? undefined : `convocado-form-${convocacaoId}`}
         className="flex scroll-mt-24 flex-col gap-3 md:flex-row md:items-start md:justify-between"
       >
         <div>
