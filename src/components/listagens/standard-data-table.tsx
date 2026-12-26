@@ -28,7 +28,9 @@ function StandardDataTableContent({ columns, rows, emptyMessage, podeEditar = fa
   const defs = useMemo<ColumnDef<StandardDataTableRow>[]>(() => [
     { id: "selection", enableSorting: false, header: () => <DataTableHeaderCheckbox ids={rows.map((row) => row.id)} />, cell: ({ row }) => <DataTableRowCheckbox id={row.original.id} label={`Selecionar ${row.original.label}`} /> },
     ...columns.map((column): ColumnDef<StandardDataTableRow> => ({ id: column.key, accessorFn: (row) => row.cells[column.key]?.value ?? "", header: column.label, cell: ({ row }) => <Cell cell={row.original.cells[column.key]} />, meta: column.className })),
-    { id: "actions", enableSorting: false, header: () => <span className="sr-only">Acoes</span>, cell: ({ row }) => <RowActions row={row.original} podeEditar={podeEditar} /> },
+    ...rows.some((row) => row.visualizarHref || (podeEditar && row.editarHref) || row.actionItems)
+      ? [{ id: "actions", enableSorting: false, header: () => <span className="sr-only">Acoes</span>, cell: ({ row }) => <RowActions row={row.original} podeEditar={podeEditar} /> } satisfies ColumnDef<StandardDataTableRow>]
+      : [],
   ], [columns, podeEditar, rows]);
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({ data: rows, columns: defs, state: { sorting }, onSortingChange: setSorting, getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel() });

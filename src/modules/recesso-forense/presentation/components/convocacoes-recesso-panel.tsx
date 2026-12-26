@@ -276,7 +276,7 @@ export function ConvocacoesRecessoPanel({
     />
   );
   return (
-    <div className="space-y-6" onClickCapture={navegar}>
+    <div className="space-y-3" onClickCapture={navegar}>
       {janela === "portarias" && botaoPortarias}
       {recesso.emConferencia && <AvisoConferencia />}
       {alterarChefiaDe && escala.length > 0 && (
@@ -400,8 +400,11 @@ export function ConvocacoesRecessoPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <h2 className="font-extrabold text-[#002f6c] dark:text-blue-200">
-              Servidores Convocados no Recesso ·{" "}
-              <span aria-live="polite">
+              Servidores convocados{" "}
+              <span
+                aria-live="polite"
+                className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-[#007a33]"
+              >
                 {busca.trim() ? filtrados.length + " de " : ""}
                 {resumo.length}
               </span>
@@ -422,6 +425,15 @@ export function ConvocacoesRecessoPanel({
               />
             </label>
             <div className="flex flex-wrap gap-2">
+              {busca && (
+                <button
+                  type="button"
+                  onClick={() => setBusca("")}
+                  className="rounded-xl border px-3 py-2 text-xs font-semibold"
+                >
+                  Limpar busca
+                </button>
+              )}
               {botaoPortarias}
               {podeGerenciarConvocados && publicadas.length > 0 && (
                 <Link
@@ -431,7 +443,7 @@ export function ConvocacoesRecessoPanel({
                     recesso.id +
                     "/convocacoes?lote=1#nova-convocacao"
                   }
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#002f6c] px-3 py-2 text-xs font-bold text-white"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#007a33] px-3 py-2 text-xs font-bold text-white"
                 >
                   <UserPlus size={16} /> Convocar servidor
                 </Link>
@@ -609,7 +621,9 @@ export function ConvocacoesRecessoPanel({
               {" "}
               {resumo.length
                 ? "Nenhum convocado encontrado. Confira o nome ou a matrícula."
-                : "Nenhum servidor convocado neste recesso."}
+                : !publicadas.length && podeEditarPortaria
+                  ? "Cadastre uma portaria e publique-a para convocar servidores."
+                  : "Nenhum servidor convocado neste recesso."}
             </p>
           )}
         </section>

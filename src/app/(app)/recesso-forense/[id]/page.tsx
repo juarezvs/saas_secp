@@ -43,17 +43,6 @@ export default async function RecessoDetalhePage({
 
   return (
     <RecessoDetalhe
-      podeVerFolha={
-        !escopoRecesso.restrito &&
-        permissao.permissoes.some((v) =>
-          [
-            "recesso:relatorio:global",
-            "recesso:relatorio:seccional",
-            "recesso:gerenciar:global",
-            "recesso:gerenciar:seccional",
-          ].includes(v),
-        )
-      }
       podeLiberar={
         !escopoRecesso.restrito &&
         permissao.permissoes.some((v) =>

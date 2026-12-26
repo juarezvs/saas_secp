@@ -2,8 +2,6 @@ import { AvisoConferencia } from "./aviso-conferencia";
 import Link from "next/link";
 import { CalendarRange, FileCheck2, Users } from "lucide-react";
 
-import { Breadcrumb } from "@/components/layout/breadcrumb";
-import { PageHeader } from "@/components/layout/page-header";
 import {
   formatarDataRecesso,
   formatarPeriodoRecesso,
@@ -18,7 +16,6 @@ import { ExcluirRecessoForenseButton } from "./excluir-recesso-forense-button";
 import { RecessoStatusBadge } from "./recesso-status-badge";
 
 type RecessoDetalheProps = {
-  podeVerFolha?: boolean;
   podeLiberar: boolean;
   recesso: {
     emConferencia: boolean;
@@ -116,7 +113,6 @@ function statusConsolidado(statuses: string[]) {
 }
 
 export function RecessoDetalhe({
-  podeVerFolha,
   podeLiberar,
   recesso,
   visualizacaoRestrita = false,
@@ -128,88 +124,46 @@ export function RecessoDetalhe({
   const podeGerenciarRecesso = !visualizacaoRestrita && podeLiberar;
 
   return (
-    <div className="space-y-6">
-      <Breadcrumb
-        items={[
-          { label: "Recesso forense", href: "/recesso-forense" },
-          { label: String(recesso.ano) },
-        ]}
-      />
-
-      <PageHeader
-        icon={CalendarRange}
-        titulo={`Recesso ${recesso.ano}`}
-        descricao={formatarPeriodoRecesso(recesso.dataInicio, recesso.dataFim)}
-        artigo="Modulo proprio"
-        regraTitulo="Fechamento separado"
-        regraDescricao="Dezembro e janeiro devem ser fechados separadamente pelo servidor antes da homologacao."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {(podeGerenciarRecesso || podeAcessarGestao) && (
-              <Link
-                className="rounded-md border px-4 py-2 text-sm font-semibold hover:bg-[var(--muted)]"
-                href={`/recesso-forense/${recesso.id}/convocacoes`}
-              >
-                Convocacoes
-              </Link>
+    <div className="space-y-3">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-[var(--card)] p-4">
+        <div>
+          <h2 className="font-bold text-[#002f6c] dark:text-blue-200">
+            Dados e liberação
+          </h2>
+          <p className="text-xs text-[var(--muted-foreground)]">
+            {formatarPeriodoRecesso(recesso.dataInicio, recesso.dataFim)} ·
+            Dezembro e janeiro têm fechamentos separados.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {podeGerenciarRecesso &&
+            !recesso.emConferencia &&
+            recesso.status !== "FECHADO" &&
+            recesso.convocados.every((d) =>
+              ["CANCELADO", "ACEITO_SECAD"].includes(d.status),
+            ) && (
+              <form action={fecharRecessoForenseAction}>
+                <input type="hidden" name="recessoId" value={recesso.id} />
+                <button
+                  type="submit"
+                  className="rounded-md bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
+                >
+                  Fechar recesso
+                </button>
+              </form>
             )}
-            <Link
-              className="rounded-md border px-4 py-2 text-sm font-semibold hover:bg-[var(--muted)]"
-              href={`/recesso-forense/${recesso.id}/espelho`}
-            >
-              Espelho
-            </Link>
-            <Link
-              className="rounded-md border px-4 py-2 text-sm font-semibold"
-              href={`/recesso-forense/${recesso.id}/acompanhamento`}
-            >
-              Acompanhamento do Recesso Forense
-            </Link>
-            {(podeGerenciarRecesso || visualizacaoChefia) && (
-              <Link
-                className="rounded-md border px-4 py-2 text-sm font-semibold hover:bg-[var(--muted)]"
-                href={`/recesso-forense/${recesso.id}/homologacao`}
-              >
-                Homologacao
-              </Link>
+          {podeGerenciarRecesso &&
+            !recesso.convocados.length &&
+            !recesso.homologacoes.length &&
+            recesso.status !== "FECHADO" && (
+              <ExcluirRecessoForenseButton
+                action={excluirRecessoForenseAction}
+                recessoId={recesso.id}
+                ano={recesso.ano}
+              />
             )}
-            {podeVerFolha && (
-              <Link
-                className="rounded-md border px-4 py-2 text-sm font-semibold"
-                href={"/recesso-forense/" + recesso.id + "/folha"}
-              >
-                Folha SEPAG / SECAP
-              </Link>
-            )}
-            {podeGerenciarRecesso &&
-              !recesso.emConferencia &&
-              recesso.status !== "FECHADO" &&
-              recesso.convocados.every((d) =>
-                ["CANCELADO", "ACEITO_SECAD"].includes(d.status),
-              ) && (
-                <form action={fecharRecessoForenseAction}>
-                  <input type="hidden" name="recessoId" value={recesso.id} />
-                  <button
-                    type="submit"
-                    className="rounded-md bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
-                  >
-                    Fechar recesso
-                  </button>
-                </form>
-              )}
-            {podeGerenciarRecesso &&
-              !recesso.convocados.length &&
-              !recesso.homologacoes.length &&
-              recesso.status !== "FECHADO" && (
-                <ExcluirRecessoForenseButton
-                  action={excluirRecessoForenseAction}
-                  recessoId={recesso.id}
-                  ano={recesso.ano}
-                />
-              )}
-          </div>
-        }
-      />
+        </div>
+      </section>
 
       {recesso.emConferencia && (
         <>

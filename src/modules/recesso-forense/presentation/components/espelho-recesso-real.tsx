@@ -72,15 +72,44 @@ export function EspelhoRecessoReal({
   homologacoes,
 }: RecessoEspelhoRealProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {recesso.emConferencia && <AvisoConferencia />}
       <section className="rounded-xl border bg-[var(--card)] p-5 shadow-sm">
-        <h2 className="text-lg font-bold">Espelho do recesso</h2>
+        <h2 className="text-lg font-bold text-[#002f6c] dark:text-blue-200">
+          Espelho do recesso
+        </h2>
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">
           {nomeServidor(servidor)} · {servidor.matricula} ·{" "}
           {servidor.cargo?.descricao} · {servidor.lotacoes?.[0]?.unidade.sigla}{" "}
           - {formatarPeriodoRecesso(recesso.dataInicio, recesso.dataFim)}
         </p>
+        <nav
+          aria-label="Ir para o período"
+          className="mt-3 flex flex-wrap items-center gap-2"
+        >
+          {[12, 1].map((m) => {
+            const periodo = dias.filter(
+              (d) => d.dataReferencia.getUTCMonth() + 1 === m,
+            );
+            if (!periodo.length) return null;
+            const total = periodo.filter((d) => d.convocado).length;
+            return (
+              <a
+                key={m}
+                href={"#mes-" + m}
+                className="inline-flex min-h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold hover:bg-[var(--muted)]"
+              >
+                {m === 12 ? "Dezembro" : "Janeiro"} · {total}{" "}
+                {total === 1 ? "dia convocado" : "dias convocados"}
+              </a>
+            );
+          })}
+          {!somenteLeitura && (
+            <span className="text-xs text-[var(--muted-foreground)]">
+              Confira e envie cada mês separadamente.
+            </span>
+          )}
+        </nav>
       </section>
 
       {[12, 1].map((m) => {
@@ -117,7 +146,7 @@ export function EspelhoRecessoReal({
           <section
             id={"mes-" + m}
             key={m}
-            className="overflow-hidden rounded-xl border bg-[var(--card)] shadow-sm"
+            className="scroll-mt-24 overflow-hidden rounded-xl border bg-[var(--card)] shadow-sm"
           >
             <header className="space-y-1 p-4">
               <h3 className="font-bold">

@@ -103,6 +103,51 @@ it("estima apenas a pecúnia limitada usando percentual, divisor e vigência do 
   ).toBe(0);
 });
 
+it("soma remuneração de origem, VPI e função uma vez e rejeita bases ambíguas", async () => {
+  const casos = [
+    [990089],
+    [990089, 990090],
+    [990090],
+    [990089, 990089],
+    [990089, 111100],
+    [],
+  ];
+  const grupos = new Map(
+    casos.map((_, i) => [
+      String(i),
+      [{
+        dataConvocacao: new Date("2026-12-20"),
+        servidor: { orgaoId: "o", matricula: "AM" + i },
+      }],
+    ]),
+  );
+  remuneracao.mockReset().mockResolvedValueOnce(
+    casos.flatMap((codigos, i) =>
+      codigos.map((codigo) => ({
+        matricula: "AM" + i,
+        codigo,
+        valor: codigo === 990089 ? 3000.01 : 50,
+        descricao: "SARH",
+        folha: "ORDINÁRIA",
+      })),
+    ),
+  );
+  funcoes.mockResolvedValueOnce(
+    casos.map((_, i) => ({
+      matricula: "AM" + i,
+      categoria: "FC-04",
+      referencia: "20/12/2026",
+      opcao: 2000.02,
+      codigo: 111124,
+    })),
+  );
+  const bases = await basesPrevisao("o", grupos);
+  expect(bases.get("0")?.centavos).toBe(500003);
+  expect(bases.get("0")?.descricao).toContain("Conferir");
+  expect(bases.get("1")?.centavos).toBe(505003);
+  for (const chave of ["2", "3", "4", "5"]) expect(bases.get(chave)).toBeNull();
+});
+
 it("agrupa por competência e não aceita função isolada como base salarial", async () => {
   remuneracao.mockReset();
   funcoes.mockResolvedValueOnce([

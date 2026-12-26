@@ -14,6 +14,10 @@ import {
   FileText,
   Pencil,
   Download,
+  Eye,
+  ListChecks,
+  ClipboardCheck,
+  Wallet,
 } from "lucide-react";
 import { ExcluirRecessoForenseButton } from "./excluir-recesso-forense-button";
 import { excluirRecessoForenseAction } from "../../application/actions/recesso-forense.actions";
@@ -122,6 +126,29 @@ export function GradeRecessos({
       onTouchStart: carregar,
     };
   }
+  function limpar() {
+    setQ("");
+    setEstado("");
+    setPagina(1);
+    setMarcados([]);
+  }
+  function destino(icone: React.ReactNode, texto: string, sufixo?: string) {
+    return unico ? (
+      <Link
+        className={btn}
+        prefetch={false}
+        href={sufixo ? base + unico.id + sufixo : abrir(unico.id)}
+      >
+        {icone}
+        {texto}
+      </Link>
+    ) : (
+      <button className={btn} type="button" disabled>
+        {icone}
+        {texto}
+      </button>
+    );
+  }
   function marcar(id: string) {
     setMarcados((atual) =>
       atual.includes(id) ? atual.filter((v) => v !== id) : [...atual, id],
@@ -155,16 +182,16 @@ export function GradeRecessos({
         if (e.key === "Escape") setTela(false);
       }}
     >
-      <header className="space-y-4 p-5">
+      <header className="space-y-3 p-4">
         <div>
-          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-black tracking-tight text-[#002f6c] dark:text-blue-200">
+          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold tracking-tight text-[#002f6c] dark:text-blue-200">
             Recessos Forenses{" "}
-            <span className="rounded-full bg-blue-50 px-3 py-1 text-xs text-blue-900">
-              {lista.length} registro(s)
+            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs text-[#007a33]">
+              {lista.length} {lista.length === 1 ? "registro" : "registros"}
             </span>
           </h1>
           <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            Períodos de recesso forense (20/12 a 06/01) e status de fechamento.
+            Marque um recesso para acessar as ações ou abra o período pelo ano.
           </p>
         </div>
         <form
@@ -199,6 +226,11 @@ export function GradeRecessos({
             <SlidersHorizontal size={15} />
             Filtros{estado ? " (1)" : ""}
           </button>
+          {(estado || q) && (
+            <button type="button" className={btn} onClick={limpar}>
+              Limpar filtros
+            </button>
+          )}
           {filtros && (
             <select
               className={btn}
@@ -290,6 +322,20 @@ export function GradeRecessos({
               </button>
             </>
           )}
+          {destino(<Eye size={15} />, "Abrir")}
+          {acompanhar &&
+            destino(
+              <ListChecks size={15} />,
+              "Acompanhamento",
+              "/acompanhamento",
+            )}
+          {homologar &&
+            destino(
+              <ClipboardCheck size={15} />,
+              "Homologação",
+              "/homologacao",
+            )}
+          {folha && destino(<Wallet size={15} />, "Folha", "/folha")}
           <button className={btn} disabled={!selecao.length} onClick={exportar}>
             <Download size={14} />
             Exportar CSV
@@ -309,7 +355,13 @@ export function GradeRecessos({
         </div>
       </header>
       <div className="flex flex-wrap items-center gap-3 border-y bg-[var(--muted)] px-5 py-3 text-xs">
-        <strong>{selecao.length} selecionado(s)</strong>
+        <strong role="status">
+          {unico
+            ? `Recesso ${unico.ano} · ${unico.orgao}`
+            : selecao.length
+              ? `${selecao.length} selecionados · Selecione apenas um para abrir`
+              : "Nenhum recesso selecionado"}
+        </strong>
         <button
           disabled={!selecao.length}
           className="underline disabled:opacity-40"
@@ -383,7 +435,16 @@ export function GradeRecessos({
                 />
               </th>
               {colunas.map(([k, label]) => (
-                <th key={k}>
+                <th
+                  key={k}
+                  aria-sort={
+                    k === ordem
+                      ? desc
+                        ? "descending"
+                        : "ascending"
+                      : undefined
+                  }
+                >
                   <button
                     className="uppercase"
                     onClick={() => {
@@ -396,7 +457,6 @@ export function GradeRecessos({
                   </button>
                 </th>
               ))}
-              <th>AÇÕES</th>
             </tr>
           </thead>
           <tbody>
@@ -407,6 +467,7 @@ export function GradeRecessos({
                   "cursor-pointer border-t hover:bg-[var(--muted)] " +
                   (marcados.includes(r.id) ? "bg-blue-50 dark:bg-blue-950" : "")
                 }
+                aria-selected={marcados.includes(r.id)}
                 onClick={() => marcar(r.id)}
               >
                 <td>
@@ -433,34 +494,6 @@ export function GradeRecessos({
                   </span>
                 </td>
                 <td>{r.obs || "—"}</td>
-                <td onClick={(e) => e.stopPropagation()}>
-                  <div className="flex flex-wrap gap-2 font-semibold text-blue-900 dark:text-blue-200">
-                    <Link href={abrir(r.id)}>Abrir</Link>
-                    {gestor && (
-                      <Link href={cadastro + "editar=" + r.id}>Editar</Link>
-                    )}
-                    {acompanhar && (
-                      <Link href={base + r.id + "/acompanhamento"}>
-                        Acompanhamento
-                      </Link>
-                    )}
-                    {homologar && (
-                      <Link href={base + r.id + "/homologacao"}>
-                        Homologação
-                      </Link>
-                    )}
-                    {folha && (
-                      <Link
-                        onMouseEnter={() =>
-                          router.prefetch?.(base + r.id + "/folha")
-                        }
-                        href={base + r.id + "/folha"}
-                      >
-                        Folha
-                      </Link>
-                    )}
-                  </div>
-                </td>
               </tr>
             ))}
           </tbody>

@@ -338,32 +338,34 @@ export async function AcompanhamentoRecesso({
       if (h && !recesso.emConferencia)
         deliberacoes.push({
           id: h.id,
-          servidor,
+          nome: nomeServidor(servidor),
+          matricula: servidor.matricula,
+          demonstrativo: conteudo,
           mesReferencia: mes,
           status: h.status,
           totalDiasConvocados: h.totalDiasConvocados,
           diasPecunia: h.diasPecunia,
           diasFolga: h.diasFolga,
           minutosTrabalhados: h.minutosTrabalhados,
-          referencia: key,
           podeHomologar: podeHomologar && h.status === "PENDENTE",
           podeAceitarSecad:
             geral &&
             h.status === "HOMOLOGADO" &&
             p.permissoes.includes("recesso:aceitar:seccional"),
         });
-      linhas.push(
-        <article
-          key={key}
-          id={"periodo-" + key}
-          className="scroll-mt-20 space-y-4 rounded-xl border bg-[var(--card)] p-5 shadow-sm"
-        >
-          <h2 className="font-bold text-lg">
-            {nomeServidor(servidor)} · {servidor.matricula}
-          </h2>
-          {conteudo}
-        </article>,
-      );
+      if (recesso.emConferencia)
+        linhas.push(
+          <article
+            key={key}
+            id={"periodo-" + key}
+            className="scroll-mt-20 space-y-4 rounded-xl border bg-[var(--card)] p-5 shadow-sm"
+          >
+            <h2 className="font-bold text-lg">
+              {nomeServidor(servidor)} · {servidor.matricula}
+            </h2>
+            {conteudo}
+          </article>,
+        );
     } else {
       const cartao = cartoes.get(servidor.id) ?? {
         servidor,
@@ -379,20 +381,20 @@ export async function AcompanhamentoRecesso({
     }
   }
   return (
-    <main className="space-y-5">
-      <div className="flex justify-between items-center gap-3">
+    <div className="space-y-3">
+      <div className="flex flex-wrap justify-between items-center gap-2">
         <h2 className="text-lg font-extrabold text-[#002f6c] dark:text-blue-200">
           {homologar
-            ? "Homologação da chefia e autorização da SECAD"
+            ? "Análise por período"
             : "Acompanhamento do Recesso Forense"}
         </h2>
         <AtualizacaoRecesso />
       </div>
       {recesso.emConferencia && <AvisoConferencia />}
-      <p className="text-sm">
+      <p className="text-xs text-[var(--muted-foreground)]">
         {homologar
-          ? "Apuração do ponto atualizada a cada 30 segundos."
-          : "Selecione uma competência para ver o demonstrativo. O relógio atualiza a cada segundo e novas marcações são consultadas a cada 30 segundos."}{" "}
+          ? "Confira o demonstrativo antes de decidir. Atualização a cada 30 segundos."
+          : "Selecione o mês para abrir o demonstrativo. Novas marcações a cada 30 segundos."}{" "}
         Somente dias convocados com trabalho registrado geram compensação, até o
         limite diário.
       </p>
@@ -410,11 +412,11 @@ export async function AcompanhamentoRecesso({
             periodos: { 12: meses.get(12), 1: meses.get(1) },
           }))}
         />
-      ) : linhas.length ? (
+      ) : deliberacoes.length ? null : linhas.length ? (
         linhas
       ) : (
         <p>Nenhuma competência disponível neste perfil.</p>
       )}
-    </main>
+    </div>
   );
 }

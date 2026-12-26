@@ -1,4 +1,5 @@
 "use client";
+import { Download } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
 import {
   filtrarFolha,
@@ -35,13 +36,19 @@ export function FolhaRecesso({
   const [resposta, receber] = useState<{
     consulta: ConsultaBases;
     bases: Map<string, BaseFolha | null>;
+    falha?: boolean;
   }>();
   useEffect(() => {
     if (!consulta) return;
     let ativo = true;
-    consulta.then((bases) => {
-      if (ativo) receber({ consulta, bases });
-    });
+    consulta.then(
+      (bases) => {
+        if (ativo) receber({ consulta, bases });
+      },
+      () => {
+        if (ativo) receber({ consulta, bases: new Map(), falha: true });
+      },
+    );
     return () => {
       ativo = false;
     };
@@ -66,6 +73,7 @@ export function FolhaRecesso({
     [busca, setBusca] = useState("");
   const [aceitos, setAceitos] = useState(!conferencia),
     [previsto, setPrevisto] = useState(false);
+  const [exportando, setExportando] = useState("");
   const [erro, setErro] = useState("");
   const simulacao = conferencia || !aceitos || previsto;
   const linhas = useMemo(
@@ -91,10 +99,13 @@ export function FolhaRecesso({
   const indisponivel =
     carregando || !linhas.length || (!simulacao && !!incompletos.length);
   async function baixar(formato: string) {
+    if (exportando || indisponivel) return;
+    setExportando(formato);
     setErro("");
     try {
-      const { exportarFolha } =
-        await import("../../application/services/exportar-folha");
+      const { exportarFolha } = await import(
+        "../../application/services/exportar-folha"
+      );
       await exportarFolha(
         formato,
         linhas,
@@ -112,11 +123,22 @@ export function FolhaRecesso({
       );
     } catch {
       setErro("Não foi possível gerar o arquivo. Tente novamente.");
+    } finally {
+      setExportando("");
     }
   }
-  const campo = "rounded-md border bg-[var(--card)] p-2 text-sm";
+  const campo =
+    "h-9 max-w-full rounded-xl border bg-[var(--card)] px-3 text-xs";
   return (
     <>
+      {resposta?.falha && resposta.consulta === consulta && (
+        <p
+          role="alert"
+          className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950"
+        >
+          Falha ao consultar o SARH. Use Atualizar para tentar novamente.
+        </p>
+      )}
       {carregando && (
         <p role="status" className="text-sm font-semibold">
           Consultando rubricas do SARH… Os filtros e as folgas já estão
@@ -126,10 +148,10 @@ export function FolhaRecesso({
       <h2 className="text-lg font-extrabold text-[#002f6c] dark:text-blue-200">
         Consolidação do recesso · {financeiro ? "SEPAG / SECAP" : "SECAP"}
       </h2>
-      <p>
+      <p className="text-xs text-[var(--muted-foreground)]">
         {orgao} · {ano}/{ano + 1} · {norma}
       </p>
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-[var(--card)] p-3 text-xs">
         <input
           type="search"
           aria-label="Localizar servidor"
@@ -169,16 +191,40 @@ export function FolhaRecesso({
             </label>
           </>
         )}
-        {["pdf", "xlsx", "csv"].map((f) => (
+        {mes || busca || previsto || aceitos !== !conferencia ? (
           <button
-            key={f}
-            className={campo + " font-semibold disabled:opacity-40"}
-            disabled={indisponivel}
-            onClick={() => baixar(f)}
+            type="button"
+            className={campo + " font-semibold"}
+            onClick={() => {
+              setMes(0);
+              setBusca("");
+              setPrevisto(false);
+              setAceitos(!conferencia);
+            }}
           >
-            Exportar {f.toUpperCase()}
+            Limpar filtros
           </button>
-        ))}
+        ) : null}
+        <div
+          className="flex w-full flex-wrap gap-2 border-t pt-2"
+          role="group"
+          aria-label="Exportar relatório"
+        >
+          {["pdf", "xlsx", "csv"].map((f) => (
+            <button
+              key={f}
+              className={
+                campo +
+                " inline-flex items-center gap-2 font-semibold hover:bg-[var(--muted)] disabled:opacity-40"
+              }
+              disabled={indisponivel || !!exportando}
+              onClick={() => baixar(f)}
+            >
+              <Download size={14} aria-hidden />
+              {exportando === f ? "Gerando…" : "Exportar " + f.toUpperCase()}
+            </button>
+          ))}
+        </div>
       </div>
       {erro && <p role="alert">{erro}</p>}
       <p
@@ -193,12 +239,18 @@ export function FolhaRecesso({
           : "Relatório oficial · Apenas competências autorizadas pela SECAD."}
       </p>
       {financeiro && (
-        <p className="text-sm">
-          Pecúnia diária = base SARH 114050 com FC/CJ × minutos computados ×{" "}
-          {((100 + percentual) / 100).toLocaleString("pt-BR")} ÷ 12.000. Divisor
-          de 200 horas e adicional de {percentual}%. Rubrica HE_RECESSO_
-          {percentual}.
-        </p>
+        <details className="text-xs">
+          <summary className="cursor-pointer font-semibold">
+            Como a pecúnia é calculada?
+          </summary>
+          <p className="mt-2">
+            Pecúnia diária = base SARH 114050 com FC/CJ × minutos computados ×{" "}
+            {((100 + percentual) / 100).toLocaleString("pt-BR")} ÷ 12.000.
+            Divisor de 200 horas e adicional de {percentual}%. Rubrica
+            HE_RECESSO_
+            {percentual}.
+          </p>
+        </details>
       )}
       {!carregando && incompletos.length > 0 && (
         <p role="alert">
@@ -206,7 +258,7 @@ export function FolhaRecesso({
           pendente. Confira os dados antes da exportação oficial.
         </p>
       )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {[
           ["Servidores", linhas.length],
           [
@@ -234,7 +286,7 @@ export function FolhaRecesso({
             className="rounded-2xl border bg-[var(--card)] p-4 shadow-sm"
           >
             <p className="text-sm">{k}</p>
-            <strong className="text-2xl font-black text-[#002f6c] dark:text-blue-200">
+            <strong className="text-lg font-bold break-words text-[#002f6c] dark:text-blue-200">
               {v}
             </strong>
           </div>
@@ -247,7 +299,7 @@ export function FolhaRecesso({
         <section className="overflow-hidden rounded-2xl border bg-[var(--card)] shadow-sm">
           <header className="p-4">
             <h2 className="font-extrabold text-[#002f6c] dark:text-blue-200">
-              Consolidação por servidor — Valores a lançar e folgas
+              Valores e folgas por servidor
             </h2>
             <p className="text-xs text-[var(--muted-foreground)]">
               Abra a memória de cálculo para conferir os períodos e os
