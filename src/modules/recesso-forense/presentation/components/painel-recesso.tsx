@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
 import {
   ArrowRight,
-  Lightbulb,
+  ListChecks,
   RefreshCw,
   Plus,
   Pencil,
@@ -109,84 +109,91 @@ export function PainelRecesso(p: Props) {
           : "Autorizados pela SECAD",
     },
   ];
-  const visiveis = tabs.filter((t) => t.ok).length;
+  const ativa = tabs.find((t) => t.ok && path === base + "/" + t.url);
+  const acompanhamento = path === base + "/acompanhamento";
   const proximo = !p.portarias
-    ? [
-        "1",
-        "Cadastre a portaria original",
-        "Registre o ato de convocação antes de escolher os servidores.",
-        "Ver convocações",
-        "/convocacoes#portaria",
-      ]
+    ? {
+        titulo: "Cadastre a portaria original",
+        ajuda: "Registre o ato de convocação antes de escolher os servidores.",
+        acao: "Ver convocações",
+        rota: "/convocacoes#portaria",
+      }
     : !p.servidores
-      ? [
-          "1",
-          "Convoque os servidores",
-          "Indique as datas, a modalidade e a chefia de cada período.",
-          "Convocar servidor",
-          "/convocacoes?lote=1#nova-convocacao",
-        ]
+      ? {
+          titulo: "Convoque os servidores",
+          ajuda: "Indique as datas, a modalidade e a chefia de cada período.",
+          acao: "Convocar servidor",
+          rota: "/convocacoes?lote=1#nova-convocacao",
+        }
       : p.conferencia
-        ? [
-            "2",
-            "Confira o espelho dos convocados",
-            "O fechamento está bloqueado até a liberação do recesso.",
-            "Inspecionar espelho",
-            "/espelho",
-          ]
+        ? {
+            titulo: "Confira o espelho dos convocados",
+            ajuda: "O fechamento está bloqueado até a liberação do recesso.",
+            acao: "Inspecionar espelho",
+            rota: "/espelho",
+          }
         : p.concluido
-          ? [
-              "4",
-              "Competências autorizadas pela SECAD",
-              "Confira os valores e as folgas antes de exportar o relatório.",
-              "Abrir fechamento",
-              "/folha",
-            ]
+          ? {
+              titulo: "Competências autorizadas pela SECAD",
+              ajuda:
+                "Confira os valores e as folgas antes de exportar o relatório.",
+              acao: "Abrir fechamento",
+              rota: "/folha",
+            }
           : p.pendentes
-            ? [
-                "3",
-                "Há períodos em análise",
-                "Cada período autorizado já fica disponível para a SEPAG.",
-                "Ver períodos enviados",
-                "/homologacao",
-              ]
-            : [
-                "2",
-                "Acompanhe o fechamento dos períodos",
-                "Dezembro e janeiro são enviados separadamente.",
-                "Ver acompanhamento",
-                "/acompanhamento",
-              ];
+            ? {
+                titulo: "Há períodos em análise",
+                ajuda:
+                  "Cada período autorizado já fica disponível para a SEPAG.",
+                acao: "Ver períodos enviados",
+                rota: "/homologacao",
+              }
+            : {
+                titulo: "Acompanhe o fechamento dos períodos",
+                ajuda: "Dezembro e janeiro são enviados separadamente.",
+                acao: "Ver acompanhamento",
+                rota: "/acompanhamento",
+              };
   const btn =
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:bg-[var(--muted)]";
+    "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border bg-[var(--card)] px-3 text-xs font-semibold hover:bg-[var(--muted)] disabled:opacity-50";
   return (
-    <div className="space-y-3">
-      <header className="space-y-4 rounded-2xl border bg-[var(--card)] p-5 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-wide text-[#002f6c] dark:text-blue-200">
-          <Link
-            href="/cadastros/recessos-forenses"
-            className="inline-flex items-center gap-2 hover:underline"
-          >
-            <CalendarRange size={16} /> Recessos forenses · {rec.sigla}
-          </Link>
-          <span className="rounded-full bg-blue-50 px-3 py-1 text-blue-900">
-            Recesso {rec.ano}/{rec.ano + 1} · 20/12 a 06/01
-          </span>
-          <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">
-            {p.status.replaceAll("_", " ")}
-          </span>
-        </div>
+    <header className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-black tracking-tight text-[#002f6c] sm:text-2xl dark:text-blue-200">
-            Recesso Forense — Gestão Completa & Consolidação para Folha
-          </h1>
-          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            Dezembro (20/12 a 31/12) e janeiro (01/01 a 06/01) têm fechamento,
-            homologação e autorização independentes.
-          </p>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--muted-foreground)]">
+            <Link className="hover:underline" href="/recesso-forense?grade=1">
+              Recessos forenses
+            </Link>
+            <ChevronRight size={13} aria-hidden />
+            {rec.sigla} · {rec.ano}/{rec.ano + 1}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-[#002f6c] dark:text-blue-200">
+              <CalendarRange size={23} aria-hidden /> Recesso forense
+            </h1>
+            <span
+              className={
+                "rounded-full border px-2.5 py-1 text-[11px] font-bold " +
+                (p.status === "CANCELADO"
+                  ? "border-rose-200 bg-rose-50 text-rose-900"
+                  : p.conferencia
+                    ? "border-amber-200 bg-amber-50 text-amber-900"
+                    : "border-blue-200 bg-blue-50 text-[#002f6c]")
+              }
+            >
+              {p.status.replaceAll("_", " ")}
+              {p.conferencia && p.status !== "CANCELADO" && " · Em conferência"}
+            </span>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-full sm:w-64">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-full sm:w-56">
+            <label
+              htmlFor="ano-recesso"
+              className="mb-1 block text-xs font-semibold"
+            >
+              Período e órgão
+            </label>
             <SearchableSelect
               id="ano-recesso"
               name="ano-recesso"
@@ -237,140 +244,103 @@ export function PainelRecesso(p: Props) {
               </Link>
             </>
           )}
-          <button
-            className={btn}
-            disabled={busy}
-            onClick={() => start(() => router.refresh())}
+          {!acompanhamento && path !== base + "/homologacao" && (
+            <button
+              type="button"
+              className={btn}
+              disabled={busy}
+              onClick={() => start(() => router.refresh())}
+            >
+              <RefreshCw className={busy ? "animate-spin" : ""} size={14} />
+              {busy ? "Atualizando…" : "Atualizar"}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="overflow-hidden rounded-2xl border bg-[var(--card)] shadow-sm">
+        <div className="flex flex-wrap items-stretch gap-1 p-1.5">
+          <nav
+            aria-label="Etapas do recesso"
+            className="grid w-full flex-auto grid-cols-2 gap-1 sm:flex sm:w-auto sm:flex-wrap"
           >
-            <RefreshCw className={busy ? "animate-spin" : ""} size={14} />
-            Atualizar
-          </button>
+            {tabs.map(
+              (t, i) =>
+                t.ok && (
+                  <Link
+                    key={t.url}
+                    href={base + "/" + t.url}
+                    prefetch={false}
+                    {...antecipar(base + "/" + t.url)}
+                    aria-current={ativa === t ? "page" : undefined}
+                    title={t.papel + " · " + t.hint}
+                    className={
+                      "flex min-h-11 flex-auto items-center gap-1.5 rounded-xl px-2 sm:px-3 py-2 text-xs font-bold focus-visible:outline-2 focus-visible:outline-blue-500 " +
+                      (ativa === t
+                        ? "bg-[#002f6c] text-white"
+                        : "text-[#002f6c] hover:bg-[var(--muted)] dark:text-blue-200")
+                    }
+                  >
+                    <t.icon size={16} className="shrink-0" aria-hidden />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {t.title}
+                      <span className="sr-only">
+                        {" "}
+                        · {t.papel} · {t.hint}
+                      </span>
+                    </span>
+                    {i === 2 && p.gestor && p.pendentes > 0 && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-950">
+                        {p.pendentes}
+                        <span className="sr-only"> pendentes</span>
+                      </span>
+                    )}
+                  </Link>
+                ),
+            )}
+          </nav>
           {p.acompanhar && (
             <Link
-              className={btn + " sm:ml-auto"}
-              {...antecipar(base + "/acompanhamento")}
               href={base + "/acompanhamento"}
+              prefetch={false}
+              {...antecipar(base + "/acompanhamento")}
+              aria-current={acompanhamento ? "page" : undefined}
+              className={
+                "inline-flex min-h-11 flex-auto items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold " +
+                (acompanhamento
+                  ? "bg-[#002f6c] text-white"
+                  : "bg-[var(--muted)] hover:underline")
+              }
             >
-              <ClipboardCheck size={14} /> Acompanhamento
+              <ListChecks size={16} /> Acompanhamento
             </Link>
           )}
         </div>
-      </header>
-      {visiveis > 0 && (
-        <div className="@container">
-          <nav
-            aria-label="Etapas do recesso"
-            className={
-              "grid gap-3 " +
-              (visiveis === 4
-                ? "@min-[34rem]:grid-cols-2 @min-[61rem]:grid-cols-4"
-                : visiveis === 3
-                  ? "@min-[46rem]:grid-cols-3"
-                  : visiveis === 2
-                    ? "@min-[34rem]:grid-cols-2"
-                    : "")
-            }
-          >
-            {tabs.map((t, i) => {
-              if (!t.ok) return null;
-              const ativa = path === base + "/" + t.url;
-              return (
-                <Link
-                  {...antecipar(base + "/" + t.url)}
-                  key={t.url}
-                  aria-current={ativa ? "page" : undefined}
-                  href={base + "/" + t.url}
-                  className={
-                    "group flex min-w-0 flex-col gap-2 rounded-2xl border p-4 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 " +
-                    (ativa
-                      ? "border-[#002f6c] bg-[#002f6c] text-white"
-                      : "border-[var(--border)] bg-[var(--card)] hover:border-blue-600 hover:shadow-md")
-                  }
-                >
-                  <span className="flex items-center gap-2">
-                    <span
-                      className={
-                        "grid size-7 shrink-0 place-items-center rounded-full text-sm font-black " +
-                        (ativa
-                          ? "bg-white text-[#002f6c]"
-                          : "bg-blue-50 text-[#002f6c]")
-                      }
-                    >
-                      {i + 1}
-                    </span>
-                    <span
-                      className={
-                        "text-[11px] font-bold uppercase tracking-wide " +
-                        (ativa
-                          ? "text-blue-100"
-                          : "text-[var(--muted-foreground)]")
-                      }
-                    >
-                      {t.papel}
-                    </span>
-                    <t.icon
-                      className="ml-auto shrink-0"
-                      size={18}
-                      aria-hidden
-                    />
-                  </span>
-                  <strong className="text-base leading-snug">{t.title}</strong>
-                  <span
-                    className={
-                      "mb-1 text-sm leading-5 " +
-                      (ativa
-                        ? "text-blue-100"
-                        : "text-[var(--muted-foreground)]")
-                    }
+        {p.gestor &&
+          p.status !== "CANCELADO" &&
+          (ativa || path !== base + proximo.rota) && (
+            <aside className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t bg-[var(--muted)]/50 px-4 py-2 text-xs">
+              {ativa && (
+                <span className="text-[var(--muted-foreground)]">
+                  {ativa.resumo}
+                </span>
+              )}
+              {path !== base + proximo.rota && (
+                <>
+                  <strong className="sm:ml-auto" title={proximo.ajuda}>
+                    {proximo.titulo}
+                  </strong>
+                  <Link
+                    {...antecipar(base + proximo.rota)}
+                    href={base + proximo.rota}
+                    className="inline-flex min-h-8 items-center gap-1 font-bold text-[#002f6c] hover:underline dark:text-blue-200"
                   >
-                    {t.hint}
-                  </span>
-                  <span
-                    className={
-                      "mt-auto flex items-center justify-between gap-1 border-t pt-2 text-xs font-semibold " +
-                      (ativa
-                        ? "border-white/30"
-                        : "text-[#002f6c] dark:text-blue-200")
-                    }
-                  >
-                    {t.resumo}
-                    <ChevronRight size={16} aria-hidden className="shrink-0" />
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-      )}
-      {p.gestor && p.status !== "CANCELADO" && (
-        <aside
-          className={
-            "flex flex-wrap items-center gap-3 rounded-2xl border p-4 " +
-            (p.concluido
-              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-              : p.conferencia
-                ? "border-amber-300 bg-amber-50 text-amber-950"
-                : "border-blue-200 bg-blue-50 text-blue-950")
-          }
-        >
-          <Lightbulb className="size-6" />
-          <div className="flex-1">
-            <p className="text-[10px] font-extrabold uppercase tracking-wider">
-              Etapa {proximo[0]} de 4
-            </p>
-            <strong className="text-sm">{proximo[1]}</strong>
-            <p className="text-xs">{proximo[2]}</p>
-          </div>
-          <Link
-            {...antecipar(base + proximo[4])}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#002f6c] px-4 py-2 text-xs font-bold text-white"
-            href={base + proximo[4]}
-          >
-            {proximo[3]}
-            <ArrowRight size={14} />
-          </Link>
-        </aside>
-      )}
-    </div>
+                    {proximo.acao} <ArrowRight size={14} />
+                  </Link>
+                </>
+              )}
+            </aside>
+          )}
+      </div>
+    </header>
   );
 }

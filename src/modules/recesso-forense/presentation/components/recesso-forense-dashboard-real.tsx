@@ -1,10 +1,6 @@
-import Link from "next/link";
-import { CalendarDays, CalendarRange } from "lucide-react";
-
-import { Breadcrumb } from "@/components/layout/breadcrumb";
-import { PageHeader } from "@/components/layout/page-header";
+import type { ReactNode } from "react";
 import {
-  DataTableShell,
+  DataTableSelectionProvider,
   DataTableToolbar,
   StandardDataTable,
   type StandardDataTableRow,
@@ -13,8 +9,7 @@ import {
   formatarDataRecesso,
   formatarPeriodoRecesso,
 } from "../../application/services/recesso-forense.service";
-import { excluirRecessoForenseAction } from "../../application/actions/recesso-forense.actions";
-import { ExcluirRecessoForenseButton } from "./excluir-recesso-forense-button";
+import { AcoesRecesso } from "./acoes-recesso";
 
 type RecessoResumo = {
   id: string;
@@ -28,6 +23,7 @@ type RecessoResumo = {
   homologacoes: Array<{ status: string }>;
 };
 type Props = {
+  filtros: ReactNode;
   recessos: RecessoResumo[];
   podeGerenciar: boolean;
   podeVerFolha?: boolean;
@@ -51,6 +47,7 @@ const rotuloStatus: Record<string, string> = {
 
 export function RecessoForenseDashboardReal({
   recessos,
+  filtros,
   podeGerenciar,
   podeVerFolha,
   podeHomologar,
@@ -59,196 +56,131 @@ export function RecessoForenseDashboardReal({
   visualizacaoServidor = false,
   podeGerenciarConvocacoes = false,
 }: Props) {
-  const ativo = recessos[0];
   const datas = (recesso: RecessoResumo, escolha: string) =>
     recesso.convocados
       .filter((item) => item.escolha === escolha)
       .map((item) => formatarDataRecesso(item.dataConvocacao))
       .join(", ") || "-";
   return (
-    <div className="space-y-3">
-      <PageHeader
-        icon={CalendarRange}
-        titulo="Recesso forense"
-        contexto={
-          <Breadcrumb embedded items={[{ label: "Recesso forense" }]} />
-        }
-        variant="blade"
-      />
-      <DataTableShell
-        title="Recessos"
-        total={recessos.length}
-        pagina={1}
-        totalPaginas={1}
-        itensPorPagina={Math.max(recessos.length, 10)}
-        montarHrefPagina={() => "/recesso-forense"}
-        toolbar={
+    <section className="min-w-0 overflow-hidden rounded-2xl border bg-[var(--card)] shadow-sm">
+      <header className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold tracking-tight text-[#002f6c] dark:text-blue-200">
+            Recesso forense
+          </h1>
+          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-[#007a33]">
+            {recessos.length} {recessos.length === 1 ? "registro" : "registros"}
+          </span>
+        </div>
+        {filtros}
+      </header>
+      <DataTableSelectionProvider
+        key={JSON.stringify(recessos.map((r) => r.id))}
+      >
+        <div className="border-y bg-[var(--muted)]/40 p-1">
           <DataTableToolbar
             filtros={[]}
             mostrarFiltros={false}
             novoHref={podeGerenciar ? "/recesso-forense/novo" : undefined}
             novoLabel="Novo recesso"
-            acoes={
-              podeGerenciarConvocacoes && ativo
-                ? [
-                    {
-                      href: `/recesso-forense/${ativo.id}/convocacoes`,
-                      label: "Gerenciar convocações",
-                    },
-                  ]
-                : []
+            acoesInicio={
+              <AcoesRecesso
+                recessos={recessos.map(
+                  ({ id, ano, convocados, homologacoes, status }) => ({
+                    id,
+                    ano,
+                    podeExcluir:
+                      podeGerenciar &&
+                      !convocados.length &&
+                      !homologacoes.length &&
+                      status !== "FECHADO",
+                  }),
+                )}
+                podeGerenciar={podeGerenciar}
+                podeGerenciarConvocacoes={podeGerenciarConvocacoes}
+                podeVerFolha={podeVerFolha}
+                podeHomologar={podeHomologar}
+                proprio={proprio}
+                somenteFolha={somenteFolha}
+                visualizacaoServidor={visualizacaoServidor}
+              />
             }
           />
-        }
-      >
-        <StandardDataTable
-          columns={
-            visualizacaoServidor
-              ? [
-                  { key: "ano", label: "Ano" },
-                  { key: "periodo", label: "Período" },
-                  { key: "status", label: "Status" },
-                  { key: "pecunia", label: "Pecúnia" },
-                  { key: "folga", label: "Folga" },
-                ]
-              : [
-                  { key: "ano", label: "Ano" },
-                  { key: "periodo", label: "Período" },
-                  { key: "status", label: "Status" },
-                  { key: "convocacoes", label: "Portarias" },
-                  { key: "observacao", label: "Observação" },
-                  { key: "dias", label: "Dias convocados" },
-                  { key: "pendencias", label: "Pendências" },
-                ]
-          }
-          rows={recessos.map((recesso) => ({
-            id: recesso.id,
-            label: `Recesso ${recesso.ano}`,
-            visualizarHref: somenteFolha
-              ? "/recesso-forense/" + recesso.id + "/folha"
-              : visualizacaoServidor
-                ? `/recesso-forense/${recesso.id}/acompanhamento`
-                : `/recesso-forense/${recesso.id}`,
-            cells: (visualizacaoServidor
-              ? {
-                  ano: { value: recesso.ano },
-                  periodo: {
-                    value: formatarPeriodoRecesso(
-                      recesso.dataInicio,
-                      recesso.dataFim,
-                    ),
-                  },
-                  status: {
-                    value: rotuloStatus[recesso.status] ?? recesso.status,
-                    tone: recesso.status === "CONCLUIDO" ? "success" : "muted",
-                  },
-                  pecunia: { value: datas(recesso, "PECUNIA") },
-                  folga: { value: datas(recesso, "FOLGA") },
-                }
-              : {
-                  ano: { value: recesso.ano },
-                  periodo: {
-                    value: formatarPeriodoRecesso(
-                      recesso.dataInicio,
-                      recesso.dataFim,
-                    ),
-                  },
-                  status: {
-                    value: rotuloStatus[recesso.status] ?? recesso.status,
-                    tone: recesso.status === "CONCLUIDO" ? "success" : "muted",
-                  },
-                  convocacoes: {
-                    value:
-                      recesso.convocacoes
-                        ?.map((c) => c.numeroPortaria)
-                        .join(", ") || "—",
-                  },
-                  observacao: { value: recesso.observacao || "—" },
-                  dias: { value: recesso.convocados.length },
-                  pendencias: {
-                    value: recesso.homologacoes.filter(
-                      (item) => item.status !== "ACEITO_SECAD",
-                    ).length,
-                  },
-                }) as StandardDataTableRow["cells"],
-            actionItems: (
-              <>
-                {podeGerenciar && (
-                  <>
-                    <Link
-                      className="flex px-2 py-1.5 text-xs"
-                      href={"/recesso-forense/novo?editar=" + recesso.id}
-                    >
-                      Editar recesso
-                    </Link>
-                    <Link
-                      className="flex px-2 py-1.5 text-xs"
-                      href={"/recesso-forense/novo?clonar=" + recesso.id}
-                    >
-                      Clonar cadastro anual
-                    </Link>
-                  </>
-                )}
-                {proprio && (
-                  <Link
-                    className="flex px-2 py-1.5 text-xs"
-                    href={"/recesso-forense/" + recesso.id + "/espelho"}
-                  >
-                    Meu espelho do recesso
-                  </Link>
-                )}
-                {podeHomologar && (
-                  <Link
-                    className="flex px-2 py-1.5 text-xs"
-                    href={"/recesso-forense/" + recesso.id + "/homologacao"}
-                  >
-                    Homologação e autorização da SECAD
-                  </Link>
-                )}
-                {podeVerFolha && (
-                  <Link
-                    className="flex px-2 py-1.5 text-xs font-bold"
-                    href={"/recesso-forense/" + recesso.id + "/folha"}
-                  >
-                    Folha SEPAG / SECAP
-                  </Link>
-                )}
-                {!somenteFolha && (
-                  <Link
-                    className="flex px-2 py-1.5 text-xs"
-                    href={`/recesso-forense/${recesso.id}/acompanhamento`}
-                  >
-                    Acompanhamento do Recesso Forense
-                  </Link>
-                )}
-                {podeGerenciarConvocacoes ? (
-                  <Link
-                    href={`/recesso-forense/${recesso.id}/convocacoes`}
-                    className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-[var(--muted)]"
-                  >
-                    <CalendarDays className="size-3.5" />
-                    Portarias e servidores
-                  </Link>
-                ) : null}
-                {podeGerenciar &&
-                !recesso.convocados.length &&
-                !recesso.homologacoes.length &&
-                recesso.status !== "FECHADO" ? (
-                  <div className="px-1 py-1">
-                    <ExcluirRecessoForenseButton
-                      action={excluirRecessoForenseAction}
-                      recessoId={recesso.id}
-                      ano={recesso.ano}
-                    />
-                  </div>
-                ) : null}
-              </>
-            ),
-          }))}
-          emptyMessage="Nenhum recesso cadastrado."
-          minWidth={900}
-        />
-      </DataTableShell>
-    </div>
+        </div>
+        <div className="overflow-x-auto [&_tr:has(input:checked)]:bg-blue-50 dark:[&_tr:has(input:checked)]:bg-blue-950">
+          <StandardDataTable
+            columns={
+              visualizacaoServidor
+                ? [
+                    { key: "ano", label: "Ano" },
+                    { key: "periodo", label: "Período" },
+                    { key: "status", label: "Status" },
+                    { key: "pecunia", label: "Pecúnia" },
+                    { key: "folga", label: "Folga" },
+                  ]
+                : [
+                    { key: "ano", label: "Ano" },
+                    { key: "periodo", label: "Período" },
+                    { key: "status", label: "Status" },
+                    { key: "convocacoes", label: "Portarias" },
+                    { key: "observacao", label: "Observação" },
+                    { key: "dias", label: "Dias convocados" },
+                    { key: "pendencias", label: "Pendências" },
+                  ]
+            }
+            rows={recessos.map((recesso) => ({
+              id: recesso.id,
+              label: `Recesso ${recesso.ano}`,
+              cells: (visualizacaoServidor
+                ? {
+                    ano: { value: recesso.ano },
+                    periodo: {
+                      value: formatarPeriodoRecesso(
+                        recesso.dataInicio,
+                        recesso.dataFim,
+                      ),
+                    },
+                    status: {
+                      value: rotuloStatus[recesso.status] ?? recesso.status,
+                      tone:
+                        recesso.status === "CONCLUIDO" ? "success" : "muted",
+                    },
+                    pecunia: { value: datas(recesso, "PECUNIA") },
+                    folga: { value: datas(recesso, "FOLGA") },
+                  }
+                : {
+                    ano: { value: recesso.ano },
+                    periodo: {
+                      value: formatarPeriodoRecesso(
+                        recesso.dataInicio,
+                        recesso.dataFim,
+                      ),
+                    },
+                    status: {
+                      value: rotuloStatus[recesso.status] ?? recesso.status,
+                      tone:
+                        recesso.status === "CONCLUIDO" ? "success" : "muted",
+                    },
+                    convocacoes: {
+                      value:
+                        recesso.convocacoes
+                          ?.map((c) => c.numeroPortaria)
+                          .join(", ") || "—",
+                    },
+                    observacao: { value: recesso.observacao || "—" },
+                    dias: { value: recesso.convocados.length },
+                    pendencias: {
+                      value: recesso.homologacoes.filter(
+                        (item) => item.status !== "ACEITO_SECAD",
+                      ).length,
+                    },
+                  }) as StandardDataTableRow["cells"],
+            }))}
+            emptyMessage="Nenhum recesso encontrado. Confira os filtros e o perfil ativo."
+            minWidth={visualizacaoServidor ? 590 : 820}
+          />
+        </div>
+      </DataTableSelectionProvider>
+    </section>
   );
 }

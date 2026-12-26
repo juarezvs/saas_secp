@@ -159,10 +159,27 @@ export async function basesPrevisao(
   );
   // Uma função isolada não substitui uma base de incidências indisponível.
   for (const [key, base] of bases) {
+    if (!base) continue;
+    const origem = base.rubricas.filter(
+      (r) => r.codigo === 990089 || r.codigo === 990090,
+    );
+    if (origem.length) {
+      // VPI isolada, versões ambíguas ou vencimento local simultâneo não
+      // comprovam a remuneração mensal do requisitado.
+      if (
+        !origem.some((r) => r.codigo === 990089 && r.centavos > 0) ||
+        new Set(origem.map((r) => r.codigo)).size !== origem.length ||
+        origem.some((r) => !Number.isSafeInteger(r.centavos) || r.centavos < 0) ||
+        base.rubricas.some((r) => r.codigo >= 111100 && r.codigo <= 111102)
+      ) {
+        bases.set(key, null);
+        continue;
+      }
+      base.descricao += " · Estimativa. Conferir a remuneração de origem com a folha antes do pagamento.";
+    }
     if (
-      base &&
-      (base.centavos <= 0 ||
-        !base.rubricas.some((r) => r.codigo < 111111 || r.codigo > 111130))
+      base.centavos <= 0 ||
+      !base.rubricas.some((r) => r.codigo < 111111 || r.codigo > 111130)
     )
       bases.set(key, null);
   }

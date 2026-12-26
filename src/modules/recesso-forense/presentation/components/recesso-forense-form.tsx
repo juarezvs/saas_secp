@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Loader2, Save } from "lucide-react";
 
 import type { RecessoFormState } from "../../application/schemas/recesso-forense.schema";
@@ -39,7 +39,11 @@ export function RecessoForenseForm({
   inicial,
 }: RecessoForenseFormProps) {
   const [estado, formAction, pendente] = useActionState(action, estadoInicial);
-  const anoAtual = new Date().getFullYear();
+  const [ano, setAno] = useState(
+    String(inicial?.ano ?? new Date().getFullYear()),
+  );
+  const valido =
+    /^\d{4}$/.test(ano) && Number(ano) >= 2024 && Number(ano) <= 2100;
   const orgaoPadrao = String(
     estado.campos?.orgaoId ?? inicial?.orgaoId ?? orgaos[0]?.id ?? "",
   );
@@ -59,20 +63,22 @@ export function RecessoForenseForm({
       {estado.mensagem && (
         <div
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
         >
           {estado.mensagem}
         </div>
       )}
 
       <section className="rounded-xl border bg-[var(--card)] p-6 shadow-sm">
-        <h2 className="text-lg font-bold">Dados do recesso</h2>
+        <h2 className="text-lg font-bold text-[#002f6c] dark:text-blue-200">
+          Dados do recesso
+        </h2>
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">
           O período será definido automaticamente de 20/12 do ano informado a
           06/01 do ano seguinte.
         </p>
 
-        <div className="mt-5 grid gap-5 md:grid-cols-2">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
             <label htmlFor="orgaoId" className="text-sm font-semibold">
               Seccional
@@ -81,7 +87,7 @@ export function RecessoForenseForm({
               id="orgaoId"
               name="orgaoId"
               defaultValue={orgaoPadrao}
-              className="h-11 w-full rounded-md border bg-[var(--card)] px-3 text-sm outline-none focus:border-blue-800 focus:ring-2 focus:ring-blue-800/20"
+              className="h-10 w-full rounded-xl border bg-[var(--card)] px-3 text-sm outline-none focus:border-blue-800 focus:ring-2 focus:ring-blue-800/20"
               required
             >
               {orgaos.map((orgao) => (
@@ -104,10 +110,10 @@ export function RecessoForenseForm({
               type="number"
               min={2024}
               max={2100}
-              defaultValue={Number(
-                estado.campos?.ano ?? inicial?.ano ?? anoAtual,
-              )}
-              className="h-11 w-full rounded-md border bg-[var(--card)] px-3 text-sm outline-none focus:border-blue-800 focus:ring-2 focus:ring-blue-800/20"
+              value={ano}
+              onChange={(e) => setAno(e.target.value)}
+              aria-describedby="periodos-recesso"
+              className="h-11 w-full rounded-xl border bg-[var(--card)] px-3 text-sm outline-none focus:border-blue-800 focus:ring-2 focus:ring-blue-800/20"
               required
             />
             {erro(estado, "ano") && (
@@ -115,11 +121,20 @@ export function RecessoForenseForm({
             )}
           </div>
 
-          <div className="rounded-lg border bg-[var(--muted)] p-4 text-sm">
-            <p className="font-semibold">Regra fixa</p>
-            <p className="mt-1 text-[var(--muted-foreground)]">
-              De 20/12 a 06/01, com fechamento separado para dezembro e janeiro.
-            </p>
+          <div
+            id="periodos-recesso"
+            aria-live="polite"
+            className="rounded-xl border bg-[var(--muted)]/50 p-3 text-sm md:col-span-2"
+          >
+            {valido ? (
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+                <strong>Fechamentos mensais</strong>
+                <span>20 a 31/12/{ano}</span>
+                <span>01 a 06/01/{Number(ano) + 1}</span>
+              </div>
+            ) : (
+              "Informe um ano entre 2024 e 2100 para conferir as datas."
+            )}
           </div>
 
           <div className="space-y-2 md:col-span-2">
@@ -128,7 +143,7 @@ export function RecessoForenseForm({
                 Situação
                 <select
                   name="status"
-                  className="mt-2 block w-full rounded-md border bg-[var(--card)] p-3"
+                  className="mt-2 block w-full rounded-xl border bg-[var(--card)] p-3"
                   defaultValue={inicial.status}
                 >
                   {(inicial.status === "FECHADO"
@@ -149,7 +164,7 @@ export function RecessoForenseForm({
               </label>
             )}
             <label htmlFor="observacao" className="text-sm font-semibold">
-              Observacao
+              Observação
             </label>
             <textarea
               id="observacao"
@@ -158,7 +173,7 @@ export function RecessoForenseForm({
               defaultValue={String(
                 estado.campos?.observacao ?? inicial?.observacao ?? "",
               )}
-              className="w-full rounded-md border bg-[var(--card)] px-3 py-2 text-sm outline-none focus:border-blue-800 focus:ring-2 focus:ring-blue-800/20"
+              className="w-full rounded-xl border bg-[var(--card)] px-3 py-2 text-sm outline-none focus:border-blue-800 focus:ring-2 focus:ring-blue-800/20"
             />
           </div>
         </div>
@@ -168,7 +183,7 @@ export function RecessoForenseForm({
         <button
           type="submit"
           disabled={pendente}
-          className="inline-flex items-center gap-2 rounded-md bg-blue-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-950 disabled:opacity-70"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#007a33] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-70"
         >
           {pendente ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />

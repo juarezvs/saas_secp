@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { GradeRecessos } from "@/modules/recesso-forense/presentation/components/grade-recessos";
 import { formatarDataRecesso } from "@/modules/recesso-forense/application/services/recesso-forense.service";
@@ -139,31 +140,46 @@ export default async function RecessoForensePage({
   return (
     <div className="space-y-4">
       <EntradasRecesso usuarioId={permissao.usuarioId} />
-      <form className="flex flex-wrap gap-2 text-sm">
-        <input
-          type="search"
-          className="rounded-md border bg-[var(--card)] p-2"
-          name="busca"
-          defaultValue={busca}
-          aria-label="Pesquisar recesso"
-          placeholder="Ano, portaria ou observação"
-        />
-        <select
-          className="rounded-md border bg-[var(--card)] p-2"
-          name="status"
-          defaultValue={status}
-          aria-label="Situação"
-        >
-          <option value="">Todas as situações</option>
-          {[...new Set(recessos.map((r) => r.status))].map((s) => (
-            <option key={s} value={s}>
-              {s.replaceAll("_", " ")}
-            </option>
-          ))}
-        </select>
-        <button className="rounded-md border px-4 font-semibold">Buscar</button>
-      </form>
       <RecessoForenseDashboardReal
+        filtros={
+          <form
+            key={JSON.stringify([busca, status])}
+            className="flex flex-wrap gap-2 text-xs"
+          >
+            <input
+              type="search"
+              className="h-9 min-w-0 flex-1 basis-52 rounded-xl border bg-[var(--card)] px-3"
+              name="busca"
+              defaultValue={busca}
+              aria-label="Pesquisar recesso"
+              placeholder="Ano, portaria ou observação"
+            />
+            <select
+              className="h-9 max-w-full rounded-xl border bg-[var(--card)] px-3"
+              name="status"
+              defaultValue={status}
+              aria-label="Situação"
+            >
+              <option value="">Todas as situações</option>
+              {[...new Set(recessos.map((r) => r.status))].map((s) => (
+                <option key={s} value={s}>
+                  {s.replaceAll("_", " ")}
+                </option>
+              ))}
+            </select>
+            <button className="h-9 rounded-xl bg-[#002f6c] px-4 font-semibold text-white hover:bg-[#00224f]">
+              Buscar
+            </button>
+            {(busca || status) && (
+              <Link
+                className="inline-flex h-9 items-center rounded-xl border px-3 font-semibold"
+                href="/recesso-forense?grade=1"
+              >
+                Limpar filtros
+              </Link>
+            )}
+          </form>
+        }
         somenteFolha={
           !podeGerenciar &&
           permissao.permissoes.some((v) =>

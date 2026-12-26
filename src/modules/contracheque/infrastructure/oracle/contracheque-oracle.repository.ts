@@ -171,6 +171,38 @@ export async function rubricasHorasExtrasSarh(
            and c.chave_folha < add_months(to_date(:competencia, 'YYYY-MM'), 1)
            and upper(c.descricao) not like '%EXTRAORDIN%'
            and (upper(c.descricao) like '%ORDIN%' or upper(c.descricao) like '%NORMAL%')
+      ), incidencias as (
+        select distinct a.cod_incidencia codigo
+          from spddba01.admfpt20 a
+         where a.cod_rubrica = 114050
+           and a.dat_rubrica = (
+             select max(x.dat_rubrica) from spddba01.admfpt20 x
+              where x.cod_rubrica = 114050
+                and x.dat_rubrica < add_months(to_date(:competencia, 'YYYY-MM'), 1)
+           )
+      ), origem as (
+        -- Divisão 12 = requisitado. A folha local não reproduz o cadastro
+        -- de origem. Não misturar versões nem carregar uma VPI antiga.
+        select f.mat, f.descricao, o.cod_rubrica, o.valor_rubrica, o.data_fim,
+               nvl(o.data_inicio, o.chave_folha) inicio,
+               dense_rank() over (
+                 partition by f.mat
+                 order by o.chave_folha desc, nvl(o.data_inicio, o.chave_folha) desc
+               ) versao
+          from folhas f
+          join spddba01.admfpt87 o on upper(o.codiserv) = f.mat
+           and o.sequdepe = f.sequdepe
+         where f.posicao = 1 and f.sequdepe = 0 and f.sequpa = 0
+           and o.tip_rubrica = 'R' and o.cod_rubrica in (990089, 990090)
+           and o.chave_folha < add_months(to_date(:competencia, 'YYYY-MM'), 1)
+           and nvl(o.data_inicio, o.chave_folha) < add_months(to_date(:competencia, 'YYYY-MM'), 1)
+           and exists (
+             select 1 from spddba01.admfpt58 s
+              where s.codiserv = o.codiserv and s.chave_folha = f.chave_folha
+                and s.sequdepe = 0 and s.cod_divisao = 12
+                and s.dat_inicio <= last_day(to_date(:competencia, 'YYYY-MM'))
+                and (s.dat_fim is null or s.dat_fim >= last_day(to_date(:competencia, 'YYYY-MM')))
+           )
       )
       select f.mat as "matricula", f.descricao as "folha",
              r.cod_rubrica as "codigo", r.des_rubrica as "descricao",
@@ -182,17 +214,19 @@ export async function rubricasHorasExtrasSarh(
        where f.posicao = 1 and r.tip_rubrica = 'R'
          -- A titularidade vem da movimentação funcional, inclusive após a folha.
          and r.cod_rubrica not between 111111 and 111130
-         and r.cod_rubrica in (
-           select a.cod_incidencia from spddba01.admfpt20 a
-             join spddba01.admfpt10 t on t.cod_rubrica = a.cod_incidencia
-            where a.cod_rubrica = 114050 and t.tip_rubrica = 'R'
-              and a.dat_rubrica = (
-                select max(x.dat_rubrica) from spddba01.admfpt20 x
-                 where x.cod_rubrica = 114050
-                   and x.dat_rubrica < add_months(to_date(:competencia, 'YYYY-MM'), 1)
-              )
-         )
-       order by f.mat, r.cod_rubrica, r.sequencial
+         and r.cod_rubrica not in (990089, 990090)
+         and r.cod_rubrica in (select codigo from incidencias)
+         and exists (select 1 from spddba01.admfpt10 t
+                      where t.cod_rubrica = r.cod_rubrica and t.tip_rubrica = 'R')
+      union all
+      select o.mat, o.descricao, o.cod_rubrica,
+             case o.cod_rubrica when 990089 then 'Remuneração bruta' else 'VPI' end
+               || ' (órgão de origem) · SARH em ' || to_char(o.inicio, 'DD/MM/YYYY'),
+             o.valor_rubrica
+        from origem o
+       where o.versao = 1 and o.cod_rubrica in (select codigo from incidencias)
+         and (o.data_fim is null or o.data_fim >= last_day(to_date(:competencia, 'YYYY-MM')))
+       order by 1, 3
     `, binds);
   } finally {
     await connection.close();

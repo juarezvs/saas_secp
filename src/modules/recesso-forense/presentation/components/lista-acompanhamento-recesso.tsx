@@ -52,8 +52,8 @@ export function ListaAcompanhamentoRecesso({
   });
   return (
     <>
-      <div className="flex flex-wrap items-end gap-4 rounded-xl border bg-[var(--card)] p-4">
-        <label className="min-w-0 flex-auto space-y-1.5 text-sm font-semibold">
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-[var(--card)] p-4">
+        <label className="min-w-0 flex-auto basis-52 space-y-1.5 text-xs font-semibold">
           <span>Localizar servidor</span>
           <span className="relative block">
             <Search
@@ -65,11 +65,11 @@ export function ListaAcompanhamentoRecesso({
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Nome ou matrícula"
-              className="h-10 w-full rounded-md border bg-[var(--card)] pl-9 pr-3 font-normal"
+              className="h-10 w-full rounded-xl border bg-[var(--card)] pl-9 pr-3 font-normal"
             />
           </span>
         </label>
-        <fieldset className="min-w-0 text-sm">
+        <fieldset className="min-w-0 text-xs">
           <legend className="mb-1.5 font-semibold">Períodos do recesso</legend>
           <div className="flex flex-wrap gap-x-5">
             <label className="flex h-10 cursor-pointer items-center gap-2">
@@ -100,7 +100,7 @@ export function ListaAcompanhamentoRecesso({
             setDezembro(true);
             setJaneiro(true);
           }}
-          className="h-10 rounded-md border px-3 text-sm font-semibold disabled:opacity-50"
+          className="h-10 rounded-xl border px-3 text-xs font-semibold disabled:opacity-50"
         >
           Limpar filtros
         </button>
