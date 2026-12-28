@@ -34,10 +34,21 @@ export const moeda = (valor: number | null) =>
         currency: "BRL",
       });
 export const mesDia = (dia: DiaFolha) => Number(dia.data.slice(5, 7));
+export function valorPecunia(
+  minutos: number,
+  base: number | undefined,
+  percentual: number,
+) {
+  if (!minutos) return 0;
+  return base
+    ? Math.round((base * minutos * (100 + percentual)) / (100 * divisor))
+    : null;
+}
 export function folhaServidor(
   p: PessoaFolha,
   percentual: number,
   simular: boolean,
+  basesDiarias?: Record<string, number>,
 ) {
   const fator = 100 + percentual;
   const competencias = [
@@ -49,19 +60,13 @@ export function folhaServidor(
   ].sort();
   const baseMes = (mes: string) =>
     p.bases ? p.bases[mes] : p.base?.competencia === mes ? p.base : null;
-  const valor = (minutos: number, base: number | undefined) =>
-    minutos === 0
-      ? 0
-      : base
-        ? Math.round((base * minutos * fator) / (100 * divisor))
-        : null;
   const referencias = competencias.map((competencia) => {
     const base = baseMes(competencia);
     return {
       competencia,
       base,
       hora: base ? Math.round(base.centavos / 200) : null,
-      horaRecesso: valor(60, base?.centavos),
+      horaRecesso: valorPecunia(60, base?.centavos, percentual),
     };
   });
   const dias = p.dias.map((d) => {
@@ -76,7 +81,11 @@ export function folhaServidor(
       origem: previsto ? "Previsto" : d.trabalhado ? "Apurado" : "Sem ponto",
       valor:
         d.escolha === "PECUNIA"
-          ? valor(minutos, baseMes(d.data.slice(0, 7))?.centavos)
+          ? valorPecunia(
+              minutos,
+              basesDiarias?.[d.data] ?? baseMes(d.data.slice(0, 7))?.centavos,
+              percentual,
+            )
           : 0,
     };
   });

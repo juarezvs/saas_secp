@@ -6,6 +6,7 @@ import { permissao, type Linha } from "./dominio";
 import { folhaServidor } from "@/modules/recesso-forense/application/services/folha-recesso";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("./acoes", () => ({ executarSepag: vi.fn() }));
+vi.mock("./ajustar-base", () => ({ salvarBase: vi.fn() }));
 afterEach(cleanup);
 function linha(competencia: string): Linha {
   const p = folhaServidor(
@@ -31,7 +32,10 @@ function linha(competencia: string): Linha {
         competencia,
         centavos: 1000000,
         descricao: "Base de teste",
-        rubricas: [],
+        rubricas: [
+          { codigo: 1, descricao: "Vencimento", centavos: 800000 },
+          { codigo: 2, descricao: "Gratificação", centavos: 200000 },
+        ],
       },
     },
     100,
@@ -80,6 +84,8 @@ it("habilita a barra por permissão e competência e abre a memória", () => {
   fireEvent.click(screen.getByText("João"));
   expect(screen.getByText("Base de teste")).toBeTruthy();
   expect(screen.getByText("Histórico da SEPAG")).toBeTruthy();
+  fireEvent.click(screen.getByText("02/01/2026"));
+  expect(screen.queryByText("Salvar ajuste")).toBeNull();
 });
 it("mostra a tarja e a memória provisória sem expor operações nem totais", () => {
   render(
@@ -104,4 +110,41 @@ it("mostra a tarja e a memória provisória sem expor operações nem totais", (
   expect(screen.getByText(/Valores diários provisórios/)).toBeTruthy();
   expect(screen.queryByText(/^Total ·/)).toBeNull();
   expect(screen.queryByText("Histórico da SEPAG")).toBeNull();
+});
+it("navega entre competências e recalcula o dia ao excluir uma parcela", async () => {
+  const { salvarBase } = await import("./ajustar-base");
+  vi.mocked(salvarBase).mockResolvedValue({ erro: "Versão alterada" });
+  render(
+    <Central
+      linhas={[linha("2025-12"), linha("2026-01")]}
+      recesso="r"
+      permissoes={[permissao("ajustar-base")]}
+    />,
+  );
+  fireEvent.click(screen.getAllByText("João")[0]);
+  fireEvent.click(screen.getByText("02/12/2025"));
+  const modal = screen.getByRole("dialog");
+  fireEvent.click(screen.getByLabelText("Próximo dia"));
+  expect(screen.getByRole("dialog")).toBe(modal);
+  expect(screen.getByRole("dialog").textContent).toContain("02/01/2026");
+  fireEvent.click(screen.getByLabelText("Dia anterior"));
+  fireEvent.click(screen.getByLabelText("Excluir rubrica 2"));
+  expect(screen.getByRole("dialog").textContent).toContain(
+    "÷ 60 = R$\u00a080,00",
+  );
+  fireEvent.change(screen.getByLabelText(/Motivo do ajuste/), {
+    target: { value: "Conferência" },
+  });
+  fireEvent.click(screen.getByText("Salvar ajuste"));
+  await screen.findByText("Versão alterada");
+  expect(salvarBase).toHaveBeenCalledWith(
+    expect.objectContaining({
+      competencia: "2025-12",
+      mudanca: {
+        tipo: "rubricas",
+        data: "2025-12-02",
+        valores: [800000, null],
+      },
+    }),
+  );
 });

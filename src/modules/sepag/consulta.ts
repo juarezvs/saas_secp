@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { aplicarBases } from "./bases";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { exigirPermissaoOuRedirecionar } from "@/modules/auth/application/services/permissao.service";
@@ -64,8 +65,28 @@ export function carregarCentral(
   db: Prisma.TransactionClient,
   recessoId: string,
   orgaoId: string,
+  consultadas?: Map<string, BaseFolha | null>,
+  ids?: string[],
 ) {
-  return lerFolha(db, recessoId, orgaoId, true);
+  return lerFolha(db, recessoId, orgaoId, true, consultadas, ids);
+}
+
+// O JSONB pode reordenar as chaves. Preservar os resumos dos lotes sem ajuste.
+export function resumoMemoria(m?: Memoria) {
+  const serializado = JSON.stringify(
+    m ?? null,
+    m?.ajustes
+      ? (_, v) =>
+          v && typeof v === "object" && !Array.isArray(v)
+            ? Object.fromEntries(
+                Object.keys(v)
+                  .sort()
+                  .map((k) => [k, v[k]]),
+              )
+            : v
+      : undefined,
+  );
+  return createHash("sha256").update(serializado).digest("hex");
 }
 
 async function lerFolha(
@@ -128,13 +149,11 @@ async function lerFolha(
           where: { recessoId, servidorId, status: "ACEITO_SECAD" },
           include: { homologadoPor: usuario, aceitoSecadPor: usuario },
         }),
-    previa
-      ? []
-      : db.eventoSepag.findMany({
-          where: { recessoId, orgaoId, servidorId },
-          include: { usuario },
-          orderBy: { versao: "desc" },
-        }),
+    db.eventoSepag.findMany({
+      where: { recessoId, orgaoId, servidorId },
+      include: { usuario },
+      orderBy: { versao: "desc" },
+    }),
   ]);
   const pontos =
     previa && dias.length
@@ -239,11 +258,13 @@ async function lerFolha(
           : "Pendente",
         revisao: h ? h.id + ":" + h.atualizadoEm.toISOString() : "PREVIA",
       };
+      const ajustes = (ultimo?.memoria as unknown as Memoria | undefined)
+        ?.ajustes;
+      if (ajustes) atual = aplicarBases(atual, ajustes);
     }
-    const resumoAtual = createHash("sha256")
-      .update(JSON.stringify(atual ?? null))
-      .digest("hex");
+    const resumoAtual = resumoMemoria(atual);
     const lote = ultimo?.lote ?? null;
+    if (previa && lote) continue;
     if (!atual && !lote) continue;
     const mudou = ultimo && ultimo.resumo !== resumoAtual;
     const memoria = lote ? (ultimo.memoria as unknown as Memoria) : atual!;
@@ -260,15 +281,18 @@ async function lerFolha(
       memoria,
       lote,
       folha: (ultimo?.folha as unknown as Folha) ?? null,
-      alerta: previa
-        ? !memoria.base
-          ? "Base indisponível"
-          : ""
-        : lote
-          ? mudou
-            ? "Origem alterada ou indisponível. Exibindo o lote original."
-            : ""
-          : bloqueio(memoria),
+      alerta:
+        memoria.conflitoBase && !lote
+          ? bloqueio(memoria)
+          : previa
+            ? !memoria.base
+              ? "Base indisponível"
+              : ""
+            : lote
+              ? mudou
+                ? "Origem alterada ou indisponível. Exibindo o lote original."
+                : ""
+              : bloqueio(memoria),
       historico: hist.map((e) => ({
         autor: e.usuario.nome,
         data: e.criadoEm.toISOString(),

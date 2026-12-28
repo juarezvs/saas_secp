@@ -55,7 +55,7 @@ it.skipIf(
     });
     expect(perfil._count).toMatchObject({
       usuarios: 0,
-      permissoes: 6,
+      permissoes: 7,
       menusItens: 2,
     });
     const matricula = "TESTE123";
@@ -108,8 +108,41 @@ it.skipIf(
       expect(linhas).toHaveLength(1);
       return linhas[0];
     }
+    const { salvarBase } = await import("./ajustar-base");
+    const { carregarCentral } = await import("./consulta");
+    ctx.orgaoIds = [orgaoId];
+    ctx.permissoes = perfil.permissoes.map((p) => p.permissao.codigo);
+    async function previa() {
+      return (await carregarCentral(prisma, recesso, orgaoId)).linhas.find(
+        (l) => l.memoria.competencia === "2025-12",
+      )!;
+    }
+    await prisma.recessoForense.update({
+      where: { id: recesso },
+      data: { emConferencia: true },
+    });
+    const { versao, resumo } = await previa();
+    expect(
+      await salvarBase({
+        recesso,
+        servidor: servidorId,
+        competencia: "2025-12",
+        versao,
+        resumo,
+        motivo: "Prévia",
+        mudanca: { tipo: "rubricas", data: null, valores: [950000] },
+      }),
+    ).toHaveProperty("ok");
+    expect((await previa()).memoria).toMatchObject({
+      total: null,
+      base: { centavos: 950000 },
+    });
+    await prisma.recessoForense.update({
+      where: { id: recesso },
+      data: { emConferencia: false },
+    });
     const inicial = await linha();
-    expect(inicial.memoria.total).toBe(20000);
+    expect(inicial.memoria.total).toBe(19000);
     const dados = {
       recesso,
       itens: [inicial],
@@ -130,6 +163,36 @@ it.skipIf(
       await executarSepag({ ...dados, acao: "pendencia", motivo: "Checar" }),
     ).toHaveProperty("ok");
     expect(await executarSepag(dados)).toHaveProperty("erro");
+    expect(
+      await executarSepag({ ...dados, itens: [await linha()] }),
+    ).toHaveProperty("ok");
+    const ajuste = async () => {
+      const { versao, resumo } = await linha();
+      return {
+        recesso,
+        servidor: servidorId,
+        competencia: "2025-12",
+        versao,
+        resumo,
+        motivo: "Teste",
+        mudanca: { tipo: "rubricas", data: null, valores: [900000] },
+      };
+    };
+    const mes = await ajuste();
+    const acesso = ctx.permissoes;
+    ctx.permissoes = [permissao("consultar")];
+    expect(await salvarBase(mes)).toHaveProperty("erro");
+    ctx.permissoes = acesso;
+    expect(await salvarBase(mes)).toHaveProperty("ok");
+    expect(await salvarBase(mes)).toHaveProperty("erro");
+    expect((await linha()).estado).toBe("PENDENTE");
+    expect(
+      await salvarBase({
+        ...(await ajuste()),
+        mudanca: { tipo: "fixo", data: "2025-12-22", centavos: 800000 },
+      }),
+    ).toHaveProperty("ok");
+    expect((await linha()).memoria.total).toBe(17000);
     expect(
       await executarSepag({ ...dados, itens: [await linha()] }),
     ).toHaveProperty("ok");
@@ -156,7 +219,7 @@ it.skipIf(
       sequencia: 1,
       mes: null,
       ano: null,
-      valor: 20000,
+      valor: 17000,
     };
     ctx.registros = [registro];
     expect(await executarSepag(confirmar)).toHaveProperty("erro");
@@ -168,13 +231,24 @@ it.skipIf(
     expect(respostas.filter((r) => "ok" in r)).toHaveLength(1);
     const lote = await linha();
     expect(lote.estado).toBe("CONFIRMADO");
+    expect(
+      await salvarBase({
+        ...(await ajuste()),
+        mudanca: { tipo: "restaurar", data: null },
+      }),
+    ).toHaveProperty("erro");
     const exp = await executarSepag({
       ...dados,
       itens: [lote],
       acao: "exportar",
     });
     if (!("linhas" in exp) || !exp.linhas) throw Error("Exportação bloqueada");
-    expect(tabelas(exp.linhas).Conferencia[1][5]).toBe(200);
+    expect(
+      tabelas(exp.linhas)
+        .Memoria.slice(1)
+        .map((r) => r[7]),
+    ).toEqual([9000, 8000]);
+    expect(tabelas(exp.linhas).Conferencia[1][5]).toBe(170);
     expect(
       await executarSepag({ ...dados, itens: [lote], acao: "conciliar" }),
     ).toHaveProperty("ok");
@@ -191,8 +265,8 @@ it.skipIf(
     const final = await linha();
     expect(final.estado).toBe("CONCILIADO");
     expect(final.alerta).toBeTruthy();
-    expect(final.memoria.base?.centavos).toBe(1000000);
-    expect(final.historico).toHaveLength(5);
+    expect(final.memoria.base?.centavos).toBe(900000);
+    expect(final.historico).toHaveLength(9);
   },
   30000,
 );

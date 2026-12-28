@@ -1,12 +1,21 @@
 # Central de Conferência Financeira da SEPAG
 
-A rota `/central-sepag` usa o perfil ativo e os órgãos vinculados à sessão. O perfil SEPAG continua com acesso à folha do recesso e recebe cinco permissões seccionais do recurso `sepag` (consultar, conferir, confirmar, exportar e conciliar). Conferir inclui registrar pendências. Nenhum usuário é vinculado pelo seed.
+A rota `/central-sepag` usa o perfil ativo e os órgãos vinculados à sessão. O perfil SEPAG continua com acesso à folha do recesso e recebe seis permissões seccionais do recurso `sepag` (consultar, ajustar-base, conferir, confirmar, exportar e conciliar). Conferir inclui registrar pendências. Nenhum usuário é vinculado pelo seed.
 
 ## Publicação
 
 Usar a versão baseada na linha de produção, sem incluir migrations de laboratório. O deploy padrão executa `prisma migrate deploy` e `prisma db seed`. A migration `20261226160000_central_sepag` acrescenta o histórico. O seed cria os vínculos ausentes sem substituir menus, vínculos locais ou desativações existentes. Conferir os acessos de quem já tem o perfil SEPAG.
 
 Em uma publicação seletiva, após a migration, executar `npx tsx prisma/seed.ts --somente-sepag` no serviço de seed da nova versão. Essa opção não executa o cadastro inicial do administrador nem sincroniza outros perfis. Em ambos os casos atualizar a sessão após a renovação do cache de permissões. Verificar no menu do perfil os itens Central de Conferência Financeira e Recesso forense.
+
+## Ajustes da base
+
+A permissão `sepag:ajustar-base:seccional` permite editar a composição da base de um servidor no recesso, inclusive na prévia. O seed seletivo acima concede a permissão ao perfil SEPAG. Os ajustes usam o histórico existente, sem nova migration ou escrita no SARH.
+
+- Clique no nome e em **Ajustar rubricas da competência** para alterar valores, excluir ou reincluir parcelas. Os dias com base específica mantêm sua composição.
+- Clique na data para conferir o cálculo e navegar pelos dias do servidor. Para uma data única com trabalho apurado, edite as parcelas ou informe uma base em reais. **Usar base da competência** remove a exceção diária.
+- Confira o recálculo, informe o motivo e salve. A competência volta a pendente. Após a liberação, confira novamente os valores antes de confirmar. Lotes confirmados mantêm sua memória para consulta.
+- Se a composição do SARH mudar ou uma exceção perder a convocação ou o trabalho apurado, confira a origem antes de descartar os ajustes da competência e refazê-los. A conferência fica bloqueada durante o conflito.
 
 ## Operação
 

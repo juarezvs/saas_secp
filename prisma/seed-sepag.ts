@@ -1,6 +1,8 @@
 import type { PrismaClient } from "../src/generated/prisma/client";
 
 const acoes = {
+  "ajustar-base":
+    "Ajustar rubricas e bases diárias do recesso antes da confirmação",
   consultar: "Consultar memórias e histórico da conferência",
   conferir: "Conferir valores e registrar pendências",
   confirmar: "Confirmar lotes de folha",

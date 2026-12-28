@@ -1,4 +1,5 @@
 import type { LinhaFolha } from "@/modules/recesso-forense/application/services/folha-recesso";
+import type { Ajustes } from "./bases";
 
 export const estados = {
   AGUARDANDO: "A conferir",
@@ -10,6 +11,8 @@ export const estados = {
 };
 export type Estado = keyof typeof estados;
 export type Memoria = LinhaFolha & {
+  ajustes?: Ajustes;
+  conflitoBase?: boolean;
   competencia: string;
   percentual: number;
   norma: string;
@@ -61,11 +64,13 @@ export type Acao =
   | "confirmar"
   | "conciliar"
   | "exportar";
-export const permissao = (acao: Acao | "consultar") =>
+export const permissao = (acao: Acao | "consultar" | "ajustar-base") =>
   "sepag:" + (acao === "pendencia" ? "conferir" : acao) + ":seccional";
 export const origem = (m: Memoria) =>
-  m.base?.rubricas.some((r) => r.codigo === 990089);
+  (m.ajustes?.original ?? m.base)?.rubricas.some((r) => r.codigo === 990089);
 export function bloqueio(m: Memoria) {
+  if (m.conflitoBase)
+    return "A origem dos ajustes mudou. Revise e restaure a base antes de conferir.";
   if (!m.base || m.base.competencia !== m.competencia || m.base.centavos <= 0)
     return "Base SARH ausente ou inconsistente";
   if (

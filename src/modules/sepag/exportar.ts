@@ -5,6 +5,7 @@ import {
 import { horas } from "@/modules/recesso-forense/application/services/apuracao-recesso";
 import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
 import type { Linha } from "./dominio";
+import { baseDia } from "./bases";
 
 export function tabelas(linhas: Linha[]) {
   const itens = linhas.map((l) => {
@@ -77,7 +78,7 @@ export function tabelas(linhas: Linha[]) {
           horas(d.previsto),
           horas(d.trabalhado),
           horas(d.minutos),
-          m.base!.centavos / 100,
+          baseDia(m, d.data)! / 100,
           m.percentual,
           d.valor! / 100,
           m.homologacao,

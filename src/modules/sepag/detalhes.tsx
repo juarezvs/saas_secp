@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { ModalBase } from "./modal-base";
+import { baseDia } from "./bases";
 import { horas } from "@/modules/recesso-forense/application/services/apuracao-recesso";
 import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
 import { estados, type Linha } from "./dominio";
@@ -5,10 +8,30 @@ export const dataBr = (s: string) => s.split("-").reverse().join("/");
 export function Detalhes({
   linha: l,
   previa = false,
+  recesso,
+  podeAjustar,
+  competencias,
+  aoSalvar,
 }: {
   linha: Linha;
   previa?: boolean;
+  recesso: string;
+  podeAjustar: boolean;
+  competencias: Linha[];
+  aoSalvar: () => void;
 }) {
+  const [aberto, abrir] = useState<number | "mes" | null>(null);
+  const dias = competencias
+    .flatMap((linha) =>
+      linha.memoria.dias.map((dia, indice) => ({ linha, indice, dia })),
+    )
+    .sort((a, b) => a.dia.data.localeCompare(b.dia.data));
+  const alvo =
+    aberto === "mes"
+      ? { linha: l, indice: null }
+      : aberto !== null
+        ? dias[aberto]
+        : undefined;
   const m = l.memoria,
     f = l.folha;
   return (
@@ -39,9 +62,17 @@ export function Detalhes({
       )}
       <div>
         <h3 className="font-semibold">
-          Base de cálculo · {moeda(m.base?.centavos ?? null)}
+          Base da competência · {moeda(m.base?.centavos ?? null)}
         </h3>
         <p>{m.base?.descricao}</p>
+        <button
+          className="my-2 rounded-lg border px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-50"
+          onClick={() => abrir("mes")}
+        >
+          {podeAjustar && !l.lote
+            ? "Ajustar rubricas da competência"
+            : "Consultar rubricas da competência"}
+        </button>
         {m.base?.rubricas.map((r, i) => (
           <p key={i} className="flex justify-between gap-3 border-b py-1">
             <span>
@@ -60,6 +91,9 @@ export function Detalhes({
           {moeda(m.referencias[0].horaRecesso)}
         </p>
       </div>
+      <p className="text-xs text-slate-600">
+        Clique no dia para ver a base e o demonstrativo de cálculo.
+      </p>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs [&_td]:p-2 [&_th]:p-2">
           <thead className="bg-slate-100">
@@ -69,6 +103,7 @@ export function Detalhes({
                 "Limite",
                 "Trabalhado",
                 "Considerado",
+                "Base do dia",
                 previa ? "Estimativa" : "Valor",
               ].map((h) => (
                 <th key={h}>{h}</th>
@@ -79,7 +114,19 @@ export function Detalhes({
             {m.dias.map((d, i) => (
               <tr key={i} className="border-b">
                 <td>
-                  {dataBr(d.data)} · {d.portaria}
+                  <button
+                    className="font-semibold text-blue-800 underline underline-offset-2"
+                    onClick={() =>
+                      abrir(
+                        dias.findIndex(
+                          (item) => item.linha.id === l.id && item.indice === i,
+                        ),
+                      )
+                    }
+                  >
+                    {dataBr(d.data)}
+                  </button>{" "}
+                  · {d.portaria}
                   <br />
                   {d.chefia}
                 </td>
@@ -90,6 +137,12 @@ export function Detalhes({
                     : horas(d.trabalhado)}
                 </td>
                 <td>{previa && !d.minutos ? "—" : horas(d.minutos)}</td>
+                <td>
+                  {moeda(baseDia(m, d.data))}
+                  {m.ajustes?.dias[d.data] && !m.conflitoBase && (
+                    <p className="text-blue-800">Específica</p>
+                  )}
+                </td>
                 <td>{previa && !d.minutos ? "—" : moeda(d.valor)}</td>
               </tr>
             ))}
@@ -105,6 +158,10 @@ export function Detalhes({
             <p>Homologação · {m.homologacao}</p>
             <p>Aceite SECAD · {m.aceite}</p>
           </div>
+        </>
+      )}
+      {(!previa || l.historico.length > 0) && (
+        <>
           <h3 className="font-semibold">Histórico da SEPAG</h3>
           {!l.historico.length && <p>Nenhuma decisão registrada.</p>}
           {l.historico.map((e, i) => (
@@ -122,6 +179,21 @@ export function Detalhes({
             </div>
           ))}
         </>
+      )}
+      {alvo && (
+        <ModalBase
+          linha={alvo.linha}
+          indice={alvo.indice}
+          recesso={recesso}
+          podeAjustar={podeAjustar}
+          anterior={typeof aberto === "number" && aberto > 0}
+          proximo={typeof aberto === "number" && aberto < dias.length - 1}
+          navegar={(passo) => {
+            if (typeof aberto === "number") abrir(aberto + passo);
+          }}
+          fechar={() => abrir(null)}
+          aoSalvar={aoSalvar}
+        />
       )}
     </section>
   );

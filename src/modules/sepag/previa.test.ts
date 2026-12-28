@@ -43,45 +43,39 @@ const datas = [new Date("2026-12-21"), new Date("2026-12-22")];
 function banco(emConferencia: boolean) {
   return {
     recessoForense: {
-      findFirst: vi
-        .fn()
-        .mockResolvedValue({
-          emConferencia,
-          dataInicio: datas[0],
-          dataFim: datas[1],
-        }),
+      findFirst: vi.fn().mockResolvedValue({
+        emConferencia,
+        dataInicio: datas[0],
+        dataFim: datas[1],
+      }),
     },
     regulamentacaoPontoOrgao: { findUnique: vi.fn().mockResolvedValue(null) },
     convocadoRecesso: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue(
-          datas.map((dataConvocacao) => ({
-            dataConvocacao,
-            servidorId,
-            servidor: { matricula: "T", nomeFuncional: "Pessoa", lotacoes: [] },
-            convocacao: { numeroPortaria: "1" },
-            status: "CONVOCADO",
-            escolha: "PECUNIA",
-            minutosPrevistos: 60,
-            minutosTrabalhados: 0,
-          })),
-        ),
+      findMany: vi.fn().mockResolvedValue(
+        datas.map((dataConvocacao) => ({
+          dataConvocacao,
+          servidorId,
+          servidor: { matricula: "T", nomeFuncional: "Pessoa", lotacoes: [] },
+          convocacao: { numeroPortaria: "1" },
+          status: "CONVOCADO",
+          escolha: "PECUNIA",
+          minutosPrevistos: 60,
+          minutosTrabalhados: 0,
+        })),
+      ),
     },
     homologacaoRecesso: { findMany: vi.fn().mockResolvedValue([]) },
     eventoSepag: { findMany: vi.fn().mockResolvedValue([]) },
     apuracaoDiaria: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue(
-          datas.map((dataReferencia, i) => ({
-            servidorId,
-            dataReferencia,
-            primeiraEntrada: dataReferencia,
-            ultimaSaida: i ? null : dataReferencia,
-            minutosTrabalhados: 90,
-          })),
-        ),
+      findMany: vi.fn().mockResolvedValue(
+        datas.map((dataReferencia, i) => ({
+          servidorId,
+          dataReferencia,
+          primeiraEntrada: dataReferencia,
+          ultimaSaida: i ? null : dataReferencia,
+          minutosTrabalhados: 90,
+        })),
+      ),
     },
   };
 }
@@ -100,7 +94,11 @@ it("usa a escala publicada e ponto completo limitado, sem simular nem totalizar"
     status: { not: "CANCELADO" },
     convocacao: { status: "PUBLICADA" },
   });
-  expect(db.eventoSepag.findMany).not.toHaveBeenCalled();
+  expect(db.eventoSepag.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({ recessoId: recesso, orgaoId }),
+    }),
+  );
   expect(linhas[0].memoria).toMatchObject({
     total: null,
     dezembro: null,

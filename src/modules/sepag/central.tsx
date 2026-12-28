@@ -66,7 +66,9 @@ export function Central({
     [estado, filtrar] = useState("");
   const [ids, marcar] = useState<string[]>([]);
   const [acao, abrir] = useState<Acao>(),
-    [detalhe, ver] = useState<Linha>();
+    [detalheId, ver] = useState<string>();
+  const detalhe = linhas.find((l) => l.id === detalheId);
+  const podeAjustar = permissoes.includes(permissao("ajustar-base"));
   const [chave, definir] = useState(""),
     [mensagem, avisar] = useState(""),
     [erro, falha] = useState("");
@@ -147,7 +149,8 @@ export function Central({
             PRÉVIA · Recesso ainda não liberado para a folha
           </strong>
           <p>
-            Os dados são provisórios e estão disponíveis apenas para consulta. A
+            Os dados são provisórios.{" "}
+            {podeAjustar && "Você pode ajustar as bases para revisão."} A
             totalização financeira será feita após a liberação para a folha, com
             as horas em pecúnia aceitas pela SECAD.
           </p>
@@ -354,7 +357,7 @@ export function Central({
                     <td>
                       <button
                         className="text-left font-semibold text-blue-800 underline underline-offset-2"
-                        onClick={() => ver(l)}
+                        onClick={() => ver(l.id)}
                       >
                         {m.nome}
                       </button>
@@ -373,6 +376,15 @@ export function Central({
                     </td>
                     <td>
                       {moeda(m.base?.centavos ?? null)}
+                      {m.ajustes && (
+                        <p className="text-blue-800">
+                          {m.conflitoBase
+                            ? "Revisar ajustes"
+                            : Object.keys(m.ajustes.dias).length
+                              ? "Bases por dia"
+                              : "Base ajustada"}
+                        </p>
+                      )}
                       {origem(m) && (
                         <p className="text-amber-800">Requisitado</p>
                       )}
@@ -460,7 +472,21 @@ export function Central({
             {acao ? acoes[acao][0] : "Memória de cálculo"}
           </SheetTitle>
           <SheetDescription>Recesso forense · SEPAG</SheetDescription>
-          {detalhe && <Detalhes linha={detalhe} previa={previa} />}
+          {detalhe && (
+            <Detalhes
+              linha={detalhe}
+              previa={previa}
+              recesso={recesso}
+              podeAjustar={podeAjustar}
+              competencias={linhas.filter(
+                (l) => l.memoria.id === detalhe.memoria.id,
+              )}
+              aoSalvar={() => {
+                marcar([]);
+                avisar("Base atualizada. Confira os valores recalculados.");
+              }}
+            />
+          )}
           {acao && primeira && (
             <form
               className="grid gap-4 text-sm"
