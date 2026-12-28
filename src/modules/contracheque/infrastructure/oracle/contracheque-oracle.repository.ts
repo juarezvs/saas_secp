@@ -14,6 +14,30 @@ import {
   normalizarCompetenciaContracheque,
 } from "../../application/services/formatar-contracheque.service";
 
+// Somente o catálogo e a tabela da folha normal, sem lançamentos individuais.
+export async function catalogoSepagSarh(orgaoId: string, competencia: string) {
+  const { connection } = await conectar(orgaoId);
+  try {
+    connection.callTimeout = 10000;
+    const rubricas = await executar<{codigo:number;descricao:string}>(connection,`
+      select to_number(cod_rubrica) as "codigo", trim(des_rubrica) as "descricao"
+        from spddba01.admfpt10
+       where tip_rubrica='R' and des_rubrica is not null and cod_rubrica > 0
+       order by cod_rubrica`,{});
+    const tabela = await executar<{nivel:number;referencia:string;integral:number;opcao:number}>(connection,`
+      select codgrati as "nivel", to_char(dat_grati,'YYYY-MM') as "referencia",
+             round(valor_fc*100) as "integral", round(valor_fc_70*100) as "opcao"
+        from spddba01.admfpt02
+       where codgrati in (251,252,253,254,255,256,261,262,263,264)
+         and dat_grati = (select max(dat_grati) from spddba01.admfpt02
+                          where codgrati=261 and extract(day from dat_grati)=1
+                            and dat_grati <= to_date(:competencia,'YYYY-MM'))`,{competencia});
+    return {rubricas,tabela};
+  } finally {
+    await connection.close();
+  }
+}
+
 type OracleDbModule = typeof import("oracledb");
 type OracleDbImport = OracleDbModule & {
   default?: OracleDbModule;

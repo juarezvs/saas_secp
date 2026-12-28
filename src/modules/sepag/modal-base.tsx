@@ -28,6 +28,7 @@ import {
   type Valores,
   type Mudanca,
 } from "./bases";
+import { CamposRubrica } from "./campos-rubrica";
 import { salvarBase } from "./ajustar-base";
 import type { Linha } from "./dominio";
 
@@ -414,50 +415,16 @@ function Editor({
                     </div>
                     <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[7rem_minmax(0,1fr)_8rem_auto]">
                       {emEdicao && !excluida ? (
-                        <>
-                          <label>
-                            Código
-                            <input
-                              autoFocus={
-                                !fonte && !codigo && !descricao && !valor
-                              }
-                              aria-label={"Código da rubrica " + (i + 1)}
-                              className={campo + " mt-1 text-left"}
-                              inputMode="numeric"
-                              maxLength={9}
-                              value={codigo}
-                              onChange={(e) =>
-                                trocar(i, {
-                                  codigo: e.target.value.replace(/[^0-9]/g, ""),
-                                })
-                              }
-                            />
-                          </label>
-                          <label className="col-span-2 row-start-2 sm:col-span-1 sm:row-auto">
-                            Descrição
-                            <input
-                              aria-label={"Descrição da rubrica " + (i + 1)}
-                              className="mt-1 w-full rounded-lg border bg-white p-2 text-slate-900"
-                              maxLength={160}
-                              value={descricao}
-                              onChange={(e) =>
-                                trocar(i, { descricao: e.target.value })
-                              }
-                            />
-                          </label>
-                          <label>
-                            Valor (R$)
-                            <input
-                              aria-label={"Valor da rubrica " + id}
-                              className={campo + " mt-1"}
-                              inputMode="decimal"
-                              value={valor}
-                              onChange={(e) =>
-                                trocar(i, { valor: e.target.value })
-                              }
-                            />
-                          </label>
-                        </>
+                        <CamposRubrica
+                          recesso={recesso}
+                          competencia={m.competencia}
+                          indice={i + 1}
+                          nova={!fonte}
+                          codigo={codigo}
+                          descricao={descricao}
+                          valor={valor}
+                          trocar={(v) => trocar(i, v)}
+                        />
                       ) : (
                         <p className="col-span-2 break-words font-medium sm:col-span-3">
                           {codigo} · {descricao} ·{" "}
