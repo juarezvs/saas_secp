@@ -30,7 +30,7 @@ export default async function LoginPage() {
   });
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white">
+    <main className="min-h-dvh bg-slate-950 text-white">
       <div
         className={`${styles.layout} grid min-h-screen lg:grid-cols-[1.08fr_0.92fr]`}
       >
@@ -142,7 +142,7 @@ export default async function LoginPage() {
                     permissões atualizados.
                   </p>
                 </div>
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-md bg-blue-950 text-white">
+                <div className={`${styles.lock} flex size-12 shrink-0 items-center justify-center rounded-md bg-blue-950 text-white`}>
                   <LockKeyhole className="size-6" aria-hidden="true" />
                 </div>
               </div>

@@ -1,20 +1,29 @@
 .layout:has(.scene) {
   position: relative;
   isolation: isolate;
-  grid-template-columns: 62% 38%;
-  min-height: 100svh;
-  overflow: hidden;
+  /* Preserva a largura do formulário e aproxima as colunas em telas largas. */
+  --canvas: min(100%, 180rem, max(76rem, 210svh));
+  --panel: clamp(22rem, calc(var(--canvas) * 0.38), 54rem);
+  grid-template-columns: minmax(0, calc(var(--canvas) - var(--panel))) var(
+      --panel
+    );
+  justify-content: center;
+  min-height: 100dvh;
+  overflow-x: clip;
 }
 .scene {
+  --unit: min(1vw, 1.62svh, 1.5rem);
   --backdrop: url("/seasonal/natal.webp");
   --tone: #820d19;
   --shade: #460713;
   --edge: #ef5854;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: clamp(2rem, 6vh, 5rem);
-  padding: clamp(2rem, 6vh, 5rem) 0 clamp(3.5rem, 9vh, 7rem) 5vw;
+  gap: clamp(1rem, 4svh, 4rem);
+  padding: clamp(1rem, 5svh, 5rem) 0 clamp(1rem, 6svh, 6rem)
+    calc(5 * var(--unit));
 }
 .scene[data-seasonal="ano-novo"] {
   --backdrop: url("/seasonal/ano-novo.webp");
@@ -34,13 +43,13 @@
   inset: 0;
   z-index: -2;
   background:
-    linear-gradient(90deg, rgb(8 6 20 / 26%), transparent 40%),
-    var(--backdrop) center / 100% 100% no-repeat,
+    linear-gradient(90deg, rgb(8 6 20 / 45%) 15%, transparent 46%),
+    var(--backdrop) center / cover no-repeat,
     var(--shade);
 }
 .snow {
   position: absolute;
-  inset: 0 38% 0 0;
+  inset: 0 var(--panel) 0 0;
   pointer-events: none;
   opacity: 0.65;
   z-index: -1;
@@ -49,7 +58,7 @@
   display: flex;
   align-items: center;
   gap: 0.35em;
-  font-size: clamp(1.85rem, 3.5vw, 4rem);
+  font-size: clamp(1.85rem, calc(3.5 * var(--unit)), 4rem);
   line-height: 1;
   font-weight: 850;
   color: white;
@@ -60,7 +69,7 @@
   display: block;
   margin-top: 0.3em;
   max-width: 15em;
-  font-size: clamp(0.68rem, 1.02vw, 1.125rem);
+  font-size: clamp(0.68rem, var(--unit), 1.125rem);
   font-weight: 650;
   line-height: 1.2;
   text-transform: uppercase;
@@ -68,18 +77,17 @@
 .intro {
   color: white;
   text-shadow: 0 2px 8px #0009;
-  margin-bottom: 1rem;
 }
 .intro h1 {
-  font-size: clamp(2rem, 3.9vw, 4.8rem);
+  font-size: clamp(2rem, calc(3.9 * var(--unit)), 4.8rem);
   line-height: 1.06;
   letter-spacing: -0.035em;
   font-weight: 750;
 }
 .intro p {
   margin-top: 1.25em;
-  max-width: min(21.5vw, 26rem);
-  font-size: clamp(0.95rem, 1.24vw, 1.4rem);
+  max-width: min(100%, clamp(16rem, 22vw, 26rem));
+  font-size: clamp(0.95rem, calc(1.24 * var(--unit)), 1.4rem);
   line-height: 1.45;
   font-weight: 500;
 }
@@ -87,13 +95,13 @@
   display: flex;
   margin-top: auto;
   align-items: flex-end;
-  gap: clamp(0.9rem, 2.8vw, 4rem);
+  gap: clamp(0.75rem, 4%, 3rem);
   width: 100%;
-  padding-left: 1.2vw;
-  font-size: clamp(0.75rem, 1.35vw, 1.6rem);
+  padding-left: var(--unit);
+  font-size: clamp(0.75rem, calc(1.35 * var(--unit)), 1.6rem);
 }
 .greeting {
-  width: min(34vw, 43rem);
+  width: min(60%, 43rem);
   text-align: center;
   color: #ffe6ac;
   padding: 0.45em 0 0;
@@ -107,7 +115,7 @@
 .greeting strong {
   display: block;
   font:
-    italic bold clamp(2.1rem, 4.7vw, 6rem)/1.05 Georgia,
+    italic bold clamp(2.1rem, calc(4.7 * var(--unit)), 6rem) / 1.05 Georgia,
     serif;
   text-shadow: 0 0.04em 0.1em #0009;
 }
@@ -116,7 +124,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.45em;
-  margin: 0.35em -0.06em -0.08em;
+  margin: 0.35em 0 0;
   padding: 0.44em 0.25em;
   border-radius: 0.72em;
   background: linear-gradient(110deg, #ffe0a0, #fff2be 36%, #f2bb5b);
@@ -134,7 +142,7 @@
 .scene[data-seasonal="ano-novo"] .greeting strong {
   max-width: 100%;
   margin: auto;
-  font-size: clamp(2rem, 4.15vw, 5rem);
+  font-size: clamp(2rem, calc(4.15 * var(--unit)), 5rem);
   line-height: 0.94;
   padding: 0.08em 0;
 }
@@ -150,7 +158,7 @@
   box-shadow:
     0 0.4em 0.8em #0005,
     inset 0 0 0 1px #fff8;
-  width: min(14vw, 17rem);
+  width: clamp(7rem, 10.5em, 17rem);
 }
 .binding {
   display: block;
@@ -193,7 +201,7 @@
 .scene[data-seasonal="recesso"] .occasion {
   align-items: center;
   flex-direction: column-reverse;
-  width: min(47vw, 53rem);
+  width: min(88%, 53rem);
   gap: 0;
 }
 .scene[data-seasonal="recesso"] .calendar {
@@ -218,7 +226,7 @@
 .scene[data-seasonal="recesso"] .greeting strong {
   line-height: 0.96;
   font-family: inherit;
-  font-size: clamp(2rem, 4.3vw, 5rem);
+  font-size: clamp(2rem, calc(3.65 * var(--unit)), 5rem);
   font-weight: 800;
   font-style: normal;
   max-width: 6em;
@@ -229,17 +237,20 @@
   display: none;
 }
 .layout:has(.scene) .access {
+  min-width: 0;
   min-height: 0;
   background: transparent;
-  padding: clamp(1.6rem, 5vh, 4rem) 4vw clamp(1.6rem, 5vh, 4rem) 0;
+  padding: clamp(0.75rem, 3svh, 3rem) clamp(1rem, 3vw, 5rem)
+    clamp(0.75rem, 3svh, 3rem) 0;
 }
 .layout:has(.scene) .access > div {
+  min-width: 0;
   max-width: 32rem;
 }
 .layout:has(.scene) .card {
   border-radius: clamp(1rem, 2vw, 2rem);
   background: white;
-  padding: clamp(1.3rem, 2.3vw, 2.75rem);
+  padding: clamp(1rem, min(2.3vw, 4svh), 2.75rem);
   box-shadow: 0 1.6rem 4rem #0613244d;
 }
 @media (max-height: 800px), (max-width: 1150px) {
@@ -256,66 +267,57 @@
   .layout:has(.scene) .card h2 + p {
     line-height: 1.4;
   }
-  .scene {
-    gap: 1.5rem;
-    padding-top: 2rem;
-    padding-bottom: 2.3rem;
-  }
-  .scene[data-seasonal="recesso"] .occasion {
-    font-size: min(1.1vw, 1.1rem);
-  }
-  .scene[data-seasonal="recesso"] .greeting strong {
-    font-size: 3.4vw;
-  }
-  .layout:has(.scene) .access {
-    padding-block: 1.6rem;
-  }
-  .layout:has(.scene) .card {
-    padding-block: 1.3rem;
-  }
 }
-@media (max-width: 960px) {
-  .layout:has(.scene) {
-    grid-template-columns: 54% 46%;
-  }
-  .intro p {
-    max-width: 31vw;
-  }
+
+@media (max-width: 64rem), (max-height: 38rem) {
   .scene {
-    padding-left: 3vw;
+    padding-left: min(3vw, 2rem);
+    padding-block: 1.25rem;
+    gap: 1rem;
   }
   .scene::before {
-    background-size:
-      100% 100%,
-      auto 100%;
-    background-position:
-      0 0,
-      28% center;
+    background-position: 30% center;
   }
   .occasion {
-    font-size: 1.2vw;
-    gap: 1vw;
+    gap: 0.75rem;
     padding-left: 0;
-  }
-  .greeting strong {
-    font-size: 3.8vw;
+    font-size: clamp(0.7rem, min(1.2vw, 1.9svh), 0.9rem);
   }
   .intro h1 {
-    font-size: 3.6vw;
-  }
-  .brand {
-    font-size: 3.1vw;
+    font-size: clamp(1.6rem, 3.6vw, 2.3rem);
   }
   .brand small {
-    max-width: 12em;
+    max-width: 15em;
   }
 }
-@media (max-width: 760px) {
+
+@media (max-height: 42rem), (max-width: 47.5rem) {
+  .layout:has(.scene) .access {
+    padding-block: 0.75rem;
+  }
+  .layout:has(.scene) .card {
+    padding: clamp(0.875rem, 2.5vw, 1.25rem);
+  }
+  .layout:has(.scene) .card > div:first-child {
+    margin-bottom: 0.75rem;
+  }
+  .layout:has(.scene) .card > div:last-child {
+    margin-top: 0.875rem;
+  }
+  .layout:has(.scene) .card form > :not(:last-child) {
+    margin-bottom: 0.875rem;
+  }
+  .layout:has(.scene) .card h2 + p {
+    margin-top: 0.4rem;
+  }
+}
+
+@media (max-width: 47.5rem) {
   .layout:has(.scene) {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding: 1.75rem 1rem;
+    padding: clamp(0.5rem, 1.5svh, 2rem) clamp(0.5rem, 3vw, 1rem);
   }
   .layout:has(.scene) .access {
     padding: 0;
@@ -329,7 +331,6 @@
     gap: 0;
   }
   .scene::before {
-    background-size: cover;
     background-position: center;
   }
   .snow {
@@ -342,12 +343,12 @@
   .occasion,
   .scene[data-seasonal="recesso"] .occasion {
     width: 100%;
-    margin: 0 0 1.2rem;
+    margin: 0 0 0.75rem;
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    font-size: 0.7rem;
-    gap: 1rem;
+    font-size: clamp(0.625rem, 2.8vw, 0.8rem);
+    gap: clamp(0.5rem, 3vw, 1rem);
   }
   .greeting,
   .scene[data-seasonal="recesso"] .greeting {
@@ -359,10 +360,10 @@
   .greeting strong,
   .scene[data-seasonal="ano-novo"] .greeting strong,
   .scene[data-seasonal="recesso"] .greeting strong {
-    font-size: 1.65rem;
+    font-size: clamp(1.25rem, 6.6vw, 2rem);
   }
   .calendar {
-    width: 6.4rem;
+    width: 8.5em;
   }
   .calendar strong {
     font-size: 3em;
@@ -385,7 +386,56 @@
   }
 }
 
-@media (min-width: 761px) {
+@media (max-width: 24rem), (max-height: 34rem) {
+  .layout:has(.scene) .lock {
+    display: none;
+  }
+  .layout:has(.scene) .card h2 {
+    font-size: 1.3rem;
+    margin-top: 0.25rem;
+  }
+}
+
+@media (max-height: 43rem) and (max-width: 47.5rem) {
+  .layout:has(.scene) .mobile :global([role="img"]) {
+    display: inline-flex;
+    background: white;
+    border-radius: 0.5rem;
+    padding: 0.25rem;
+    width: 2rem;
+    height: 2rem;
+  }
+  .layout:has(.scene) .mobile,
+  .occasion,
+  .scene[data-seasonal="recesso"] .occasion {
+    margin-bottom: 0.45rem;
+  }
+  .layout:has(.scene) .card h2 + p {
+    line-height: 1.25;
+  }
+  .layout:has(.scene) .card > div:first-child {
+    display: none;
+  }
+  .layout:has(.scene) .card form > :not(:last-child) {
+    margin-bottom: 0.625rem;
+  }
+}
+
+@media (max-height: 34rem) and (width > 47.5rem) {
+  .scene {
+    gap: 0.8rem;
+  }
+  .intro p,
+  .layout:has(.scene) .card > div:first-child {
+    display: none;
+  }
+}
+
+@media (width > 47.5rem) {
+  .scene {
+    align-self: center;
+    min-height: min(100dvh, 86rem);
+  }
   .scene[data-seasonal="recesso"] .occasion {
     position: relative;
   }
@@ -395,8 +445,8 @@
     z-index: -1;
     top: 4%;
     width: 106%;
-    aspect-ratio: 3;
-    background: url("/seasonal/ramos.webp") center / contain no-repeat;
+    height: 100%;
+    background: url("/seasonal/ramos.webp") center top / contain no-repeat;
   }
 }
 @media (min-width: 1151px) and (min-height: 850px) {
@@ -415,5 +465,48 @@
     form
     :is(input:not([type="checkbox"]), button[type="submit"]) {
     height: clamp(3rem, 5.8vh, 3.5rem);
+  }
+}
+
+/* Em monitores ultralargos, mantém a ilustração no centro da composição. */
+@media (min-aspect-ratio: 12/5) {
+  .scene::before {
+    max-width: 240svh;
+    margin-inline: auto;
+    background-position: center;
+    mask-image: linear-gradient(90deg, transparent, black 12% 88%, transparent);
+  }
+  .scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -3;
+    background: var(--shade);
+  }
+}
+
+@media (min-width: 125rem) and (min-height: 70rem) {
+  .layout:has(.scene) .access > div {
+    max-width: min(27vw, 46rem);
+  }
+  .layout:has(.scene) .card {
+    min-height: min(76svh, 67rem);
+    padding: clamp(3rem, 2vw, 4rem);
+  }
+  .layout:has(.scene) .card :is(p, label, input, select, button, a) {
+    font-size: clamp(1rem, 0.8vw, 1.375rem);
+    line-height: 1.45;
+  }
+  .layout:has(.scene) .card > div:first-child p:first-child {
+    font-size: clamp(1.75rem, 1.2vw, 2.5rem);
+  }
+  .layout:has(.scene) .card h2 {
+    font-size: clamp(2rem, 1.35vw, 3rem);
+  }
+  .layout:has(.scene)
+    .card
+    form
+    :is(input:not([type="checkbox"]), select, button[type="submit"], a) {
+    height: clamp(3.5rem, 5.8svh, 5rem);
   }
 }
