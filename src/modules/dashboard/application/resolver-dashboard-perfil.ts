@@ -7,6 +7,7 @@ export type DashboardPerfil =
   | "MASTER"
   | "SUPORTE"
   | "SECAP"
+  | "SEPAG"
   | "AUDITOR"
   | "DIREF"
   | "GENERICO";
@@ -20,6 +21,7 @@ export function resolverDashboardPerfil(
   if (codigo === "MASTER") return "MASTER";
   if (codigo === "DIREF") return "DIREF";
   if (codigo === "SECAP") return "SECAP";
+  if (codigo === "SEPAG") return "SEPAG";
   if (codigo === "AUDITOR") return "AUDITOR";
   if (["SUPORTE", "SUPORTE_TECNICO", "NUTEC"].includes(codigo)) {
     return "SUPORTE";

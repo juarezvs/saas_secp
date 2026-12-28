@@ -14,6 +14,8 @@ import { DashboardGestor } from "@/modules/dashboard/presentation/dashboard-gest
 import { DashboardGenerico } from "@/modules/dashboard/presentation/dashboard-generico/dashboard-generico";
 import { DashboardMaster } from "@/modules/dashboard/presentation/dashboard-master/dashboard-master";
 import { DashboardSecap } from "@/modules/dashboard/presentation/dashboard-secap/dashboard-secap";
+import { DashboardSepag } from "@/modules/dashboard/presentation/dashboard-sepag/dashboard-sepag";
+import { buscarRegulamentacaoPontoOrgao } from "@/modules/regulamentacao-ponto/application/services/regulamentacao-ponto.service";
 import { DashboardServidor } from "@/modules/dashboard/presentation/dashboard-servidor/dashboard-servidor";
 import { DashboardSuporte } from "@/modules/dashboard/presentation/dashboard-suporte/dashboard-suporte";
 import { listarFavoritosUsuarioPerfil } from "@/modules/favoritos/application/favoritos-usuario-perfil.service";
@@ -153,6 +155,21 @@ export default async function DashboardPage({
           <DashboardSecap />
         </DashboardComBreadcrumb>
       );
+    case "SEPAG": {
+      const perfil = session.user.perfilAtivo;
+      const { horasExtrasAtivo } = await buscarRegulamentacaoPontoOrgao(
+        perfil?.orgaos?.[0]?.id,
+      );
+      return (
+        <DashboardComBreadcrumb>
+          <DashboardSepag
+            permissoes={perfil?.permissoes ?? []}
+            horasExtrasAtivo={horasExtrasAtivo}
+            favoritos={favoritosPerfil}
+          />
+        </DashboardComBreadcrumb>
+      );
+    }
     case "AUDITOR":
       return (
         <DashboardComBreadcrumb>

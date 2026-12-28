@@ -57,6 +57,7 @@ export function obterDashboardHrefPorPerfil(
     GESTOR: "/dashboard",
     SERVIDOR: "/dashboard",
     SECAP: "/dashboard",
+    SEPAG: "/dashboard",
     AUDITOR: "/dashboard",
     DIREF: "/dashboard",
     GENERICO: "/dashboard",
