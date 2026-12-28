@@ -2,7 +2,11 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/shared/infrastructure/database/prisma";
-import { consultarSepag } from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
+import { gerarTxtFolha, ErroFolha } from "./txt-folha";
+import {
+  consultarSepag,
+  vinculosFolhaSepag,
+} from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
 import { carregar, contexto } from "./consulta";
 import {
   comparar,
@@ -197,6 +201,99 @@ export async function executarSepag(
     );
     return {
       erro: "Não foi possível registrar a operação. Atualize para verificar se houve alteração simultânea.",
+    };
+  }
+}
+
+const pedidoTxt = z.object({
+  recesso: z.uuid(),
+  competencia: z.string().regex(/^\d{4}-(01|12)$/),
+  chave: z.iso.date(),
+  operacao: z.enum(["I", "S"]),
+  itens: z
+    .array(
+      z.object({
+        servidor: z.uuid(),
+        versao: z.int().positive(),
+        resumo: z.string().length(64),
+      }),
+    )
+    .min(1),
+});
+
+export async function exportarFolha(input: unknown) {
+  const { acesso, recessos } = await contexto();
+  const dados = pedidoTxt.safeParse(input);
+  if (!dados.success)
+    return { erro: "Confira a competência, a folha e os lançamentos." };
+  const { recesso, competencia, chave, operacao, itens } = dados.data;
+  const orgaoId = recessos.find(
+    (r) => r.id === recesso && !r.emConferencia,
+  )?.orgaoId;
+  if (
+    !orgaoId ||
+    !acesso.usuarioId ||
+    !acesso.permissoes.includes(permissao("exportar"))
+  )
+    return {
+      erro: "Exportação sem autorização ou recesso ainda não liberado.",
+    };
+  if (new Set(itens.map((i) => i.servidor)).size !== itens.length)
+    return { erro: "Seleção duplicada." };
+  const linhas: Linha[] = [];
+  const vinculos: Awaited<ReturnType<typeof vinculosFolhaSepag>> = [];
+  try {
+    // Vários lotes podem compor uma mesma folha. Revalidar todos antes do download.
+    for (let i = 0; i < itens.length; i += 200) {
+      const grupo = itens.slice(i, i + 200);
+      const consulta = await carregar(
+        prisma,
+        recesso,
+        orgaoId,
+        undefined,
+        grupo.map((x) => x.servidor),
+      );
+      const porId = new Map(consulta.linhas.map((l) => [l.id, l]));
+      const atuais = grupo.map((x) => {
+        const l = porId.get(x.servidor + ":" + competencia);
+        if (
+          !l ||
+          l.versao !== x.versao ||
+          l.resumo !== x.resumo ||
+          l.folha?.chave !== chave ||
+          !permitido("exportar", l)
+        )
+          throw new ErroFolha(
+            "A seleção mudou ou está bloqueada. Atualize a Central e confira novamente.",
+          );
+        return l;
+      });
+      vinculos.push(
+        ...(await vinculosFolhaSepag(
+          orgaoId,
+          chave,
+          atuais.map((l) => l.memoria.matricula),
+        )),
+      );
+      linhas.push(...atuais);
+    }
+    const arquivo = gerarTxtFolha(
+      linhas,
+      vinculos,
+      competencia,
+      chave,
+      operacao,
+    );
+    return {
+      arquivo: arquivo.toString("base64"),
+      nome: "Folha-" + competencia + "-" + chave + "-" + operacao + ".txt",
+    };
+  } catch (e) {
+    return {
+      erro:
+        e instanceof ErroFolha
+          ? e.message
+          : "Falha ao consultar a folha. Nenhum arquivo foi gerado.",
     };
   }
 }

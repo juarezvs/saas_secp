@@ -14,6 +14,28 @@ import {
   normalizarCompetenciaContracheque,
 } from "../../application/services/formatar-contracheque.service";
 
+// Cadastro base do servidor na folha de destino. SEQUDEPE é distinto do
+// sequencial de lançamento da rubrica em ADMFPT54/55.
+export async function vinculosFolhaSepag(orgaoId:string,chave:string,matriculas:string[]){
+  if(!matriculas.length)return [];
+  const {connection}=await conectar(orgaoId);
+  try{
+    const binds:Record<string,string>={chave};
+    const lista=matriculas.map((mat,i)=>{
+      binds["m"+i]=mat.trim().toUpperCase();
+      return ":m"+i;
+    });
+    return await executar<{matricula:string;seqdep:number|null}>(connection,`
+       select upper(trim(c.codiserv)) as "matricula", c.sequdepe as "seqdep"
+       from spddba01.admfpt52 c
+       where c.chave_folha=to_date(:chave,'YYYY-MM-DD')
+         and upper(trim(c.codiserv)) in (${lista.join(",")})
+         and c.tipo_servidor <> 'PE'`,binds);
+  }finally{
+    await connection.close();
+  }
+}
+
 // Somente o catálogo e a tabela da folha normal, sem lançamentos individuais.
 export async function catalogoSepagSarh(orgaoId: string, competencia: string) {
   const { connection } = await conectar(orgaoId);

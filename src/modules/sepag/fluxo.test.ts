@@ -34,7 +34,10 @@ vi.mock("@/modules/recesso-forense/application/services/base-folha", () => ({
 }));
 vi.mock(
   "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
-  () => ({ consultarSepag: async () => ctx.registros }),
+  () => ({
+    consultarSepag: async () => ctx.registros,
+    vinculosFolhaSepag: async () => [{ matricula: "TESTE123", seqdep: 3 }],
+  }),
 );
 
 // Execute apenas em banco efêmero migrado, com autorização explícita.
@@ -251,6 +254,35 @@ it.skipIf(
         mudanca: { tipo: "restaurar", data: null },
       }),
     ).toHaveProperty("erro");
+    const { exportarFolha } = await import("./acoes");
+    const pedido = {
+      recesso,
+      competencia: "2025-12",
+      chave: folha.chave,
+      operacao: "I",
+      itens: [
+        { servidor: servidorId, versao: lote.versao, resumo: lote.resumo },
+      ],
+    };
+    const txt = await exportarFolha(pedido);
+    expect(Buffer.from(txt.arquivo!, "base64").toString("latin1")).toBe(
+      "MAT\tSEQDEP\tRUBRICA\tVALOR\tANO\tMÊS\tSUBSTITUIR\r\nTESTE123\t3\t161094\t170,00\t2025\t12\tI\r\n",
+    );
+    expect(await exportarFolha({ ...pedido, operacao: "X" })).toHaveProperty(
+      "erro",
+    );
+    expect(
+      await exportarFolha({ ...pedido, competencia: "2026-01" }),
+    ).toHaveProperty("erro");
+    expect(
+      await exportarFolha({
+        ...pedido,
+        itens: [{ ...pedido.itens[0], versao: 1 }],
+      }),
+    ).toHaveProperty("erro");
+    ctx.permissoes = [permissao("consultar")];
+    expect(await exportarFolha(pedido)).toHaveProperty("erro");
+    ctx.permissoes = acesso;
     const exp = await executarSepag({
       ...dados,
       itens: [lote],

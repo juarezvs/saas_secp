@@ -5,7 +5,7 @@ import { Central } from "./central";
 import { permissao, type Linha } from "./dominio";
 import { folhaServidor } from "@/modules/recesso-forense/application/services/folha-recesso";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("./acoes", () => ({ executarSepag: vi.fn() }));
+vi.mock("./acoes", () => ({ executarSepag: vi.fn(), exportarFolha: vi.fn() }));
 vi.mock("./ajustar-base", () => ({ salvarBase: vi.fn() }));
 afterEach(cleanup);
 vi.mock("./buscar-rubricas", () => ({ buscarRubricas: vi.fn(async () => []) }));
@@ -99,6 +99,7 @@ it("mostra a tarja e a memória provisória sem expor operações nem totais", (
       )}
     />,
   );
+  expect(screen.queryByText(/Exportação para Folha/)).toBeNull();
   expect(screen.getByRole("note").textContent).toContain("PRÉVIA");
   expect(screen.queryByRole("checkbox")).toBeNull();
   expect(
@@ -234,4 +235,50 @@ it("preenche código, descrição e valor no modal, com consulta nos dois sentid
   expect(screen.getByDisplayValue("111125")).toBeTruthy();
   expect(screen.getByDisplayValue("FC (OPÇÃO) 05")).toBeTruthy();
   expect(screen.getByDisplayValue("2875,02")).toBeTruthy();
+});
+it("respeita os filtros para exportar por competência sem exigir seleção", async () => {
+  const { exportarFolha } = await import("./acoes");
+  vi.mocked(exportarFolha).mockResolvedValue({ erro: "Resposta do TXT" });
+  const a = linha("2025-12"),
+    b = linha("2025-12"),
+    c = linha("2026-01");
+  b.id = "2:2025-12";
+  b.memoria.id = "2";
+  b.memoria.nome = "Maria";
+  b.memoria.matricula = "AM02";
+  for (const l of [a, b, c]) {
+    l.lote = "lote";
+    l.estado = "CONFIRMADO";
+    l.folha = {
+      chave: "2026-01-15",
+      rubrica: 161094,
+      processo: "",
+      empenho: "",
+    };
+  }
+  render(
+    <Central
+      linhas={[a, b, c]}
+      recesso="r"
+      permissoes={[permissao("exportar")]}
+    />,
+  );
+  expect(screen.getAllByText(/Exportação para Folha/)).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText("Competência"), {
+    target: { value: "2025-12" },
+  });
+  fireEvent.change(screen.getByLabelText("Buscar servidor ou lote"), {
+    target: { value: "joao" },
+  });
+  fireEvent.click(screen.getByText("Exportação para Folha · 12/2025"));
+  fireEvent.click(screen.getByLabelText(/Substituir valor/));
+  fireEvent.click(screen.getByText("Baixar TXT"));
+  await screen.findByText("Resposta do TXT");
+  expect(exportarFolha).toHaveBeenCalledWith({
+    recesso: "r",
+    competencia: "2025-12",
+    operacao: "S",
+    chave: "2026-01-15",
+    itens: [{ servidor: "1", versao: 0, resumo: "" }],
+  });
 });

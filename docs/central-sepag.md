@@ -1,5 +1,13 @@
 # Central de Conferência Financeira da SEPAG
 
+## Exportação para Folha
+
+Após a liberação, o perfil com permissão de exportação vê um botão por competência com resultados na grade. A busca, a competência e a situação limitam o TXT. A marcação de linhas continua reservada às ações por seleção. Confira os lotes confirmados sem alerta ou divergência, escolha a chave da folha quando necessário e selecione **I** para incluir ou **S** para substituir. A operação vale para todo o arquivo.
+
+Cada lançamento leva a matrícula cadastrada, o SEQUDEPE do cadastro de servidores da folha de destino (ADMFPT52), a rubrica de pagamento confirmada e o total em pecúnia do servidor na competência trabalhada. O mês e ano são da competência mesmo para pagamentos no exercício seguinte. Não há soma entre chaves distintas. Vínculo ausente ou ambíguo bloqueia o arquivo inteiro. A exportação não escreve no SARH.
+
+O TXT usa Windows-1252 sem BOM, TAB, CRLF final e o cabeçalho `MAT SEQDEP RUBRICA VALOR ANO MÊS SUBSTITUIR`. Valores em reais têm duas casas com vírgula e o mês não tem zero à esquerda.
+
 ### Pesquisa de rubricas
 
 Digite o código de rendimento do SARH ou pesquise pelo nome no campo **Descrição**. A lista aceita acentos, siglas e níveis como FC-05 e CJ-03. Clique ou selecione com as setas e Enter. Trocar o código limpa o valor anterior. A seleção de uma rubrica tabelada sugere o valor integral mensal, que a SEPAG pode revisar antes de salvar.

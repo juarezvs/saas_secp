@@ -26,6 +26,7 @@ import {
   type Linha,
   type Acao,
 } from "./dominio";
+import { BotaoFolha } from "./botao-folha";
 import { executarSepag } from "./acoes";
 import { Detalhes, dataBr } from "./detalhes";
 
@@ -267,6 +268,21 @@ export function Central({
                   </button>
                 );
               })}
+            {permissoes.includes(permissao("exportar")) &&
+              [...new Set(visiveis.map((l) => l.memoria.competencia))]
+                .sort()
+                .map((competencia) => (
+                  <BotaoFolha
+                    key={competencia}
+                    recesso={recesso}
+                    competencia={competencia}
+                    linhas={visiveis.filter(
+                      (l) => l.memoria.competencia === competencia,
+                    )}
+                    ocupado={ocupado}
+                    avisar={avisar}
+                  />
+                ))}
             <span className="ml-auto text-xs font-semibold">
               {selecionadas.length} selecionado(s) · {total(selecionadas)}
             </span>
