@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/shared/infrastructure/database/prisma";
-import { carregar, contexto } from "@/modules/sepag/consulta";
+import { carregarCentral, contexto } from "@/modules/sepag/consulta";
 import { Central } from "@/modules/sepag/central";
 
 export default async function Page({
@@ -10,14 +10,11 @@ export default async function Page({
 }) {
   const { acesso, recessos } = await contexto();
   const { recesso } = await searchParams;
-  const atual = recesso
-    ? recessos.find((r) => r.id === recesso)
-    : (recessos.find((r) => !r.emConferencia) ?? recessos[0]);
+  const atual = recesso ? recessos.find((r) => r.id === recesso) : recessos[0];
   if (recesso && !atual) notFound();
-  const dados =
-    atual?.orgaoId && !atual.emConferencia
-      ? await carregar(prisma, atual.id, atual.orgaoId)
-      : null;
+  const dados = atual?.orgaoId
+    ? await carregarCentral(prisma, atual.id, atual.orgaoId)
+    : null;
   return (
     <main className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -40,7 +37,7 @@ export default async function Page({
               {recessos.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.orgao?.sigla} · {r.ano}/{r.ano + 1}
-                  {r.emConferencia ? " · Em conferência" : ""}
+                  {r.emConferencia ? " · Prévia" : ""}
                 </option>
               ))}
             </select>
@@ -58,7 +55,8 @@ export default async function Page({
         </p>
       ) : (
         <Central
-          key={atual.id}
+          key={atual.id + String(dados.previa)}
+          previa={dados.previa}
           recesso={atual.id}
           linhas={dados.linhas}
           permissoes={acesso.permissoes.filter((p) => p.startsWith("sepag:"))}

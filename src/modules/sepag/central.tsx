@@ -52,10 +52,12 @@ export function Central({
   linhas,
   recesso,
   permissoes,
+  previa = false,
 }: {
   linhas: Linha[];
   recesso: string;
   permissoes: string[];
+  previa?: boolean;
 }) {
   const router = useRouter();
   const [ocupado, iniciar] = useTransition();
@@ -136,46 +138,70 @@ export function Central({
   }
   return (
     <div className="space-y-3 text-sm text-slate-800">
-      <p className="text-slate-600">
-        Somente pecúnia aceita pela SECAD. Selecione uma competência por vez. A
-        confirmação no SECP não efetua o pagamento.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {Object.entries({ TODOS: "Todos", ...estados }).map(([k, t]) => {
-          const filtro = k === "TODOS" ? "" : k;
-          const grupo = filtradas.filter((l) => !filtro || l.estado === filtro);
-          return (
-            <button
-              key={k}
-              aria-pressed={estado === filtro}
-              onClick={() => {
-                filtrar(filtro);
-                marcar([]);
-              }}
-              className={
-                "min-w-32 flex-1 rounded-xl border p-3 text-left text-xs " +
-                (estado === filtro
-                  ? "border-blue-600 bg-blue-50"
-                  : "bg-white hover:border-blue-400")
-              }
-            >
-              <span className="flex justify-between gap-2">
-                {t}
-                <b>{grupo.length}</b>
-              </span>
-              <strong className="mt-1 block text-sm text-[#002f6c]">
-                {total(grupo)}
-              </strong>
-            </button>
-          );
-        })}
-      </div>
+      {previa ? (
+        <aside
+          role="note"
+          className="rounded-lg border border-amber-300 border-l-4 bg-amber-50 px-4 py-3 text-amber-950"
+        >
+          <strong className="block">
+            PRÉVIA · Recesso ainda não liberado para a folha
+          </strong>
+          <p>
+            Os dados são provisórios e estão disponíveis apenas para consulta. A
+            totalização financeira será feita após a liberação para a folha, com
+            as horas em pecúnia aceitas pela SECAD.
+          </p>
+        </aside>
+      ) : (
+        <>
+          <p className="text-slate-600">
+            Somente pecúnia aceita pela SECAD. Selecione uma competência por
+            vez. A confirmação no SECP não efetua o pagamento.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries({ TODOS: "Todos", ...estados }).map(([k, t]) => {
+              const filtro = k === "TODOS" ? "" : k;
+              const grupo = filtradas.filter(
+                (l) => !filtro || l.estado === filtro,
+              );
+              return (
+                <button
+                  key={k}
+                  aria-pressed={estado === filtro}
+                  onClick={() => {
+                    filtrar(filtro);
+                    marcar([]);
+                  }}
+                  className={
+                    "min-w-32 flex-1 rounded-xl border p-3 text-left text-xs " +
+                    (estado === filtro
+                      ? "border-blue-600 bg-blue-50"
+                      : "bg-white hover:border-blue-400")
+                  }
+                >
+                  <span className="flex justify-between gap-2">
+                    {t}
+                    <b>{grupo.length}</b>
+                  </span>
+                  <strong className="mt-1 block text-sm text-[#002f6c]">
+                    {total(grupo)}
+                  </strong>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
       <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
         <div className="flex flex-wrap gap-2 p-3">
           <input
             type="search"
             aria-label="Buscar servidor ou lote"
-            placeholder="Nome, matrícula, unidade ou lote"
+            placeholder={
+              previa
+                ? "Nome, matrícula ou unidade"
+                : "Nome, matrícula, unidade ou lote"
+            }
             className={campo + " min-w-52 flex-1"}
             value={busca}
             onChange={(e) => {
@@ -214,33 +240,35 @@ export function Central({
             Atualizar bases
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-y bg-slate-50 p-3 text-[#002f6c]">
-          {(Object.keys(acoes) as Acao[])
-            .filter((a) => permissoes.includes(permissao(a)))
-            .map((a) => {
-              const [titulo, Icone] = acoes[a];
-              return (
-                <button
-                  className={botao + " bg-white"}
-                  key={a}
-                  disabled={
-                    ocupado ||
-                    !primeira ||
-                    !mesma ||
-                    selecionadas.length > 200 ||
-                    !selecionadas.every((l) => permitido(a, l))
-                  }
-                  onClick={() => abrir(a)}
-                >
-                  <Icone size={15} />
-                  {titulo}
-                </button>
-              );
-            })}
-          <span className="ml-auto text-xs font-semibold">
-            {selecionadas.length} selecionado(s) · {total(selecionadas)}
-          </span>
-        </div>
+        {!previa && (
+          <div className="flex flex-wrap items-center gap-2 border-y bg-slate-50 p-3 text-[#002f6c]">
+            {(Object.keys(acoes) as Acao[])
+              .filter((a) => permissoes.includes(permissao(a)))
+              .map((a) => {
+                const [titulo, Icone] = acoes[a];
+                return (
+                  <button
+                    className={botao + " bg-white"}
+                    key={a}
+                    disabled={
+                      ocupado ||
+                      !primeira ||
+                      !mesma ||
+                      selecionadas.length > 200 ||
+                      !selecionadas.every((l) => permitido(a, l))
+                    }
+                    onClick={() => abrir(a)}
+                  >
+                    <Icone size={15} />
+                    {titulo}
+                  </button>
+                );
+              })}
+            <span className="ml-auto text-xs font-semibold">
+              {selecionadas.length} selecionado(s) · {total(selecionadas)}
+            </span>
+          </div>
+        )}
         <p role="status" className="px-3 text-sm text-[#002f6c]">
           {ocupado
             ? "Processando…"
@@ -254,27 +282,42 @@ export function Central({
           <table className="w-full text-left text-xs tabular-nums [&_td]:p-3 [&_th]:p-3">
             <thead className="sticky top-0 bg-slate-100 text-[#002f6c]">
               <tr>
-                <th>
-                  <input
-                    aria-label="Selecionar todos os visíveis"
-                    type="checkbox"
-                    checked={
-                      !!visiveis.length && visiveis.length === ids.length
-                    }
-                    onChange={(e) =>
-                      marcar(e.target.checked ? visiveis.map((l) => l.id) : [])
-                    }
-                  />
-                </th>
-                {[
-                  "Servidor / Unidade",
-                  "Competência",
-                  "Horas",
-                  "Base",
-                  "Valor",
-                  "Situação",
-                  "Lote / Folha",
-                ].map((h) => (
+                {!previa && (
+                  <th>
+                    <input
+                      aria-label="Selecionar todos os visíveis"
+                      type="checkbox"
+                      checked={
+                        !!visiveis.length && visiveis.length === ids.length
+                      }
+                      onChange={(e) =>
+                        marcar(
+                          e.target.checked ? visiveis.map((l) => l.id) : [],
+                        )
+                      }
+                    />
+                  </th>
+                )}
+                {(previa
+                  ? [
+                      "Servidor / Unidade",
+                      "Competência",
+                      "Horas previstas",
+                      "Horas consideradas",
+                      "Base",
+                      "Hora de recesso",
+                      "Dias com ponto",
+                    ]
+                  : [
+                      "Servidor / Unidade",
+                      "Competência",
+                      "Horas",
+                      "Base",
+                      "Valor",
+                      "Situação",
+                      "Lote / Folha",
+                    ]
+                ).map((h) => (
                   <th key={h}>{h}</th>
                 ))}
               </tr>
@@ -290,22 +333,24 @@ export function Central({
                       "border-t hover:bg-blue-50 " + (ativo ? "bg-blue-50" : "")
                     }
                   >
-                    <td>
-                      <input
-                        aria-label={
-                          "Selecionar " + m.nome + " " + m.competencia
-                        }
-                        type="checkbox"
-                        checked={ativo}
-                        onChange={() =>
-                          marcar(
-                            ativo
-                              ? ids.filter((id) => id !== l.id)
-                              : [...ids, l.id],
-                          )
-                        }
-                      />
-                    </td>
+                    {!previa && (
+                      <td>
+                        <input
+                          aria-label={
+                            "Selecionar " + m.nome + " " + m.competencia
+                          }
+                          type="checkbox"
+                          checked={ativo}
+                          onChange={() =>
+                            marcar(
+                              ativo
+                                ? ids.filter((id) => id !== l.id)
+                                : [...ids, l.id],
+                            )
+                          }
+                        />
+                      </td>
+                    )}
                     <td>
                       <button
                         className="text-left font-semibold text-blue-800 underline underline-offset-2"
@@ -318,7 +363,14 @@ export function Central({
                       </p>
                     </td>
                     <td>{dataBr(m.competencia)}</td>
-                    <td>{horas(m.minPecunia)}</td>
+                    {previa && (
+                      <td>
+                        {horas(m.dias.reduce((s, d) => s + d.previsto, 0))}
+                      </td>
+                    )}
+                    <td>
+                      {previa && !m.minPecunia ? "—" : horas(m.minPecunia)}
+                    </td>
                     <td>
                       {moeda(m.base?.centavos ?? null)}
                       {origem(m) && (
@@ -326,48 +378,59 @@ export function Central({
                       )}
                     </td>
                     <td className="whitespace-nowrap font-semibold">
-                      {moeda(m.total)}
+                      {moeda(previa ? m.referencias[0].horaRecesso : m.total)}
                     </td>
-                    <td>
-                      <span
-                        className={
-                          "rounded-full px-2 py-1 font-medium " +
-                          (l.alerta ||
-                          ["DIVERGENTE", "PENDENTE"].includes(l.estado)
-                            ? "bg-amber-100 text-amber-900"
-                            : l.estado === "CONCILIADO"
-                              ? "bg-green-100 text-green-900"
-                              : "bg-blue-50 text-blue-900")
-                        }
-                      >
-                        {estados[l.estado]}
-                      </span>
-                      <p className="mt-2 max-w-60 break-words text-amber-900">
-                        {l.alerta ||
-                          (l.estado === "PENDENTE"
-                            ? l.historico[0].motivo
-                            : l.estado === "DIVERGENTE"
-                              ? l.historico[0].resultado?.mensagem
-                              : "")}
-                      </p>
-                    </td>
-                    <td>
-                      {l.lote && l.folha ? (
-                        <button
-                          title="Filtrar lote"
-                          className="text-blue-800 underline"
-                          onClick={() => {
-                            buscar(l.lote!);
-                            filtrar("");
-                            marcar([]);
-                          }}
-                        >
-                          {l.lote.slice(0, 8)} · {dataBr(l.folha.chave)}
-                        </button>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
+                    {previa ? (
+                      <td>
+                        <span className="rounded-full bg-amber-50 px-2 py-1 font-medium text-amber-900">
+                          {m.dias.filter((d) => d.trabalhado > 0).length} de{" "}
+                          {m.dias.length}
+                        </span>
+                      </td>
+                    ) : (
+                      <>
+                        <td>
+                          <span
+                            className={
+                              "rounded-full px-2 py-1 font-medium " +
+                              (l.alerta ||
+                              ["DIVERGENTE", "PENDENTE"].includes(l.estado)
+                                ? "bg-amber-100 text-amber-900"
+                                : l.estado === "CONCILIADO"
+                                  ? "bg-green-100 text-green-900"
+                                  : "bg-blue-50 text-blue-900")
+                            }
+                          >
+                            {estados[l.estado]}
+                          </span>
+                          <p className="mt-2 max-w-60 break-words text-amber-900">
+                            {l.alerta ||
+                              (l.estado === "PENDENTE"
+                                ? l.historico[0].motivo
+                                : l.estado === "DIVERGENTE"
+                                  ? l.historico[0].resultado?.mensagem
+                                  : "")}
+                          </p>
+                        </td>
+                        <td>
+                          {l.lote && l.folha ? (
+                            <button
+                              title="Filtrar lote"
+                              className="text-blue-800 underline"
+                              onClick={() => {
+                                buscar(l.lote!);
+                                filtrar("");
+                                marcar([]);
+                              }}
+                            >
+                              {l.lote.slice(0, 8)} · {dataBr(l.folha.chave)}
+                            </button>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 );
               })}
@@ -380,8 +443,10 @@ export function Central({
           )}
         </div>
         <footer className="border-t p-3 text-xs">
-          {visiveis.length} item(ns) · Clique no nome para ver a memória e o
-          histórico. Totais incluem apenas valores calculados.
+          {visiveis.length} item(ns) ·{" "}
+          {previa
+            ? "Clique no nome para consultar os dias e as portarias. Só entram na prévia horas com ponto completo, limitadas à convocação."
+            : "Clique no nome para ver a memória e o histórico. Totais incluem apenas valores calculados."}
         </footer>
       </section>
       <Sheet
@@ -395,7 +460,7 @@ export function Central({
             {acao ? acoes[acao][0] : "Memória de cálculo"}
           </SheetTitle>
           <SheetDescription>Recesso forense · SEPAG</SheetDescription>
-          {detalhe && <Detalhes linha={detalhe} />}
+          {detalhe && <Detalhes linha={detalhe} previa={previa} />}
           {acao && primeira && (
             <form
               className="grid gap-4 text-sm"

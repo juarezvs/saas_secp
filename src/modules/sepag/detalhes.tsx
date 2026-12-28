@@ -2,11 +2,23 @@ import { horas } from "@/modules/recesso-forense/application/services/apuracao-r
 import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
 import { estados, type Linha } from "./dominio";
 export const dataBr = (s: string) => s.split("-").reverse().join("/");
-export function Detalhes({ linha: l }: { linha: Linha }) {
+export function Detalhes({
+  linha: l,
+  previa = false,
+}: {
+  linha: Linha;
+  previa?: boolean;
+}) {
   const m = l.memoria,
     f = l.folha;
   return (
     <section className="space-y-4 text-sm">
+      {previa && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 font-semibold text-amber-950">
+          PRÉVIA · Valores diários provisórios. A totalização depende da
+          liberação para a folha e do aceite da SECAD.
+        </p>
+      )}
       <div>
         <strong>
           {m.matricula} · {m.nome}
@@ -57,7 +69,7 @@ export function Detalhes({ linha: l }: { linha: Linha }) {
                 "Limite",
                 "Trabalhado",
                 "Considerado",
-                "Valor",
+                previa ? "Estimativa" : "Valor",
               ].map((h) => (
                 <th key={h}>{h}</th>
               ))}
@@ -72,37 +84,45 @@ export function Detalhes({ linha: l }: { linha: Linha }) {
                   {d.chefia}
                 </td>
                 <td>{horas(d.previsto)}</td>
-                <td>{horas(d.trabalhado)}</td>
-                <td>{horas(d.minutos)}</td>
-                <td>{moeda(d.valor)}</td>
+                <td>
+                  {previa && !d.trabalhado
+                    ? "Sem ponto completo"
+                    : horas(d.trabalhado)}
+                </td>
+                <td>{previa && !d.minutos ? "—" : horas(d.minutos)}</td>
+                <td>{previa && !d.minutos ? "—" : moeda(d.valor)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="text-right font-semibold">
-        Total · {horas(m.minPecunia)} · {moeda(m.total)}
-      </p>
-      <div>
-        <p>Homologação · {m.homologacao}</p>
-        <p>Aceite SECAD · {m.aceite}</p>
-      </div>
-      <h3 className="font-semibold">Histórico da SEPAG</h3>
-      {!l.historico.length && <p>Nenhuma decisão registrada.</p>}
-      {l.historico.map((e, i) => (
-        <div key={i} className="border-l-2 border-blue-400 pl-3">
-          <strong>{estados[e.estado]}</strong> · {e.autor} ·{" "}
-          {new Date(e.data).toLocaleString("pt-BR")}
-          <p>{e.motivo}</p>
-          <p>{e.resultado?.mensagem}</p>
-          {e.resultado?.registros.map((r, j) => (
-            <p key={j}>
-              {r.etapa} · {dataBr(r.chave)} · {r.rubrica} / {r.sequencia} ·{" "}
-              {moeda(r.valor)}
-            </p>
+      {!previa && (
+        <>
+          <p className="text-right font-semibold">
+            Total · {horas(m.minPecunia)} · {moeda(m.total)}
+          </p>
+          <div>
+            <p>Homologação · {m.homologacao}</p>
+            <p>Aceite SECAD · {m.aceite}</p>
+          </div>
+          <h3 className="font-semibold">Histórico da SEPAG</h3>
+          {!l.historico.length && <p>Nenhuma decisão registrada.</p>}
+          {l.historico.map((e, i) => (
+            <div key={i} className="border-l-2 border-blue-400 pl-3">
+              <strong>{estados[e.estado]}</strong> · {e.autor} ·{" "}
+              {new Date(e.data).toLocaleString("pt-BR")}
+              <p>{e.motivo}</p>
+              <p>{e.resultado?.mensagem}</p>
+              {e.resultado?.registros.map((r, j) => (
+                <p key={j}>
+                  {r.etapa} · {dataBr(r.chave)} · {r.rubrica} / {r.sequencia} ·{" "}
+                  {moeda(r.valor)}
+                </p>
+              ))}
+            </div>
           ))}
-        </div>
-      ))}
+        </>
+      )}
     </section>
   );
 }

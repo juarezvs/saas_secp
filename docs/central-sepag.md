@@ -10,6 +10,8 @@ Em uma publicação seletiva, após a migration, executar `npx tsx prisma/seed.t
 
 ## Operação
 
+Enquanto o recesso estiver em conferência, a tarja PRÉVIA identifica a consulta das convocações publicadas em pecúnia. Confira as horas previstas, a base, a hora de recesso e as estimativas por dia com ponto completo, limitadas à convocação. Não há totais financeiros, seleção para pagamento, decisões ou exportações nessa etapa. Após a liberação, use Atualizar bases para ver os itens aceitos pela SECAD.
+
 1. Selecionar órgão e recesso liberado. A grade agrupa por matrícula e competência as convocações publicadas em pecúnia com aceite diário e mensal da SECAD. Clicar no nome para conferir os dias, as rubricas da base, os limites e as aprovações.
 2. Registrar uma pendência com motivo ou conferir os valores. Para requisitados, validar a remuneração de origem. Mudanças nos dados exigem nova conferência.
 3. Confirmar até 200 itens da mesma competência. Informar a chave de uma folha suplementar com RECESSO na descrição do SARH e verificar a rubrica proposta. O SECP usa 114050 para o exercício corrente e 161094 para exercício anterior. Os códigos seguem o histórico observado e devem ser homologados pela SEPAG. Processo e empenho são opcionais.

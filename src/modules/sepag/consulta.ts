@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { exigirPermissaoOuRedirecionar } from "@/modules/auth/application/services/permissao.service";
 import { obterEscopoOrgaoDaSessao } from "@/modules/auth/application/services/escopo-orgao.service";
+import { minutosDoEspelho } from "@/modules/recesso-forense/application/services/apuracao-recesso";
 import { ativos } from "@/modules/recesso-forense/application/services/intervalo-recesso";
 import { preencherBasesFolha } from "@/modules/recesso-forense/application/services/base-folha";
 import {
@@ -55,16 +56,38 @@ export async function carregar(
   consultadas?: Map<string, BaseFolha | null>,
   ids?: string[],
 ) {
+  // Operações financeiras só podem ler a folha liberada, inclusive dentro da transação.
+  return lerFolha(db, recessoId, orgaoId, false, consultadas, ids);
+}
+
+export function carregarCentral(
+  db: Prisma.TransactionClient,
+  recessoId: string,
+  orgaoId: string,
+) {
+  return lerFolha(db, recessoId, orgaoId, true);
+}
+
+async function lerFolha(
+  db: Prisma.TransactionClient,
+  recessoId: string,
+  orgaoId: string,
+  permitirPrevia: boolean,
+  consultadas?: Map<string, BaseFolha | null>,
+  ids?: string[],
+) {
   const r = await db.recessoForense.findFirst({
     where: {
       id: recessoId,
       orgaoId,
       status: { not: "CANCELADO" },
-      emConferencia: false,
+      ...(!permitirPrevia && { emConferencia: false }),
     },
-    select: { id: true },
+    select: { emConferencia: true, dataInicio: true, dataFim: true },
   });
-  if (!r) throw new Error("Recesso indisponível");
+  if (!r || (r.emConferencia && !permitirPrevia))
+    throw new Error("Recesso indisponível");
+  const previa = r.emConferencia;
   const servidorId = ids ? { in: ids } : undefined;
   const [reg, dias, aceites, eventos] = await Promise.all([
     db.regulamentacaoPontoOrgao.findUnique({
@@ -77,7 +100,7 @@ export async function carregar(
         recessoId,
         servidorId,
         servidor: { orgaoId },
-        status: "ACEITO_SECAD",
+        ...(!previa && { status: "ACEITO_SECAD" as const }),
         escolha: "PECUNIA",
       },
       include: {
@@ -99,22 +122,51 @@ export async function carregar(
       },
       orderBy: [{ dataConvocacao: "asc" }, { id: "asc" }],
     }),
-    db.homologacaoRecesso.findMany({
-      where: { recessoId, servidorId, status: "ACEITO_SECAD" },
-      include: { homologadoPor: usuario, aceitoSecadPor: usuario },
-    }),
-    db.eventoSepag.findMany({
-      where: { recessoId, orgaoId, servidorId },
-      include: { usuario },
-      orderBy: { versao: "desc" },
-    }),
+    previa
+      ? []
+      : db.homologacaoRecesso.findMany({
+          where: { recessoId, servidorId, status: "ACEITO_SECAD" },
+          include: { homologadoPor: usuario, aceitoSecadPor: usuario },
+        }),
+    previa
+      ? []
+      : db.eventoSepag.findMany({
+          where: { recessoId, orgaoId, servidorId },
+          include: { usuario },
+          orderBy: { versao: "desc" },
+        }),
   ]);
+  const pontos =
+    previa && dias.length
+      ? await db.apuracaoDiaria.findMany({
+          where: {
+            servidorId: { in: [...new Set(dias.map((d) => d.servidorId))] },
+            dataReferencia: { gte: r.dataInicio, lte: r.dataFim },
+          },
+          select: {
+            servidorId: true,
+            dataReferencia: true,
+            primeiraEntrada: true,
+            ultimaSaida: true,
+            minutosTrabalhados: true,
+          },
+        })
+      : [];
+  const apurados = new Map(
+    pontos.map((p) => [
+      p.servidorId + ":" + p.dataReferencia.toISOString().slice(0, 10),
+      minutosDoEspelho(p),
+    ]),
+  );
   const hs = new Map(
     aceites.map((h) => [h.servidorId + ":" + h.mesReferencia, h]),
   );
   const grupos = new Map<string, PessoaFolha>();
   for (const d of dias) {
-    if (!hs.has(d.servidorId + ":" + (d.dataConvocacao.getUTCMonth() + 1)))
+    if (
+      !previa &&
+      !hs.has(d.servidorId + ":" + (d.dataConvocacao.getUTCMonth() + 1))
+    )
       continue;
     const data = d.dataConvocacao.toISOString().slice(0, 10),
       s = d.servidor,
@@ -134,9 +186,11 @@ export async function carregar(
       portaria: d.convocacao.numeroPortaria,
       escolha: d.escolha,
       status: d.status,
-      fluxo: "ACEITO_SECAD",
+      fluxo: previa ? "EM_CONFERENCIA" : "ACEITO_SECAD",
       previsto: d.minutosPrevistos || d.convocacao.limiteDiarioMinutos,
-      trabalhado: Math.max(0, d.minutosTrabalhados),
+      trabalhado: previa
+        ? (apurados.get(d.servidorId + ":" + data) ?? 0)
+        : Math.max(0, d.minutosTrabalhados),
     });
     grupos.set(key, p);
   }
@@ -158,7 +212,7 @@ export async function carregar(
     let atual: Memoria | undefined;
     if (p) {
       const competencia = p.dias[0].data.slice(0, 7);
-      const h = hs.get(p.id + ":" + Number(competencia.slice(5)))!;
+      const h = hs.get(p.id + ":" + Number(competencia.slice(5)));
       const base = bases.get(id) ?? null;
       base?.rubricas.sort(
         (a, b) =>
@@ -166,14 +220,24 @@ export async function carregar(
           a.centavos - b.centavos ||
           a.descricao.localeCompare(b.descricao),
       );
+      const calculo = folhaServidor({ ...p, base }, percentual, false);
+      if (previa) {
+        // Nunca enviar consolidados financeiros ou projetar horas sem marcação.
+        calculo.total = calculo.dezembro = calculo.janeiro = null;
+        for (const dia of calculo.dias) if (!dia.minutos) dia.valor = null;
+      }
       atual = {
-        ...folhaServidor({ ...p, base }, percentual, false),
+        ...calculo,
         competencia,
         percentual,
         norma: reg?.numeroPortaria ?? "",
-        homologacao: assinatura(h.homologadoPor?.nome, h.homologadoEm),
-        aceite: assinatura(h.aceitoSecadPor?.nome, h.aceitoSecadEm),
-        revisao: h.id + ":" + h.atualizadoEm.toISOString(),
+        homologacao: h
+          ? assinatura(h.homologadoPor?.nome, h.homologadoEm)
+          : "Pendente",
+        aceite: h
+          ? assinatura(h.aceitoSecadPor?.nome, h.aceitoSecadEm)
+          : "Pendente",
+        revisao: h ? h.id + ":" + h.atualizadoEm.toISOString() : "PREVIA",
       };
     }
     const resumoAtual = createHash("sha256")
@@ -196,11 +260,15 @@ export async function carregar(
       memoria,
       lote,
       folha: (ultimo?.folha as unknown as Folha) ?? null,
-      alerta: lote
-        ? mudou
-          ? "Origem alterada ou indisponível. Exibindo o lote original."
+      alerta: previa
+        ? !memoria.base
+          ? "Base indisponível"
           : ""
-        : bloqueio(memoria),
+        : lote
+          ? mudou
+            ? "Origem alterada ou indisponível. Exibindo o lote original."
+            : ""
+          : bloqueio(memoria),
       historico: hist.map((e) => ({
         autor: e.usuario.nome,
         data: e.criadoEm.toISOString(),
@@ -211,6 +279,7 @@ export async function carregar(
     });
   }
   return {
+    previa,
     linhas: linhas.sort(
       (a, b) =>
         a.memoria.nome.localeCompare(b.memoria.nome, "pt-BR") ||

@@ -81,3 +81,27 @@ it("habilita a barra por permissão e competência e abre a memória", () => {
   expect(screen.getByText("Base de teste")).toBeTruthy();
   expect(screen.getByText("Histórico da SEPAG")).toBeTruthy();
 });
+it("mostra a tarja e a memória provisória sem expor operações nem totais", () => {
+  render(
+    <Central
+      previa
+      recesso="r"
+      linhas={[linha("2026-12")]}
+      permissoes={["conferir", "confirmar", "conciliar", "exportar"].map(
+        (a) => "sepag:" + a + ":seccional",
+      )}
+    />,
+  );
+  expect(screen.getByRole("note").textContent).toContain("PRÉVIA");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(
+    screen.queryByText(
+      /Confirmar lote|Conferir|Exportar|Conciliar SARH|Registrar pendência|Conciliado/,
+    ),
+  ).toBeNull();
+  expect(screen.getByText("Horas previstas")).toBeTruthy();
+  fireEvent.click(screen.getByText("João"));
+  expect(screen.getByText(/Valores diários provisórios/)).toBeTruthy();
+  expect(screen.queryByText(/^Total ·/)).toBeNull();
+  expect(screen.queryByText("Histórico da SEPAG")).toBeNull();
+});
