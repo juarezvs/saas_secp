@@ -7,14 +7,27 @@ import {
   type Ref,
 } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, RotateCcw, Trash2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import {
   moeda,
   valorPecunia,
 } from "@/modules/recesso-forense/application/services/folha-recesso";
 import { horas } from "@/modules/recesso-forense/application/services/apuracao-recesso";
-import { ajustar, baseDia, parcelas, type Mudanca } from "./bases";
+import {
+  ajustar,
+  baseDia,
+  parcelas,
+  rubrica,
+  type Valores,
+  type Mudanca,
+} from "./bases";
 import { salvarBase } from "./ajustar-base";
 import type { Linha } from "./dominio";
 
@@ -107,10 +120,24 @@ function Editor({
   const padrao = original ? parcelas(original) : [];
   const mensal = m.conflitoBase ? padrao : (m.ajustes?.mensal ?? padrao);
   const atuais = excecao?.valores ?? mensal;
-  const [valores, editar] = useState(() => atuais.map(fmt));
+  function linhas(v: Valores) {
+    if (!original) return [];
+    return v.map((n, i) => {
+      const r = rubrica(original, n, i) ?? original.rubricas[i];
+      return {
+        codigo: String(r.codigo),
+        descricao: r.descricao,
+        valor: n === null ? null : fmt(r.centavos),
+      };
+    });
+  }
+  const iniciais = linhas(atuais);
+  const [valores, editar] = useState(iniciais);
+
   const [fixo, definirFixo] = useState(() => fmt(excecao?.fixo ?? null));
   const [motivo, justificar] = useState("");
   const [restaurar, definirRestaurar] = useState(false);
+  const exibidas = restaurar ? linhas(data ? mensal : padrao) : valores;
   const [erro, falha] = useState("");
   const [salvando, iniciar] = useTransition();
   const router = useRouter();
@@ -121,17 +148,18 @@ function Editor({
     !m.conflitoBase &&
     (!d ||
       (d.minutos > 0 && m.dias.filter((x) => x.data === data).length === 1));
+  const emEdicao = editavel && !restaurar;
   const alterado =
     restaurar ||
     fixo !== fmt(excecao?.fixo ?? null) ||
-    (fixo === null && valores.some((v, i) => v !== fmt(atuais[i])));
+    (fixo === null && JSON.stringify(valores) !== JSON.stringify(iniciais));
   const confirmarSaida = () =>
     !salvando &&
     (!(alterado || motivo.trim()) ||
       window.confirm("Descartar as alterações não salvas?"));
   useImperativeHandle(confirmar, () => confirmarSaida);
-  function trocar(i: number, v: string | null) {
-    editar(valores.map((valor, j) => (j === i ? v : valor)));
+  function trocar(i: number, v: Partial<(typeof valores)[number]>) {
+    editar(valores.map((valor, j) => (j === i ? { ...valor, ...v } : valor)));
     falha("");
   }
   const mudanca: Mudanca = restaurar
@@ -143,7 +171,22 @@ function Editor({
       : {
           tipo: "rubricas",
           data,
-          valores: valores.map((v) => (v === null ? null : centavos(v))),
+          valores: valores.map(({ codigo, descricao, valor }, i) => {
+            if (valor === null) return null;
+            const fonte = original?.rubricas[i];
+            const n = centavos(valor);
+            if (
+              fonte &&
+              codigo === String(fonte.codigo) &&
+              descricao === fonte.descricao
+            )
+              return n;
+            return {
+              codigo: Number(codigo),
+              descricao: descricao.trim(),
+              centavos: n,
+            };
+          }),
         };
   let proposta = m,
     aviso = "";
@@ -332,81 +375,139 @@ function Editor({
           </div>
         ) : (
           original && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs [&_td]:p-2 [&_th]:p-2">
-                <thead className="bg-slate-100 text-slate-900">
-                  <tr>
-                    <th>Rubrica</th>
-                    <th className="text-right">SARH</th>
-                    <th className="text-right">Aplicado (R$)</th>
-                    {editavel && !restaurar && <th>Ação</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {original.rubricas.map((r, i) => {
-                    const valor = restaurar
-                      ? fmt(data ? mensal[i] : padrao[i])
-                      : valores[i];
-                    return (
-                      <tr key={i} className="border-b">
-                        <td>
-                          {r.codigo} · {r.descricao}
-                        </td>
-                        <td className="whitespace-nowrap text-right">
-                          {moeda(r.centavos)}
-                        </td>
-                        <td className="text-right">
-                          {valor === null ? (
-                            <span className="text-amber-800">Excluída</span>
-                          ) : editavel && !restaurar ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">Composição da base</h3>
+                {emEdicao && (
+                  <button
+                    type="button"
+                    className={botao}
+                    disabled={valores.length >= 500}
+                    onClick={() => {
+                      editar([
+                        ...valores,
+                        { codigo: "", descricao: "", valor: "" },
+                      ]);
+                      falha("");
+                    }}
+                  >
+                    <Plus size={15} />
+                    Incluir rubrica
+                  </button>
+                )}
+              </div>
+              {exibidas.map(({ codigo, descricao, valor }, i) => {
+                const fonte = original.rubricas[i];
+                const id = codigo || String(i + 1);
+                const excluida = valor === null;
+                return (
+                  <div key={i} className="rounded-lg border p-3 text-xs">
+                    <div className="mb-2 text-slate-600">
+                      {fonte
+                        ? "SARH · " +
+                          fonte.codigo +
+                          " · " +
+                          fonte.descricao +
+                          " · " +
+                          moeda(fonte.centavos)
+                        : "Incluída pela SEPAG"}
+                    </div>
+                    <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[7rem_minmax(0,1fr)_8rem_auto]">
+                      {emEdicao && !excluida ? (
+                        <>
+                          <label>
+                            Código
                             <input
-                              aria-label={"Valor da rubrica " + r.codigo}
-                              className={campo + " min-w-28 max-w-36"}
+                              autoFocus={
+                                !fonte && !codigo && !descricao && !valor
+                              }
+                              aria-label={"Código da rubrica " + (i + 1)}
+                              className={campo + " mt-1 text-left"}
+                              inputMode="numeric"
+                              maxLength={9}
+                              value={codigo}
+                              onChange={(e) =>
+                                trocar(i, {
+                                  codigo: e.target.value.replace(/[^0-9]/g, ""),
+                                })
+                              }
+                            />
+                          </label>
+                          <label className="col-span-2 row-start-2 sm:col-span-1 sm:row-auto">
+                            Descrição
+                            <input
+                              aria-label={"Descrição da rubrica " + (i + 1)}
+                              className="mt-1 w-full rounded-lg border bg-white p-2 text-slate-900"
+                              maxLength={160}
+                              value={descricao}
+                              onChange={(e) =>
+                                trocar(i, { descricao: e.target.value })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Valor (R$)
+                            <input
+                              aria-label={"Valor da rubrica " + id}
+                              className={campo + " mt-1"}
                               inputMode="decimal"
                               value={valor}
-                              onChange={(e) => trocar(i, e.target.value)}
+                              onChange={(e) =>
+                                trocar(i, { valor: e.target.value })
+                              }
                             />
+                          </label>
+                        </>
+                      ) : (
+                        <p className="col-span-2 break-words font-medium sm:col-span-3">
+                          {codigo} · {descricao} ·{" "}
+                          {excluida ? "Excluída" : moeda(centavos(valor))}
+                        </p>
+                      )}
+                      {emEdicao && (
+                        <button
+                          type="button"
+                          className={botao + " justify-self-end"}
+                          aria-label={
+                            (excluida ? "Reincluir" : "Excluir") +
+                            " rubrica " +
+                            id
+                          }
+                          onClick={() => {
+                            if (!fonte) {
+                              editar(valores.filter((_, j) => j !== i));
+                              falha("");
+                              return;
+                            }
+                            trocar(
+                              i,
+                              excluida
+                                ? {
+                                    ...iniciais[i],
+                                    valor:
+                                      iniciais[i].valor ?? fmt(fonte.centavos),
+                                  }
+                                : { valor: null },
+                            );
+                          }}
+                        >
+                          {excluida ? (
+                            <>
+                              <RotateCcw size={14} />
+                              Reincluir
+                            </>
                           ) : (
-                            moeda(centavos(valor))
+                            <>
+                              <Trash2 size={14} />
+                              Excluir
+                            </>
                           )}
-                        </td>
-                        {editavel && !restaurar && (
-                          <td>
-                            <button
-                              className={botao}
-                              aria-label={
-                                (valor === null ? "Reincluir" : "Excluir") +
-                                " rubrica " +
-                                r.codigo
-                              }
-                              onClick={() =>
-                                trocar(
-                                  i,
-                                  valor === null
-                                    ? fmt(atuais[i] ?? r.centavos)
-                                    : null,
-                                )
-                              }
-                            >
-                              {valor === null ? (
-                                <>
-                                  <RotateCcw size={14} />
-                                  Reincluir
-                                </>
-                              ) : (
-                                <>
-                                  <Trash2 size={14} />
-                                  Excluir
-                                </>
-                              )}
-                            </button>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )
         )}

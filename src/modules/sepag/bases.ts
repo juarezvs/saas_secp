@@ -7,7 +7,20 @@ import type { Memoria } from "./dominio";
 
 // Índices da lista ordenada do SARH, inclusive quando o código se repete.
 // null significa parcela excluída. Uma exceção diária congela sua própria composição.
-export type Valores = (number | null)[];
+// Os números mantêm o código e descrição originais (inclui o histórico legado).
+// Edições de identificação e novas parcelas levam a rubrica completa.
+export type Rubrica = BaseFolha["rubricas"][number];
+export type Valores = (number | Rubrica | null)[];
+export function rubrica(
+  original: BaseFolha,
+  valor: Valores[number],
+  i: number,
+) {
+  if (typeof valor !== "number") return valor;
+  if (!original.rubricas[i])
+    throw new ErroAjuste("Informe o código e a descrição da nova rubrica.");
+  return { ...original.rubricas[i], centavos: valor };
+}
 export type Ajustes = {
   original: BaseFolha;
   mensal: Valores;
@@ -25,7 +38,10 @@ export type Mudanca =
 export const parcelas = (base: BaseFolha) =>
   base.rubricas.map((r) => r.centavos);
 export const somar = (v: Valores) =>
-  v.reduce<number>((s, n) => s + (n ?? 0), 0);
+  v.reduce<number>(
+    (s, n) => s + (typeof n === "number" ? n : (n?.centavos ?? 0)),
+    0,
+  );
 export function baseDia(m: Memoria, data: string) {
   if (m.conflitoBase) return null;
   const dia = m.ajustes?.dias[data];
@@ -69,10 +85,7 @@ export function aplicarBases(m: Memoria, ajustes?: Ajustes): Memoria {
       ? {
           ...fonte,
           centavos: somar(ativos.mensal),
-          rubricas: fonte.rubricas.flatMap((r, i) => {
-            const centavos = ativos.mensal[i];
-            return centavos === null ? [] : [{ ...r, centavos }];
-          }),
+          rubricas: ativos.mensal.flatMap((v, i) => rubrica(fonte, v, i) ?? []),
         }
       : fonte;
   const bases = Object.fromEntries(
@@ -159,18 +172,68 @@ export function ajustar(m: Memoria, mudanca: Mudanca) {
     };
     descricao = "Base diária informada diretamente";
   } else {
-    const v = mudanca.valores;
-    if (v.length !== original.rubricas.length)
-      throw new ErroAjuste("A composição da base mudou.");
+    const tamanho = original.rubricas.length;
+    if (mudanca.valores.length < tamanho || mudanca.valores.length > 500)
+      throw new ErroAjuste("Confira a quantidade de rubricas (máximo de 500).");
+    const usados = new Map<number, boolean>();
+    const v: Valores = mudanca.valores.map((valor, i) => {
+      const fonte = original.rubricas[i];
+      if (valor === null) {
+        if (!fonte) throw new ErroAjuste("Remova a parcela vazia.");
+        return null;
+      }
+      const r = rubrica(original, valor, i)!;
+      const codigoOriginal = fonte?.codigo === r.codigo;
+      const mesma = codigoOriginal && fonte.descricao === r.descricao;
+      if (
+        !mesma &&
+        (!Number.isSafeInteger(r.codigo) ||
+          r.codigo <= 0 ||
+          r.codigo > 999999999)
+      )
+        throw new ErroAjuste("Informe um código de rubrica de 1 a 9 dígitos.");
+      if (!mesma && (!r.descricao.trim() || r.descricao.length > 160))
+        throw new ErroAjuste(
+          "Informe a descrição da rubrica (até 160 caracteres).",
+        );
+      if (usados.has(r.codigo) && !(codigoOriginal && usados.get(r.codigo)))
+        throw new ErroAjuste("Código de rubrica repetido: " + r.codigo + ".");
+      usados.set(r.codigo, codigoOriginal);
+      if (!mesma || r.centavos !== fonte.centavos) validarValor(r.centavos);
+      return mesma ? r.centavos : { ...r, descricao: r.descricao.trim() };
+    });
     validarValor(somar(v));
     const alteradas: string[] = [];
-    v.forEach((n, i) => {
-      if (n === antes[i]) return;
-      const r = original.rubricas[i];
-      if (n !== null && n !== r.centavos) validarValor(n);
-      const rotulo = (n: number | null) => (n === null ? "excluída" : moeda(n));
-      alteradas.push(r.codigo + " " + rotulo(antes[i]) + " → " + rotulo(n));
-    });
+    const rotulo = (r: Rubrica) =>
+      r.codigo + " · " + r.descricao + " (" + moeda(r.centavos) + ")";
+    function registrar(a: Rubrica | null, b: Rubrica | null) {
+      if (!a && b) alteradas.push("Incluída " + rotulo(b));
+      else if (a && !b) alteradas.push("Excluída " + rotulo(a));
+      else if (
+        a &&
+        b &&
+        (a.codigo !== b.codigo ||
+          a.descricao !== b.descricao ||
+          a.centavos !== b.centavos)
+      )
+        alteradas.push(rotulo(a) + " → " + rotulo(b));
+    }
+    for (let i = 0; i < tamanho; i++) {
+      registrar(rubrica(original, antes[i], i), rubrica(original, v[i], i));
+    }
+    // A remoção de uma parcela manual desloca as seguintes na lista.
+    const extras = (lista: Valores) =>
+      new Map(
+        lista.slice(tamanho).map((valor, i) => {
+          const r = rubrica(original, valor, i + tamanho)!;
+          return [r.codigo, r] as const;
+        }),
+      );
+    const anteriores = extras(antes),
+      novas = extras(v);
+    for (const codigo of new Set([...anteriores.keys(), ...novas.keys()])) {
+      registrar(anteriores.get(codigo) ?? null, novas.get(codigo) ?? null);
+    }
     if (!alteradas.length && excecao?.fixo == null)
       throw new ErroAjuste("Nenhuma alteração.");
     if (data)

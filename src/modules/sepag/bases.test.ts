@@ -3,6 +3,45 @@ import { folhaServidor } from "@/modules/recesso-forense/application/services/fo
 import { ajustar, aplicarBases, baseDia, ErroAjuste } from "./bases";
 import { bloqueio, origem, type Memoria } from "./dominio";
 
+it("isola alterações manuais e identifica a parcela excluída mesmo com reordenação", () => {
+  const a = { codigo: 12, descricao: "A", centavos: 10000 };
+  const b = { codigo: 13, descricao: "B", centavos: 20000 };
+  const mes = ajustar(memoria(), {
+    tipo: "rubricas",
+    data: null,
+    valores: [800000, 200000, a, b],
+  }).memoria;
+  const dia = ajustar(mes, {
+    tipo: "rubricas",
+    data,
+    valores: [800000, 200000, b],
+  });
+  expect(dia.descricao).toContain("Excluída 12");
+  expect(dia.descricao).not.toContain("Excluída 13");
+  expect(dia.memoria.dias.map((d) => d.valor)).toEqual([10200, 10300]);
+  const editada = ajustar(dia.memoria, {
+    tipo: "rubricas",
+    data: null,
+    valores: [800000, 200000, { ...a, descricao: "A2", centavos: 40000 }],
+  }).memoria;
+  expect(editada.dias.map((d) => d.valor)).toEqual([10200, 10400]);
+  expect(ajustar(editada, { tipo: "restaurar", data }).memoria.total).toBe(
+    20800,
+  );
+  for (const invalida of [
+    { ...a, codigo: 1 },
+    { ...a, codigo: 0 },
+    { ...a, descricao: " " },
+    { ...a, centavos: -1 },
+  ])
+    expect(() =>
+      ajustar(mes, {
+        tipo: "rubricas",
+        data,
+        valores: [800000, 200000, invalida],
+      }),
+    ).toThrow(ErroAjuste);
+});
 const data = "2025-12-21",
   competencia = "2025-12";
 function memoria(valor = 800000): Memoria {

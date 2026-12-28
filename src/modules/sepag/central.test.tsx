@@ -1,3 +1,46 @@
+it.each(["Ajustar rubricas da competência", "02/12/2025"])(
+  "inclui e altera rubricas em %s",
+  async (alvo) => {
+    const { salvarBase } = await import("./ajustar-base");
+    vi.mocked(salvarBase).mockResolvedValue({ erro: "Resposta teste" });
+    render(
+      <Central
+        linhas={[linha("2025-12")]}
+        recesso="r"
+        permissoes={[permissao("ajustar-base")]}
+      />,
+    );
+    fireEvent.click(screen.getByText("João"));
+    fireEvent.click(screen.getByText(alvo));
+    fireEvent.click(screen.getByText("Incluir rubrica"));
+    const preencher = (campo: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(campo), { target: { value } });
+    preencher("Código da rubrica 3", "90");
+    preencher("Descrição da rubrica 3", "Complemento");
+    preencher("Valor da rubrica 90", "1.234,56");
+    preencher("Código da rubrica 2", "5");
+    preencher("Descrição da rubrica 2", "Ajustada");
+    expect(screen.getByRole("dialog").textContent).toContain("11.234,56");
+    fireEvent.change(screen.getByLabelText(/Motivo do ajuste/), {
+      target: { value: "Revisão" },
+    });
+    fireEvent.click(screen.getByText("Salvar ajuste"));
+    await screen.findByText("Resposta teste");
+    expect(salvarBase).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        mudanca: {
+          tipo: "rubricas",
+          data: alvo.startsWith("02") ? "2025-12-02" : null,
+          valores: [
+            800000,
+            { codigo: 5, descricao: "Ajustada", centavos: 200000 },
+            { codigo: 90, descricao: "Complemento", centavos: 123456 },
+          ],
+        },
+      }),
+    );
+  },
+);
 // @vitest-environment jsdom
 import { it, vi, expect, afterEach } from "vitest";
 import { render, fireEvent, screen, cleanup } from "@testing-library/react";

@@ -16,7 +16,21 @@ const entrada = z.object({
     z.object({
       tipo: z.literal("rubricas"),
       data: z.iso.date().nullable(),
-      valores: z.array(z.int().nullable()).min(1).max(500),
+      valores: z
+        .array(
+          z
+            .union([
+              z.int(),
+              z.object({
+                codigo: z.int().positive().max(999999999),
+                descricao: z.string().trim().min(1).max(160),
+                centavos: z.int().positive(),
+              }),
+            ])
+            .nullable(),
+        )
+        .min(1)
+        .max(500),
     }),
     z.object({
       tipo: z.literal("fixo"),

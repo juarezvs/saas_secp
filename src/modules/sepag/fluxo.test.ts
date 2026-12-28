@@ -175,7 +175,14 @@ it.skipIf(
         versao,
         resumo,
         motivo: "Teste",
-        mudanca: { tipo: "rubricas", data: null, valores: [900000] },
+        mudanca: {
+          tipo: "rubricas",
+          data: null,
+          valores: [
+            850000,
+            { codigo: 123456, descricao: "Parcela mensal", centavos: 50000 },
+          ],
+        },
       };
     };
     const mes = await ajuste();
@@ -189,7 +196,14 @@ it.skipIf(
     expect(
       await salvarBase({
         ...(await ajuste()),
-        mudanca: { tipo: "fixo", data: "2025-12-22", centavos: 800000 },
+        mudanca: {
+          tipo: "rubricas",
+          data: "2025-12-22",
+          valores: [
+            700000,
+            { codigo: 654321, descricao: "Parcela diária", centavos: 100000 },
+          ],
+        },
       }),
     ).toHaveProperty("ok");
     expect((await linha()).memoria.total).toBe(17000);
@@ -266,6 +280,10 @@ it.skipIf(
     expect(final.estado).toBe("CONCILIADO");
     expect(final.alerta).toBeTruthy();
     expect(final.memoria.base?.centavos).toBe(900000);
+    expect(final.memoria.base?.rubricas[1].codigo).toBe(123456);
+    expect(final.memoria.ajustes?.dias["2025-12-22"].valores[1]).toMatchObject({
+      codigo: 654321,
+    });
     expect(final.historico).toHaveLength(9);
   },
   30000,

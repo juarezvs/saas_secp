@@ -12,8 +12,8 @@ Em uma publicação seletiva, após a migration, executar `npx tsx prisma/seed.t
 
 A permissão `sepag:ajustar-base:seccional` permite editar a composição da base de um servidor no recesso, inclusive na prévia. O seed seletivo acima concede a permissão ao perfil SEPAG. Os ajustes usam o histórico existente, sem nova migration ou escrita no SARH.
 
-- Clique no nome e em **Ajustar rubricas da competência** para alterar valores, excluir ou reincluir parcelas. Os dias com base específica mantêm sua composição.
-- Clique na data para conferir o cálculo e navegar pelos dias do servidor. Para uma data única com trabalho apurado, edite as parcelas ou informe uma base em reais. **Usar base da competência** remove a exceção diária.
+- Clique no nome e em **Ajustar rubricas da competência** para incluir, editar, excluir ou reincluir parcelas. Em **Incluir rubrica**, informe código, descrição e valor em reais. Os códigos manuais não podem repetir uma parcela ativa. A edição mantém visível a identificação original do SARH. Os dias com base específica mantêm sua composição.
+- Clique na data para conferir o cálculo e navegar pelos dias do servidor. Para uma data única com trabalho apurado, inclua, edite ou exclua parcelas no próprio modal ou informe uma base em reais. **Usar base da competência** remove a exceção diária.
 - Confira o recálculo, informe o motivo e salve. A competência volta a pendente. Após a liberação, confira novamente os valores antes de confirmar. Lotes confirmados mantêm sua memória para consulta.
 - Se a composição do SARH mudar ou uma exceção perder a convocação ou o trabalho apurado, confira a origem antes de descartar os ajustes da competência e refazê-los. A conferência fica bloqueada durante o conflito.
 
