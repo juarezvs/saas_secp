@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { FileDown } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
-import { permitido, type Linha } from "./dominio";
+import { estimativaTeste, permitido, type Linha } from "./dominio";
 import { exportarFolha } from "./acoes";
 
 const dataBr = (v: string) => v.split("-").reverse().join("/");
@@ -21,12 +21,14 @@ function baixar(nome: string, arquivo: string) {
 }
 export function BotaoFolha({
   recesso,
+  previa,
   competencia,
   linhas,
   ocupado,
   avisar,
 }: {
   recesso: string;
+  previa: boolean;
   competencia: string;
   linhas: Linha[];
   ocupado: boolean;
@@ -37,10 +39,22 @@ export function BotaoFolha({
   const [operacao, definir] = useState<"I" | "S">("I");
   const [folha, escolher] = useState("");
   const [gerando, iniciar] = useTransition();
-  const elegiveis = linhas.filter((l) => permitido("exportar", l) && l.folha);
-  const chaves = [...new Set(elegiveis.map((l) => l.folha!.chave))].sort();
-  const chave = chaves.length === 1 ? chaves[0] : folha;
-  const grupo = elegiveis.filter((l) => l.folha!.chave === chave);
+  const [codigo, simular] = useState<114050 | 161094>(114050);
+  const titulo = previa ? "Exportação de Teste" : "Exportação para Folha";
+  const elegiveis = previa
+    ? linhas.filter((l) => estimativaTeste(l) !== null)
+    : linhas.filter((l) => permitido("exportar", l) && l.folha);
+  const chaves = previa
+    ? []
+    : [...new Set(elegiveis.map((l) => l.folha!.chave))].sort();
+  const chave = previa
+    ? competencia + "-01"
+    : chaves.length === 1
+      ? chaves[0]
+      : folha;
+  const grupo = previa
+    ? elegiveis
+    : elegiveis.filter((l) => l.folha!.chave === chave);
   const total = moeda(grupo.reduce((s, l) => s + (l.memoria.total ?? 0), 0));
   function gerar() {
     iniciar(async () => {
@@ -51,6 +65,7 @@ export function BotaoFolha({
           competencia,
           chave,
           operacao,
+          ...(previa ? { teste: codigo } : {}),
           itens: grupo.map((l) => ({
             servidor: l.memoria.id,
             versao: l.versao,
@@ -63,12 +78,12 @@ export function BotaoFolha({
         }
         baixar(res.nome, res.arquivo);
         avisar(
-          "TXT gerado para " +
+          (previa ? "TXT de teste gerado para " : "TXT gerado para ") +
             dataBr(competencia) +
             " · " +
             grupo.length +
-            " lançamento(s) · " +
-            total,
+            " lançamento(s)" +
+            (previa ? "" : " · " + total),
         );
         abrir(false);
       } catch {
@@ -88,18 +103,23 @@ export function BotaoFolha({
         disabled={ocupado}
         onClick={() => {
           escolher("");
+          simular(114050);
           definir("I");
           falha("");
           abrir(true);
         }}
       >
-        <FileDown size={15} /> Exportação para Folha · {dataBr(competencia)}
+        <FileDown size={15} /> {titulo} · {dataBr(competencia)}
       </button>
       {aberto && (
         <Modal
           open
-          title={"Exportação para Folha · " + dataBr(competencia)}
-          description="TXT para importação no SARH. O download não lança valores na folha."
+          title={titulo + " · " + dataBr(competencia)}
+          description={
+            previa
+              ? "PRÉVIA · Arquivo de teste com valores provisórios. Não importe na folha de produção."
+              : "TXT para importação no SARH. O download não lança valores na folha."
+          }
           onOpenChange={(v) => {
             if (!gerando) abrir(v);
           }}
@@ -107,45 +127,69 @@ export function BotaoFolha({
         >
           <div className="space-y-4 text-sm">
             <p>
-              O arquivo considera todos os resultados dos filtros na
-              competência, independentemente das linhas marcadas.
+              O arquivo considera todos os resultados dos filtros na competência
+              {previa
+                ? ". Somente dias com ponto completo entram na estimativa. O vínculo é consultado na folha mensal da competência."
+                : ", independentemente das linhas marcadas."}
             </p>
             {linhas.length !== elegiveis.length && (
               <p className="rounded-lg bg-amber-50 p-3 text-amber-950">
                 {linhas.length - elegiveis.length} de {linhas.length}{" "}
-                registro(s) fora da exportação. Somente lotes confirmados sem
-                divergências ou alertas podem ser exportados.
+                registro(s) fora da exportação.{" "}
+                {previa
+                  ? "Confira se há ponto completo, base disponível e datas sem duplicidade."
+                  : "Somente lotes confirmados sem divergências ou alertas podem ser exportados."}
               </p>
             )}
-            {chaves.length > 0 && (
+            {(chaves.length > 0 || (previa && grupo.length > 0)) && (
               <>
-                <label className="block font-medium">
-                  Folha de destino
-                  <select
-                    className="mt-1 w-full rounded-lg border bg-white p-2"
-                    value={chave}
-                    disabled={gerando}
-                    onChange={(e) => {
-                      escolher(e.target.value);
-                      falha("");
-                    }}
-                  >
-                    {chaves.length > 1 && (
-                      <option value="">Selecione a chave da folha</option>
-                    )}
-                    {chaves.map((c) => (
-                      <option key={c} value={c}>
-                        {dataBr(c)} ·{" "}
-                        {elegiveis.filter((l) => l.folha?.chave === c).length}{" "}
-                        lançamento(s)
+                {previa ? (
+                  <label className="block font-medium">
+                    Rubrica de teste
+                    <select
+                      className="mt-1 w-full rounded-lg border bg-white p-2"
+                      value={codigo}
+                      disabled={gerando}
+                      onChange={(e) =>
+                        simular(e.target.value === "161094" ? 161094 : 114050)
+                      }
+                    >
+                      <option value="114050">114050 · Mesmo exercício</option>
+                      <option value="161094">
+                        161094 · Exercício anterior
                       </option>
-                    ))}
-                  </select>
-                </label>
+                    </select>
+                  </label>
+                ) : (
+                  <label className="block font-medium">
+                    Folha de destino
+                    <select
+                      className="mt-1 w-full rounded-lg border bg-white p-2"
+                      value={chave}
+                      disabled={gerando}
+                      onChange={(e) => {
+                        escolher(e.target.value);
+                        falha("");
+                      }}
+                    >
+                      {chaves.length > 1 && (
+                        <option value="">Selecione a chave da folha</option>
+                      )}
+                      {chaves.map((c) => (
+                        <option key={c} value={c}>
+                          {dataBr(c)} ·{" "}
+                          {elegiveis.filter((l) => l.folha?.chave === c).length}{" "}
+                          lançamento(s)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 {grupo.length > 0 && (
                   <div className="rounded-lg bg-blue-50 p-3 text-blue-950">
-                    Rubrica {grupo[0].folha?.rubrica} · {grupo.length}{" "}
-                    lançamento(s) · <strong>{total}</strong>
+                    Rubrica {previa ? codigo : grupo[0].folha?.rubrica} ·{" "}
+                    {grupo.length} lançamento(s){" "}
+                    {!previa && <strong>· {total}</strong>}
                     <details className="mt-2">
                       <summary className="cursor-pointer">
                         Conferir lançamentos
@@ -160,7 +204,7 @@ export function BotaoFolha({
                               {l.memoria.matricula} · {l.memoria.nome}
                             </span>
                             <span className="whitespace-nowrap">
-                              {moeda(l.memoria.total)}
+                              {previa ? "Estimativa" : moeda(l.memoria.total)}
                             </span>
                           </li>
                         ))}
@@ -213,7 +257,11 @@ export function BotaoFolha({
                 disabled={!grupo.length || gerando}
                 onClick={gerar}
               >
-                {gerando ? "Gerando…" : "Baixar TXT"}
+                {gerando
+                  ? "Gerando…"
+                  : previa
+                    ? "Baixar TXT de teste"
+                    : "Baixar TXT"}
               </button>
             </div>
           </div>

@@ -99,6 +99,7 @@ it("mostra a tarja e a memória provisória sem expor operações nem totais", (
       )}
     />,
   );
+  expect(screen.getByText("Exportação de Teste · 12/2026")).toBeTruthy();
   expect(screen.queryByText(/Exportação para Folha/)).toBeNull();
   expect(screen.getByRole("note").textContent).toContain("PRÉVIA");
   expect(screen.queryByRole("checkbox")).toBeNull();
@@ -263,6 +264,7 @@ it("respeita os filtros para exportar por competência sem exigir seleção", as
       permissoes={[permissao("exportar")]}
     />,
   );
+  expect(screen.queryByText(/Exportação de Teste/)).toBeNull();
   expect(screen.getAllByText(/Exportação para Folha/)).toHaveLength(2);
   fireEvent.change(screen.getByLabelText("Competência"), {
     target: { value: "2025-12" },
@@ -281,4 +283,45 @@ it("respeita os filtros para exportar por competência sem exigir seleção", as
     chave: "2026-01-15",
     itens: [{ servidor: "1", versao: 0, resumo: "" }],
   });
+});
+it("oferece somente o TXT de teste para estimativas da prévia e mantém ocultos os totais", async () => {
+  const { exportarFolha } = await import("./acoes");
+  vi.mocked(exportarFolha).mockResolvedValue({ erro: "Retorno do teste" });
+  const l = linha("2026-12");
+  l.memoria.revisao = "PREVIA";
+  l.memoria.total = null;
+  render(
+    <Central
+      previa
+      recesso="r"
+      linhas={[l]}
+      permissoes={[permissao("exportar")]}
+    />,
+  );
+  fireEvent.click(screen.getByText("Exportação de Teste · 12/2026"));
+  expect(screen.getByText(/Não importe na folha/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Rubrica de teste"), {
+    target: { value: "161094" },
+  });
+  fireEvent.click(screen.getByText("Baixar TXT de teste"));
+  await screen.findByText("Retorno do teste");
+  expect(exportarFolha).toHaveBeenLastCalledWith({
+    recesso: "r",
+    competencia: "2026-12",
+    chave: "2026-12-01",
+    teste: 161094,
+    operacao: "I",
+    itens: [{ servidor: "1", versao: 0, resumo: "" }],
+  });
+});
+it("oculta o teste sem permissão de exportar", () => {
+  render(
+    <Central
+      previa
+      recesso="r"
+      linhas={[linha("2026-12")]}
+      permissoes={[permissao("consultar")]}
+    />,
+  );
+  expect(screen.queryByText(/Exportação de Teste/)).toBeNull();
 });

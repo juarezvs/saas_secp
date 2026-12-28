@@ -2,7 +2,11 @@
 
 ## Exportação para Folha
 
-Após a liberação, o perfil com permissão de exportação vê um botão por competência com resultados na grade. A busca, a competência e a situação limitam o TXT. A marcação de linhas continua reservada às ações por seleção. Confira os lotes confirmados sem alerta ou divergência, escolha a chave da folha quando necessário e selecione **I** para incluir ou **S** para substituir. A operação vale para todo o arquivo.
+Com permissão de exportação, cada competência com resultados na grade exibe **Exportação de Teste** na prévia e **Exportação para Folha** após a liberação.
+
+Na prévia, o TXT com prefixo `TESTE-PREVIA` usa a soma provisória dos dias com ponto completo e base válida. A consulta de vínculo usa a folha mensal da competência. Escolha a rubrica simulada do mesmo exercício (114050) ou de exercício anterior (161094). O arquivo mantém o layout de importação e deve ser usado somente em ambiente de teste. Não há confirmação ou criação de lotes.
+
+Após a liberação, somente os registros confirmados e sem bloqueios são elegíveis. A busca, a competência e a situação limitam o TXT. A marcação de linhas continua reservada às ações por seleção. Confira os lotes confirmados sem alerta ou divergência, escolha a chave da folha quando necessário e selecione **I** para incluir ou **S** para substituir. A operação vale para todo o arquivo.
 
 Cada lançamento leva a matrícula cadastrada, o SEQUDEPE do cadastro de servidores da folha de destino (ADMFPT52), a rubrica de pagamento confirmada e o total em pecúnia do servidor na competência trabalhada. O mês e ano são da competência mesmo para pagamentos no exercício seguinte. Não há soma entre chaves distintas. Vínculo ausente ou ambíguo bloqueia o arquivo inteiro. A exportação não escreve no SARH.
 
@@ -35,7 +39,7 @@ A permissão `sepag:ajustar-base:seccional` permite editar a composição da bas
 
 ## Operação
 
-Enquanto o recesso estiver em conferência, a tarja PRÉVIA identifica a consulta das convocações publicadas em pecúnia. Confira as horas previstas, a base, a hora de recesso e as estimativas por dia com ponto completo, limitadas à convocação. Não há totais financeiros, seleção para pagamento, decisões ou exportações nessa etapa. Após a liberação, use Atualizar bases para ver os itens aceitos pela SECAD.
+Enquanto o recesso estiver em conferência, a tarja PRÉVIA identifica a consulta das convocações publicadas em pecúnia. Confira as horas previstas, a base, a hora de recesso e as estimativas por dia com ponto completo, limitadas à convocação. Não há totais financeiros, seleção para pagamento, decisões ou exportações oficiais nessa etapa. Após a liberação, use Atualizar bases para ver os itens aceitos pela SECAD.
 
 1. Selecionar órgão e recesso liberado. A grade agrupa por matrícula e competência as convocações publicadas em pecúnia com aceite diário e mensal da SECAD. Clicar no nome para conferir os dias, as rubricas da base, os limites e as aprovações.
 2. Registrar uma pendência com motivo ou conferir os valores. Para requisitados, validar a remuneração de origem. Mudanças nos dados exigem nova conferência.

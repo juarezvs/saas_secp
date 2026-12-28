@@ -49,7 +49,7 @@ it.skipIf(
   async () => {
     const { prisma } = await import("@/shared/infrastructure/database/prisma");
     const { carregar } = await import("./consulta");
-    const { executarSepag } = await import("./acoes");
+    const { executarSepag, exportarFolha } = await import("./acoes");
     await prepararSepag(prisma);
     await prepararSepag(prisma);
     const perfil = await prisma.perfil.findUniqueOrThrow({
@@ -124,7 +124,37 @@ it.skipIf(
       where: { id: recesso },
       data: { emConferencia: true },
     });
+    const semPonto = await previa();
+    const pedidoTeste = {
+      recesso,
+      competencia: "2025-12",
+      chave: "2025-12-01",
+      teste: 114050,
+      operacao: "I",
+      itens: [{ servidor: servidorId, versao: 0, resumo: semPonto.resumo }],
+    };
+    expect(await exportarFolha(pedidoTeste)).toHaveProperty("erro");
+    await prisma.apuracaoDiaria.create({
+      data: {
+        servidorId,
+        dataReferencia: new Date("2025-12-21"),
+        resultado: "REGULAR",
+        primeiraEntrada: new Date("2025-12-21T12:00Z"),
+        ultimaSaida: new Date("2025-12-21T13:00Z"),
+        minutosTrabalhados: 60,
+      },
+    });
     const { versao, resumo } = await previa();
+    pedidoTeste.itens[0].resumo = resumo;
+    expect(
+      await exportarFolha({ ...pedidoTeste, teste: undefined }),
+    ).toHaveProperty("erro");
+    const simulado = await exportarFolha(pedidoTeste);
+    expect(simulado.nome).toMatch(/^TESTE-PREVIA-/);
+    expect(
+      Buffer.from(simulado.arquivo!, "base64").toString("latin1"),
+    ).toContain("TESTE123\t3\t114050\t100,00\t2025\t12\tI\r\n");
+    expect((await previa()).versao).toBe(0);
     expect(
       await salvarBase({
         recesso,
@@ -144,6 +174,7 @@ it.skipIf(
       where: { id: recesso },
       data: { emConferencia: false },
     });
+    expect(await exportarFolha(pedidoTeste)).toHaveProperty("erro");
     const inicial = await linha();
     expect(inicial.memoria.total).toBe(19000);
     const dados = {
@@ -254,7 +285,6 @@ it.skipIf(
         mudanca: { tipo: "restaurar", data: null },
       }),
     ).toHaveProperty("erro");
-    const { exportarFolha } = await import("./acoes");
     const pedido = {
       recesso,
       competencia: "2025-12",

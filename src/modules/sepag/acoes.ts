@@ -7,7 +7,7 @@ import {
   consultarSepag,
   vinculosFolhaSepag,
 } from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
-import { carregar, contexto } from "./consulta";
+import { carregar, carregarCentral, contexto } from "./consulta";
 import {
   comparar,
   origem,
@@ -210,11 +210,12 @@ const pedidoTxt = z.object({
   competencia: z.string().regex(/^\d{4}-(01|12)$/),
   chave: z.iso.date(),
   operacao: z.enum(["I", "S"]),
+  teste: z.union([z.literal(114050), z.literal(161094)]).optional(),
   itens: z
     .array(
       z.object({
         servidor: z.uuid(),
-        versao: z.int().positive(),
+        versao: z.int().nonnegative(),
         resumo: z.string().length(64),
       }),
     )
@@ -226,9 +227,11 @@ export async function exportarFolha(input: unknown) {
   const dados = pedidoTxt.safeParse(input);
   if (!dados.success)
     return { erro: "Confira a competência, a folha e os lançamentos." };
-  const { recesso, competencia, chave, operacao, itens } = dados.data;
+  const { recesso, competencia, operacao, itens, teste } = dados.data;
+  // Na prévia ainda não existe uma chave de folha suplementar confirmada.
+  const chave = teste ? competencia + "-01" : dados.data.chave;
   const orgaoId = recessos.find(
-    (r) => r.id === recesso && !r.emConferencia,
+    (r) => r.id === recesso && r.emConferencia === !!teste,
   )?.orgaoId;
   if (
     !orgaoId ||
@@ -236,7 +239,7 @@ export async function exportarFolha(input: unknown) {
     !acesso.permissoes.includes(permissao("exportar"))
   )
     return {
-      erro: "Exportação sem autorização ou recesso ainda não liberado.",
+      erro: "Sem permissão ou etapa do recesso alterada. Atualize a Central.",
     };
   if (new Set(itens.map((i) => i.servidor)).size !== itens.length)
     return { erro: "Seleção duplicada." };
@@ -246,13 +249,15 @@ export async function exportarFolha(input: unknown) {
     // Vários lotes podem compor uma mesma folha. Revalidar todos antes do download.
     for (let i = 0; i < itens.length; i += 200) {
       const grupo = itens.slice(i, i + 200);
-      const consulta = await carregar(
+      const consulta = await (teste ? carregarCentral : carregar)(
         prisma,
         recesso,
         orgaoId,
         undefined,
         grupo.map((x) => x.servidor),
       );
+      if (consulta.previa !== !!teste)
+        throw new ErroFolha("Etapa do recesso alterada. Atualize a Central.");
       const porId = new Map(consulta.linhas.map((l) => [l.id, l]));
       const atuais = grupo.map((x) => {
         const l = porId.get(x.servidor + ":" + competencia);
@@ -260,8 +265,7 @@ export async function exportarFolha(input: unknown) {
           !l ||
           l.versao !== x.versao ||
           l.resumo !== x.resumo ||
-          l.folha?.chave !== chave ||
-          !permitido("exportar", l)
+          (!teste && (l.folha?.chave !== chave || !permitido("exportar", l)))
         )
           throw new ErroFolha(
             "A seleção mudou ou está bloqueada. Atualize a Central e confira novamente.",
@@ -283,10 +287,18 @@ export async function exportarFolha(input: unknown) {
       competencia,
       chave,
       operacao,
+      teste,
     );
     return {
       arquivo: arquivo.toString("base64"),
-      nome: "Folha-" + competencia + "-" + chave + "-" + operacao + ".txt",
+      nome:
+        (teste ? "TESTE-PREVIA-" + teste + "-" : "Folha-") +
+        competencia +
+        "-" +
+        chave +
+        "-" +
+        operacao +
+        ".txt",
     };
   } catch (e) {
     return {

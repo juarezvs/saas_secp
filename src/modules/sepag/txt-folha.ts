@@ -1,4 +1,4 @@
-import { permitido, rubrica, type Linha } from "./dominio";
+import { estimativaTeste, permitido, rubrica, type Linha } from "./dominio";
 
 export class ErroFolha extends Error {}
 export function gerarTxtFolha(
@@ -7,6 +7,7 @@ export function gerarTxtFolha(
   competencia: string,
   chave: string,
   operacao: "I" | "S",
+  teste?: 114050 | 161094,
 ) {
   const [ano, mes] = competencia.split("-");
   if (
@@ -23,16 +24,18 @@ export function gerarTxtFolha(
   const vistos = new Set<string>();
   const registros = ["MAT\tSEQDEP\tRUBRICA\tVALOR\tANO\tMÊS\tSUBSTITUIR"];
   for (const l of linhas) {
-    const { matricula, total } = l.memoria;
+    const { matricula } = l.memoria;
+    const total = teste ? estimativaTeste(l) : l.memoria.total;
     const mat = matricula.toUpperCase();
-    const codigo = l.folha?.rubrica;
+    const codigo = teste ?? l.folha?.rubrica;
     if (
-      !permitido("exportar", l) ||
+      (!teste &&
+        (!permitido("exportar", l) ||
+          l.folha?.chave !== chave ||
+          codigo !== rubrica(competencia, chave))) ||
       l.memoria.competencia !== competencia ||
-      l.folha?.chave !== chave ||
       !codigo ||
       !/^\d{6}$/.test(String(codigo)) ||
-      codigo !== rubrica(competencia, chave) ||
       !total ||
       !Number.isSafeInteger(total) ||
       total < 0 ||

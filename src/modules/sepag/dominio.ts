@@ -1,6 +1,26 @@
 import type { LinhaFolha } from "@/modules/recesso-forense/application/services/folha-recesso";
 import type { Ajustes } from "./bases";
 
+export function estimativaTeste(l: Linha) {
+  const m = l.memoria;
+  if (
+    m.revisao !== "PREVIA" ||
+    l.lote ||
+    l.alerta ||
+    !m.base ||
+    m.conflitoBase ||
+    new Set(m.dias.map((d) => d.data)).size !== m.dias.length
+  )
+    return null;
+  let soma = 0;
+  for (const d of m.dias) {
+    if (d.minutos <= 0) continue;
+    if (d.valor === null || !Number.isSafeInteger(d.valor) || d.valor < 0)
+      return null;
+    soma += d.valor;
+  }
+  return soma > 0 ? soma : null;
+}
 export const estados = {
   AGUARDANDO: "A conferir",
   PENDENTE: "Pendência",

@@ -244,36 +244,38 @@ export function Central({
             Atualizar bases
           </button>
         </div>
-        {!previa && (
+        {(!previa || permissoes.includes(permissao("exportar"))) && (
           <div className="flex flex-wrap items-center gap-2 border-y bg-slate-50 p-3 text-[#002f6c]">
-            {(Object.keys(acoes) as Acao[])
-              .filter((a) => permissoes.includes(permissao(a)))
-              .map((a) => {
-                const [titulo, Icone] = acoes[a];
-                return (
-                  <button
-                    className={botao + " bg-white"}
-                    key={a}
-                    disabled={
-                      ocupado ||
-                      !primeira ||
-                      !mesma ||
-                      selecionadas.length > 200 ||
-                      !selecionadas.every((l) => permitido(a, l))
-                    }
-                    onClick={() => abrir(a)}
-                  >
-                    <Icone size={15} />
-                    {titulo}
-                  </button>
-                );
-              })}
+            {!previa &&
+              (Object.keys(acoes) as Acao[])
+                .filter((a) => permissoes.includes(permissao(a)))
+                .map((a) => {
+                  const [titulo, Icone] = acoes[a];
+                  return (
+                    <button
+                      className={botao + " bg-white"}
+                      key={a}
+                      disabled={
+                        ocupado ||
+                        !primeira ||
+                        !mesma ||
+                        selecionadas.length > 200 ||
+                        !selecionadas.every((l) => permitido(a, l))
+                      }
+                      onClick={() => abrir(a)}
+                    >
+                      <Icone size={15} />
+                      {titulo}
+                    </button>
+                  );
+                })}
             {permissoes.includes(permissao("exportar")) &&
               [...new Set(visiveis.map((l) => l.memoria.competencia))]
                 .sort()
                 .map((competencia) => (
                   <BotaoFolha
                     key={competencia}
+                    previa={previa}
                     recesso={recesso}
                     competencia={competencia}
                     linhas={visiveis.filter(
@@ -283,9 +285,11 @@ export function Central({
                     avisar={avisar}
                   />
                 ))}
-            <span className="ml-auto text-xs font-semibold">
-              {selecionadas.length} selecionado(s) · {total(selecionadas)}
-            </span>
+            {!previa && (
+              <span className="ml-auto text-xs font-semibold">
+                {selecionadas.length} selecionado(s) · {total(selecionadas)}
+              </span>
+            )}
           </div>
         )}
         <p role="status" className="px-3 text-sm text-[#002f6c]">
