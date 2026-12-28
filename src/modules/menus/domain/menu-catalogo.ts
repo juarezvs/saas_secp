@@ -275,6 +275,7 @@ export const MENU_CATALOGO: MenuCatalogoItem[] = [
     label: "Recesso forense",
     href: "/recesso-forense",
     permissoes: [
+      "recesso:folha:seccional",
       "recesso:consultar:proprio",
       "recesso:consultar:seccional",
       "recesso:gerenciar:seccional",
