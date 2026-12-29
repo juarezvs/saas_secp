@@ -129,7 +129,8 @@ it.skipIf(
       recesso,
       competencia: "2025-12",
       chave: "2025-12-01",
-      teste: 114050,
+      teste: true,
+      pagamento: "2025-12",
       operacao: "I",
       itens: [{ servidor: servidorId, versao: 0, resumo: semPonto.resumo }],
     };
@@ -153,7 +154,9 @@ it.skipIf(
     expect(simulado.nome).toMatch(/^TESTE-PREVIA-/);
     expect(
       Buffer.from(simulado.arquivo!, "base64").toString("latin1"),
-    ).toContain("TESTE123\t3\t114050\t100,00\t2025\t12\tI\r\n");
+    ).toContain(
+      "TESTE123\t3\t114050\t100,00\t2025\t12\tI\r\nTESTE123\t3\t511001\t27,50\t2025\t12\tI\r\n",
+    );
     expect((await previa()).versao).toBe(0);
     expect(
       await salvarBase({
@@ -286,6 +289,7 @@ it.skipIf(
       }),
     ).toHaveProperty("erro");
     const pedido = {
+      pagamento: "2026-01",
       recesso,
       competencia: "2025-12",
       chave: folha.chave,
@@ -294,9 +298,12 @@ it.skipIf(
         { servidor: servidorId, versao: lote.versao, resumo: lote.resumo },
       ],
     };
+    expect(
+      await exportarFolha({ ...pedido, pagamento: undefined }),
+    ).toHaveProperty("erro");
     const txt = await exportarFolha(pedido);
     expect(Buffer.from(txt.arquivo!, "base64").toString("latin1")).toBe(
-      "MAT\tSEQDEP\tRUBRICA\tVALOR\tANO\tMÊS\tSUBSTITUIR\r\nTESTE123\t3\t161094\t170,00\t2025\t12\tI\r\n",
+      "MAT\tSEQDEP\tRUBRICA\tVALOR\tANO\tMÊS\tSUBSTITUIR\r\nTESTE123\t3\t161094\t170,00\t2025\t12\tI\r\nTESTE123\t3\t511157\t46,75\t2025\t12\tI\r\n",
     );
     expect(await exportarFolha({ ...pedido, operacao: "X" })).toHaveProperty(
       "erro",

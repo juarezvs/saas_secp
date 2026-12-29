@@ -4,11 +4,15 @@
 
 Com permissão de exportação, cada competência com resultados na grade exibe **Exportação de Teste** na prévia e **Exportação para Folha** após a liberação.
 
-Na prévia, o TXT com prefixo `TESTE-PREVIA` usa a soma provisória dos dias com ponto completo e base válida. A consulta de vínculo usa a folha mensal da competência. Escolha a rubrica simulada do mesmo exercício (114050) ou de exercício anterior (161094). O arquivo mantém o layout de importação e deve ser usado somente em ambiente de teste. Não há confirmação ou criação de lotes.
+Na prévia, o TXT com prefixo `TESTE-PREVIA` usa a soma provisória dos dias com ponto completo e base válida. A consulta de vínculo usa a folha mensal da competência. O mês de pagamento determina a rubrica simulada das horas extras no mesmo exercício (114050) ou em exercício posterior (161094). O arquivo mantém o layout de importação e deve ser usado somente em ambiente de teste. Não há confirmação ou criação de lotes.
 
 Após a liberação, somente os registros confirmados e sem bloqueios são elegíveis. A busca, a competência e a situação limitam o TXT. A marcação de linhas continua reservada às ações por seleção. Confira os lotes confirmados sem alerta ou divergência, escolha a chave da folha quando necessário e selecione **I** para incluir ou **S** para substituir. A operação vale para todo o arquivo.
 
 Cada lançamento leva a matrícula cadastrada, o SEQUDEPE do cadastro de servidores da folha de destino (ADMFPT52), a rubrica de pagamento confirmada e o total em pecúnia do servidor na competência trabalhada. O mês e ano são da competência mesmo para pagamentos no exercício seguinte. Não há soma entre chaves distintas. Vínculo ausente ou ambíguo bloqueia o arquivo inteiro. A exportação não escreve no SARH.
+
+Em ambas as modalidades, informe o mês e ano do pagamento. Cada servidor gera duas linhas com a mesma operação e competência trabalhada. A primeira mantém o bruto das horas extras. A segunda informa o desconto positivo de IR calculado a 27,5% sobre o bruto individual, com arredondamento para centavos. Dezembro pago em exercício posterior usa 511157. Dezembro pago no mesmo ano e a competência janeiro usam 511001. A chave e a rubrica de horas extras do lote confirmado permanecem inalteradas.
+
+Confira a alíquota fixa com a SEPAG antes da importação. A regra não reproduz todos os descontos históricos do SARH, especialmente os de exercícios anteriores. A conciliação existente verifica a rubrica de horas extras.
 
 O TXT usa Windows-1252 sem BOM, TAB, CRLF final e o cabeçalho `MAT SEQDEP RUBRICA VALOR ANO MÊS SUBSTITUIR`. Valores em reais têm duas casas com vírgula e o mês não tem zero à esquerda.
 

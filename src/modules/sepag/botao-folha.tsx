@@ -3,7 +3,14 @@ import { useState, useTransition } from "react";
 import { FileDown } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
-import { estimativaTeste, permitido, type Linha } from "./dominio";
+import {
+  irCentavos,
+  rubricaIR,
+  rubrica,
+  estimativaTeste,
+  permitido,
+  type Linha,
+} from "./dominio";
 import { exportarFolha } from "./acoes";
 
 const dataBr = (v: string) => v.split("-").reverse().join("/");
@@ -39,7 +46,8 @@ export function BotaoFolha({
   const [operacao, definir] = useState<"I" | "S">("I");
   const [folha, escolher] = useState("");
   const [gerando, iniciar] = useTransition();
-  const [codigo, simular] = useState<114050 | 161094>(114050);
+  const [pagamento, informar] = useState("");
+  const ir = rubricaIR(competencia, pagamento);
   const titulo = previa ? "Exportação de Teste" : "Exportação para Folha";
   const elegiveis = previa
     ? linhas.filter((l) => estimativaTeste(l) !== null)
@@ -55,7 +63,17 @@ export function BotaoFolha({
   const grupo = previa
     ? elegiveis
     : elegiveis.filter((l) => l.folha!.chave === chave);
-  const total = moeda(grupo.reduce((s, l) => s + (l.memoria.total ?? 0), 0));
+  const codigo = previa
+    ? ir
+      ? rubrica(competencia, pagamento)
+      : null
+    : grupo[0]?.folha?.rubrica;
+  const bruto = grupo.reduce((s, l) => s + (l.memoria.total ?? 0), 0);
+  const total = moeda(bruto);
+  const imposto = grupo.reduce(
+    (s, l) => s + irCentavos(l.memoria.total ?? 0),
+    0,
+  );
   function gerar() {
     iniciar(async () => {
       falha("");
@@ -65,7 +83,8 @@ export function BotaoFolha({
           competencia,
           chave,
           operacao,
-          ...(previa ? { teste: codigo } : {}),
+          pagamento,
+          ...(previa ? { teste: true } : {}),
           itens: grupo.map((l) => ({
             servidor: l.memoria.id,
             versao: l.versao,
@@ -81,7 +100,7 @@ export function BotaoFolha({
           (previa ? "TXT de teste gerado para " : "TXT gerado para ") +
             dataBr(competencia) +
             " · " +
-            grupo.length +
+            grupo.length * 2 +
             " lançamento(s)" +
             (previa ? "" : " · " + total),
         );
@@ -103,7 +122,7 @@ export function BotaoFolha({
         disabled={ocupado}
         onClick={() => {
           escolher("");
-          simular(114050);
+          informar("");
           definir("I");
           falha("");
           abrir(true);
@@ -143,24 +162,7 @@ export function BotaoFolha({
             )}
             {(chaves.length > 0 || (previa && grupo.length > 0)) && (
               <>
-                {previa ? (
-                  <label className="block font-medium">
-                    Rubrica de teste
-                    <select
-                      className="mt-1 w-full rounded-lg border bg-white p-2"
-                      value={codigo}
-                      disabled={gerando}
-                      onChange={(e) =>
-                        simular(e.target.value === "161094" ? 161094 : 114050)
-                      }
-                    >
-                      <option value="114050">114050 · Mesmo exercício</option>
-                      <option value="161094">
-                        161094 · Exercício anterior
-                      </option>
-                    </select>
-                  </label>
-                ) : (
+                {!previa && (
                   <label className="block font-medium">
                     Folha de destino
                     <select
@@ -169,6 +171,7 @@ export function BotaoFolha({
                       disabled={gerando}
                       onChange={(e) => {
                         escolher(e.target.value);
+                        informar("");
                         falha("");
                       }}
                     >
@@ -187,9 +190,58 @@ export function BotaoFolha({
                 )}
                 {grupo.length > 0 && (
                   <div className="rounded-lg bg-blue-50 p-3 text-blue-950">
-                    Rubrica {previa ? codigo : grupo[0].folha?.rubrica} ·{" "}
-                    {grupo.length} lançamento(s){" "}
-                    {!previa && <strong>· {total}</strong>}
+                    <label className="block font-semibold">
+                      Quando será o pagamento?
+                      <input
+                        type="month"
+                        className="mt-1 block w-full rounded-lg border bg-white p-2"
+                        required
+                        min={competencia}
+                        value={pagamento}
+                        disabled={gerando}
+                        onChange={(e) => {
+                          informar(e.target.value);
+                          falha("");
+                        }}
+                      />
+                    </label>
+                    {pagamento && !ir && (
+                      <p role="alert" className="mt-2 text-red-700">
+                        O pagamento não pode ser anterior à competência
+                        trabalhada.
+                      </p>
+                    )}
+                    {ir && (
+                      <>
+                        <p className="mt-2 font-medium">
+                          Horas extras · {codigo}{" "}
+                          {!previa && <strong>· {total}</strong>}
+                        </p>
+                        <p>
+                          IR · {ir} · 27,5% do bruto por servidor{" "}
+                          {!previa && <strong>· {moeda(imposto)}</strong>}
+                        </p>
+                        {!previa &&
+                          codigo !== rubrica(competencia, pagamento) && (
+                            <p className="mt-2 rounded bg-amber-50 p-2 text-amber-950">
+                              O exercício de pagamento difere do lote. Confira a
+                              rubrica de horas extras, que permanece a do lote
+                              confirmado.
+                            </p>
+                          )}
+                        {!previa && (
+                          <p className="mt-2 rounded bg-amber-50 p-2 text-amber-950">
+                            O TXT aplica 27,5% a todos os servidores. Confira o
+                            desconto antes de importar, especialmente em pagamentos
+                            de exercícios anteriores.
+                          </p>
+                        )}
+                        <p className="mt-2 text-xs">
+                          {grupo.length} servidor(es) · {grupo.length * 2}{" "}
+                          lançamentos · Referência {dataBr(competencia)}
+                        </p>
+                      </>
+                    )}
                     <details className="mt-2">
                       <summary className="cursor-pointer">
                         Conferir lançamentos
@@ -204,7 +256,19 @@ export function BotaoFolha({
                               {l.memoria.matricula} · {l.memoria.nome}
                             </span>
                             <span className="whitespace-nowrap">
-                              {previa ? "Estimativa" : moeda(l.memoria.total)}
+                              {previa ? (
+                                "Estimativa"
+                              ) : (
+                                <>
+                                  {moeda(l.memoria.total)}
+                                  {ir && (
+                                    <small className="block text-right">
+                                      IR{" "}
+                                      {moeda(irCentavos(l.memoria.total ?? 0))}
+                                    </small>
+                                  )}
+                                </>
+                              )}
                             </span>
                           </li>
                         ))}
@@ -254,7 +318,7 @@ export function BotaoFolha({
               </button>
               <button
                 className={botao + " bg-[#002f6c] text-white"}
-                disabled={!grupo.length || gerando}
+                disabled={!grupo.length || !ir || gerando}
                 onClick={gerar}
               >
                 {gerando

@@ -10,6 +10,7 @@ import {
 import { carregar, carregarCentral, contexto } from "./consulta";
 import {
   comparar,
+  rubricaIR,
   origem,
   permissao,
   permitido,
@@ -210,7 +211,8 @@ const pedidoTxt = z.object({
   competencia: z.string().regex(/^\d{4}-(01|12)$/),
   chave: z.iso.date(),
   operacao: z.enum(["I", "S"]),
-  teste: z.union([z.literal(114050), z.literal(161094)]).optional(),
+  teste: z.boolean().default(false),
+  pagamento: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   itens: z
     .array(
       z.object({
@@ -227,7 +229,12 @@ export async function exportarFolha(input: unknown) {
   const dados = pedidoTxt.safeParse(input);
   if (!dados.success)
     return { erro: "Confira a competência, a folha e os lançamentos." };
-  const { recesso, competencia, operacao, itens, teste } = dados.data;
+  const { recesso, competencia, operacao, itens, teste, pagamento } =
+    dados.data;
+  if (!rubricaIR(competencia, pagamento))
+    return {
+      erro: "Informe o mês de pagamento a partir da competência trabalhada.",
+    };
   // Na prévia ainda não existe uma chave de folha suplementar confirmada.
   const chave = teste ? competencia + "-01" : dados.data.chave;
   const orgaoId = recessos.find(
@@ -287,15 +294,18 @@ export async function exportarFolha(input: unknown) {
       competencia,
       chave,
       operacao,
+      pagamento,
       teste,
     );
     return {
       arquivo: arquivo.toString("base64"),
       nome:
-        (teste ? "TESTE-PREVIA-" + teste + "-" : "Folha-") +
+        (teste ? "TESTE-PREVIA-" : "Folha-") +
         competencia +
         "-" +
         chave +
+        "-pagamento-" +
+        pagamento +
         "-" +
         operacao +
         ".txt",

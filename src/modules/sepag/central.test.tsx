@@ -273,6 +273,13 @@ it("respeita os filtros para exportar por competência sem exigir seleção", as
     target: { value: "joao" },
   });
   fireEvent.click(screen.getByText("Exportação para Folha · 12/2025"));
+  expect((screen.getByText("Baixar TXT") as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  fireEvent.change(screen.getByLabelText("Quando será o pagamento?"), {
+    target: { value: "2026-01" },
+  });
+  expect(screen.getByText(/IR · 511157/)).toBeTruthy();
   fireEvent.click(screen.getByLabelText(/Substituir valor/));
   fireEvent.click(screen.getByText("Baixar TXT"));
   await screen.findByText("Resposta do TXT");
@@ -280,6 +287,7 @@ it("respeita os filtros para exportar por competência sem exigir seleção", as
     recesso: "r",
     competencia: "2025-12",
     operacao: "S",
+    pagamento: "2026-01",
     chave: "2026-01-15",
     itens: [{ servidor: "1", versao: 0, resumo: "" }],
   });
@@ -300,16 +308,19 @@ it("oferece somente o TXT de teste para estimativas da prévia e mantém ocultos
   );
   fireEvent.click(screen.getByText("Exportação de Teste · 12/2026"));
   expect(screen.getByText(/Não importe na folha/)).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("Rubrica de teste"), {
-    target: { value: "161094" },
-  });
+  const pagamento = screen.getByLabelText("Quando será o pagamento?");
+  fireEvent.change(pagamento, { target: { value: "2026-12" } });
+  expect(screen.getByText(/IR · 511001/)).toBeTruthy();
+  fireEvent.change(pagamento, { target: { value: "2027-01" } });
+  expect(screen.getByText(/IR · 511157/)).toBeTruthy();
   fireEvent.click(screen.getByText("Baixar TXT de teste"));
   await screen.findByText("Retorno do teste");
   expect(exportarFolha).toHaveBeenLastCalledWith({
     recesso: "r",
     competencia: "2026-12",
     chave: "2026-12-01",
-    teste: 161094,
+    teste: true,
+    pagamento: "2027-01",
     operacao: "I",
     itens: [{ servidor: "1", versao: 0, resumo: "" }],
   });

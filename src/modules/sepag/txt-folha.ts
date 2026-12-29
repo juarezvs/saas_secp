@@ -1,4 +1,11 @@
-import { estimativaTeste, permitido, rubrica, type Linha } from "./dominio";
+import {
+  irCentavos,
+  rubricaIR,
+  estimativaTeste,
+  permitido,
+  rubrica,
+  type Linha,
+} from "./dominio";
 
 export class ErroFolha extends Error {}
 export function gerarTxtFolha(
@@ -7,9 +14,15 @@ export function gerarTxtFolha(
   competencia: string,
   chave: string,
   operacao: "I" | "S",
-  teste?: 114050 | 161094,
+  pagamento: string,
+  teste = false,
 ) {
   const [ano, mes] = competencia.split("-");
+  const ir = rubricaIR(competencia, pagamento);
+  if (!ir)
+    throw new ErroFolha(
+      "Informe o mês de pagamento a partir da competência trabalhada.",
+    );
   if (
     !linhas.length ||
     !/^\d{4}-(01|12)$/.test(competencia) ||
@@ -27,7 +40,7 @@ export function gerarTxtFolha(
     const { matricula } = l.memoria;
     const total = teste ? estimativaTeste(l) : l.memoria.total;
     const mat = matricula.toUpperCase();
-    const codigo = teste ?? l.folha?.rubrica;
+    const codigo = teste ? rubrica(competencia, pagamento) : l.folha?.rubrica;
     if (
       (!teste &&
         (!permitido("exportar", l) ||
@@ -56,11 +69,17 @@ export function gerarTxtFolha(
           matricula +
           ". Confira o cadastro de Servidores na folha de destino.",
       );
-    const valor =
-      Math.floor(total / 100) + "," + String(total % 100).padStart(2, "0");
-    registros.push(
-      [matricula, seq, codigo, valor, ano, Number(mes), operacao].join("\t"),
-    );
+    function incluir(cod: number, centavos: number) {
+      const valor =
+        Math.floor(centavos / 100) +
+        "," +
+        String(centavos % 100).padStart(2, "0");
+      registros.push(
+        [matricula, seq, cod, valor, ano, Number(mes), operacao].join("\t"),
+      );
+    }
+    incluir(codigo, total);
+    incluir(ir, irCentavos(total));
   }
   // Todo o layout é ASCII, exceto Ê (0xCA em Windows-1252 e Latin-1).
   return Buffer.from(registros.join("\r\n") + "\r\n", "latin1");
