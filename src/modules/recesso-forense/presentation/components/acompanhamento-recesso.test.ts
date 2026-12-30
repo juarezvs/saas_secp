@@ -9,10 +9,20 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AcompanhamentoRecesso } from "./acompanhamento-recesso";
+vi.mock("../../application/actions/recesso-forense.actions", () => ({
+  alterarChefiaRecessoAction: vi.fn(),
+  enviarPeloServidorAction: vi.fn(),
+  homologarRecessoAction: vi.fn(),
+}));
 afterEach(() => {
   cleanup();
+  sepag.ativo = false;
   vi.useRealTimers();
 });
+const sepag = vi.hoisted(() => ({
+  ativo: false,
+  homologacoes: vi.fn().mockResolvedValue([]),
+}));
 const consulta = vi.hoisted(() => vi.fn());
 const pontos = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 vi.mock("@/shared/infrastructure/database/prisma", () => ({
@@ -22,23 +32,28 @@ vi.mock("@/shared/infrastructure/database/prisma", () => ({
       findUnique: async () => ({
         ano: 2026,
         orgaoId: "orgao",
-        emConferencia: true,
+        emConferencia: !sepag.ativo,
       }),
     },
     convocadoRecesso: { findMany: consulta },
     apuracaoDiaria: { findMany: pontos },
-    homologacaoRecesso: { findMany: async () => [] },
+    homologacaoRecesso: { findMany: sepag.homologacoes },
   },
 }));
 vi.mock("@/modules/auth/application/services/permissao.service", () => ({
   exigirUmaDasPermissoesOuRedirecionar: async () => ({
     usuarioId: "usuario",
-    perfilAtivoCodigo: "SERVIDOR",
-    permissoes: ["recesso:consultar:proprio"],
+    perfilAtivoCodigo: sepag.ativo ? "SEPAG" : "SERVIDOR",
+    permissoes: sepag.ativo
+      ? ["recesso:folha:seccional"]
+      : ["recesso:consultar:proprio"],
   }),
 }));
 vi.mock("@/modules/auth/application/services/escopo-orgao.service", () => ({
-  obterEscopoOrgaoDaSessao: async () => ({ global: false, orgaoIds: [] }),
+  obterEscopoOrgaoDaSessao: async () => ({
+    global: false,
+    orgaoIds: sepag.ativo ? ["orgao"] : [],
+  }),
 }));
 vi.mock(
   "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
@@ -164,4 +179,46 @@ it("abre o turno incompleto e atualiza a previsão da competência com a base do
   act(() => vi.advanceTimersByTime(1000));
   expect(screen.getByText("01:00:01")).toBeTruthy();
   expect(screen.getByText(/100,03/)).toBeTruthy();
+});
+
+it("SEPAG acompanha chefias e subordinados por mês sem consultar ponto e só paga pecúnia autorizada", async () => {
+  sepag.ativo = true;
+  pontos.mockClear();
+  const aceito = {
+    ...dia("A", true),
+    status: "ACEITO_SECAD",
+    escolha: "PECUNIA",
+    minutosTrabalhados: 120,
+  };
+  consulta.mockResolvedValueOnce([
+    dia("A"),
+    dia("A"),
+    aceito,
+    dia("B"),
+    { ...dia("C"), status: "ACEITO_SECAD", minutosTrabalhados: 60 },
+    dia("D"),
+  ]);
+  sepag.homologacoes.mockResolvedValueOnce([
+    { servidorId: "A", mesReferencia: 12, status: "PENDENTE" },
+    { servidorId: "A", mesReferencia: 1, status: "ACEITO_SECAD" },
+    { servidorId: "C", mesReferencia: 12, status: "ACEITO_SECAD" },
+    { servidorId: "D", mesReferencia: 12, status: "HOMOLOGADO" },
+  ]);
+  render(await AcompanhamentoRecesso({ id: "recesso" }));
+  expect(pontos).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("rowheader")).toHaveLength(5);
+  const filtro = screen.getByRole("button", {
+    name: /Pendente de homologação/,
+  });
+  fireEvent.click(filtro);
+  expect(screen.getAllByRole("rowheader")).toHaveLength(1);
+  expect(screen.getByRole("table").textContent).toContain("Maria");
+  expect(screen.getByRole("table").textContent).toContain("Servidor A");
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
+  expect(screen.queryByRole("table")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Apto para a folha/ }));
+  expect(screen.getByRole("table").textContent).toContain("Ana");
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
+  expect(screen.getAllByRole("rowheader")).toHaveLength(1);
+  expect(screen.queryByText("Alterar chefia")).toBeNull();
 });

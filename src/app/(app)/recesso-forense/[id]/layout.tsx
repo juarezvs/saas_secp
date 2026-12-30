@@ -108,6 +108,7 @@ export default async function Layout({
       homologar:
         gestor || aceitar || ids.includes(alvo.id) || pode("homologar:chefia"),
       acompanhar:
+        (folha && pode("folha:seccional")) ||
         gestor ||
         aceitar ||
         ids.includes(alvo.id) ||

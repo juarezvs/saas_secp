@@ -1,3 +1,7 @@
+import { AcompanhamentoSepag } from "./acompanhamento-sepag";
+import { papelNaCompetencia } from "../../application/services/decisao-recesso";
+import { filtroChefiaAtiva } from "@/modules/chefias/application/services/filtro-magistrado";
+import { DecisaoRecesso } from "./decisao-recesso";
 import { situacaoPeriodo } from "./fluxo-periodo";
 import { turnoAberto } from "../../application/services/recesso-ao-vivo";
 import {
@@ -57,18 +61,23 @@ export async function AcompanhamentoRecesso({
     "recesso:gerenciar:seccional",
     ...(homologar
       ? []
-      : ["recesso:consultar:global", "recesso:consultar:seccional"]),
+      : [
+          "recesso:consultar:global",
+          "recesso:consultar:seccional",
+          "recesso:folha:seccional",
+        ]),
   ]);
   if (!p.usuarioId) notFound();
   const [escopo, eu, recesso] = await Promise.all([
     obterEscopoOrgaoDaSessao(),
     prisma.servidor.findUnique({
       where: { usuarioId: p.usuarioId },
-      select: { id: true, ativo: true },
+      select: { id: true, ativo: true, orgaoId: true },
     }),
     prisma.recessoForense.findUnique({
       where: { id },
       select: {
+        status: true,
         emConferencia: true,
         ano: true,
         orgaoId: true,
@@ -95,6 +104,23 @@ export async function AcompanhamentoRecesso({
     notFound();
   const geral =
     gestor && (escopo.global || escopo.orgaoIds.includes(recesso.orgaoId));
+  if (
+    !homologar &&
+    p.permissoes.includes("recesso:folha:seccional") &&
+    (!gestor || p.perfilAtivoCodigo === "SEPAG")
+  ) {
+    if (
+      (!escopo.global && !escopo.orgaoIds.includes(recesso.orgaoId)) ||
+      recesso.status === "CANCELADO"
+    )
+      notFound();
+    return AcompanhamentoSepag({
+      id,
+      orgaoId: recesso.orgaoId,
+      ano: recesso.ano,
+      conferencia: recesso.emConferencia,
+    });
+  }
   if (!geral && !eu) notFound();
   const dias = await prisma.convocadoRecesso.findMany({
     where: {
@@ -182,6 +208,29 @@ export async function AcompanhamentoRecesso({
       where: { recessoId: id, servidorId },
     }),
   ]);
+  const aberto =
+    !recesso.emConferencia &&
+    !["CANCELADO", "FECHADO"].includes(recesso.status);
+  const podeTrocar =
+    !homologar &&
+    aberto &&
+    geral &&
+    p.permissoes.some((v) =>
+      /^recesso:(gerenciar|convocacao):(global|seccional)$/.test(v),
+    );
+  const opcoes =
+    podeTrocar && fechamentos.some((h) => h.status === "PENDENTE")
+      ? (
+          await prisma.servidor.findMany({
+            where: filtroChefiaAtiva(orgaoId),
+            ...pessoa,
+            orderBy: { usuario: { nome: "asc" } },
+          })
+        ).map((s) => ({
+          value: s.id,
+          label: nomeServidor(s) + " · " + s.matricula,
+        }))
+      : [];
   const pontosPorServidor = new Map<string, typeof pontos>();
   for (const ponto of pontos) {
     const lista = pontosPorServidor.get(ponto.servidorId) ?? [];
@@ -272,6 +321,12 @@ export async function AcompanhamentoRecesso({
     const situacao = recesso.emConferencia
       ? "Prévia"
       : situacaoPeriodo(h?.status);
+    const faltaEnviar = !h || h.status === "DEVOLVIDO";
+    const pendente = h?.status === "PENDENTE";
+    const papel =
+      aberto &&
+      !homologar &&
+      papelNaCompetencia(p, escopo, eu, orgaoId, servidor.id, chefiaId);
     const conteudo = (
       <div className="min-w-0 space-y-4">
         <header className="space-y-1">
@@ -323,6 +378,21 @@ export async function AcompanhamentoRecesso({
             turno={null}
           />
         )}
+        {papel &&
+          chefiaId &&
+          (pendente || faltaEnviar) &&
+          (faltaEnviar && escala.some((d) => d.escolha === "PENDENTE") ? (
+            <p className="text-sm">
+              Antes do envio, é preciso escolher pecúnia ou folga em cada dia.
+            </p>
+          ) : (
+            <DecisaoRecesso
+              {...chave}
+              chefiaId={chefiaId}
+              homologacaoId={pendente ? h.id : undefined}
+              papel={papel}
+            />
+          ))}
         {h?.observacaoServidor && (
           <p className="text-sm">Servidor · {h.observacaoServidor}</p>
         )}
@@ -372,6 +442,31 @@ export async function AcompanhamentoRecesso({
         meses: new Map<number, CompetenciaRecesso>(),
       };
       cartao.meses.set(mes, {
+        pendencia: faltaEnviar ? "envio" : pendente ? "homologacao" : undefined,
+        chefia: pendente
+          ? chefiaId && chefe
+            ? nomeServidor(chefe)
+            : "Regularizar convocação"
+          : undefined,
+        troca:
+          pendente && podeTrocar
+            ? {
+                recessoId: id,
+                atual: chefiaId ?? "",
+                versao: JSON.stringify(
+                  escala
+                    .map(
+                      (d) =>
+                        d.id +
+                        ":" +
+                        d.atualizadoEm.toISOString() +
+                        ":" +
+                        (d.chefiaId ?? d.convocacao.chefiaResponsavelId ?? ""),
+                    )
+                    .sort(),
+                ),
+              }
+            : undefined,
         dias: escala.length,
         carga: horas(r.previsto),
         situacao,
@@ -404,6 +499,7 @@ export async function AcompanhamentoRecesso({
       {!homologar ? (
         <ListaAcompanhamentoRecesso
           ano={recesso.ano}
+          opcoes={opcoes}
           cartoes={Array.from(cartoes.values(), ({ servidor, meses }) => ({
             id: servidor.id,
             nome: nomeServidor(servidor),

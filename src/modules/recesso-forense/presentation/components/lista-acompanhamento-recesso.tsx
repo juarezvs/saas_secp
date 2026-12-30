@@ -8,9 +8,14 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { Modal } from "@/components/ui/modal";
+import { AlterarChefiaRecesso } from "./alterar-chefia-recesso";
 import { ChevronRight, Search } from "lucide-react";
 
 export type CompetenciaRecesso = {
+  pendencia?: "envio" | "homologacao";
+  chefia?: string;
+  troca?: { recessoId: string; atual: string; versao: string };
   dias: number;
   carga: string;
   situacao: string;
@@ -34,19 +39,36 @@ function normalizar(valor: string) {
 export function ListaAcompanhamentoRecesso({
   ano,
   cartoes,
+  opcoes = [],
 }: {
   ano: number;
   cartoes: Cartao[];
+  opcoes?: { value: string; label: string }[];
 }) {
   const [busca, setBusca] = useState("");
   const [dezembro, setDezembro] = useState(true);
   const [janeiro, setJaneiro] = useState(true);
+  const [envio, setEnvio] = useState(false);
+  const [homologacao, setHomologacao] = useState(false);
+  const [editar, setEditar] = useState<{ id: string; mes: 12 | 1 } | null>(
+    null,
+  );
+  const alvo = cartoes.find((c) => c.id === editar?.id);
+  const troca = editar && alvo?.periodos[editar.mes]?.troca;
+  function corresponde(p?: CompetenciaRecesso) {
+    return (
+      p &&
+      ((!envio && !homologacao) ||
+        (envio && p.pendencia === "envio") ||
+        (homologacao && p.pendencia === "homologacao"))
+    );
+  }
   const meses = ([12, 1] as const).filter((m) =>
     m === 12 ? dezembro : janeiro,
   );
   const termos = normalizar(busca).split(/\s+/);
   const filtrados = cartoes.filter((c) => {
-    if (!meses.some((m) => c.periodos[m])) return false;
+    if (!meses.some((m) => corresponde(c.periodos[m]))) return false;
     const texto = normalizar(c.nome + " " + c.matricula);
     return termos.every((t) => texto.includes(t));
   });
@@ -92,11 +114,36 @@ export function ListaAcompanhamentoRecesso({
             </label>
           </div>
         </fieldset>
+        <fieldset className="text-xs">
+          <legend className="mb-1.5 font-semibold">Pendências</legend>
+          <div className="flex flex-wrap gap-x-5">
+            <label className="flex h-10 cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={envio}
+                onChange={(e) => setEnvio(e.target.checked)}
+              />
+              Falta enviar espelho
+            </label>
+            <label className="flex h-10 cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={homologacao}
+                onChange={(e) => setHomologacao(e.target.checked)}
+              />
+              Pendente de homologação pela chefia
+            </label>
+          </div>
+        </fieldset>
         <button
           type="button"
-          disabled={!busca && dezembro && janeiro}
+          disabled={!busca && dezembro && janeiro && !envio && !homologacao}
           onClick={() => {
             setBusca("");
+            setEnvio(false);
+            setHomologacao(false);
             setDezembro(true);
             setJaneiro(true);
           }}
@@ -105,6 +152,29 @@ export function ListaAcompanhamentoRecesso({
           Limpar filtros
         </button>
       </div>
+      {editar && alvo && troca && (
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditar(null);
+          }}
+          title="Alterar chefia"
+          description={
+            alvo.nome +
+            " · " +
+            alvo.matricula +
+            " · Todas as portarias desta competência"
+          }
+        >
+          <AlterarChefiaRecesso
+            {...troca}
+            servidorId={alvo.id}
+            mes={editar.mes}
+            ano={ano + Number(editar.mes === 1)}
+            opcoes={opcoes.filter((o) => o.value !== alvo.id)}
+          />
+        </Modal>
+      )}
       <p role="status" className="text-sm text-[var(--muted-foreground)]">
         {!meses.length
           ? "Selecione pelo menos um período."
@@ -152,51 +222,73 @@ export function ListaAcompanhamentoRecesso({
                     const rotulo = competencia(ano, m);
                     return (
                       <td key={m} className="border-l p-0">
-                        {periodo ? (
-                          <Sheet>
-                            <SheetTrigger asChild>
+                        {periodo && corresponde(periodo) ? (
+                          <>
+                            <Sheet>
+                              <SheetTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label={
+                                    rotulo +
+                                    " · " +
+                                    c.nome +
+                                    " · " +
+                                    c.matricula
+                                  }
+                                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-blue-500/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+                                >
+                                  <span>
+                                    <span className="font-semibold tabular-nums text-blue-800 dark:text-blue-300">
+                                      {periodo.dias}{" "}
+                                      {periodo.dias === 1 ? "dia" : "dias"} ·{" "}
+                                      {periodo.carga} h
+                                    </span>
+                                    {periodo.chefia && (
+                                      <span className="ml-2 inline-block text-xs font-medium">
+                                        Chefia · {periodo.chefia}
+                                      </span>
+                                    )}
+                                    <span className="mt-1 block text-xs text-[var(--muted-foreground)]">
+                                      {periodo.situacao}
+                                    </span>
+                                  </span>
+                                  <ChevronRight
+                                    aria-hidden
+                                    className="size-4 shrink-0"
+                                  />
+                                </button>
+                              </SheetTrigger>
+                              <SheetContent className="right-0 left-auto w-full max-w-4xl border-r-0 border-l data-[state=closed]:translate-x-full">
+                                <div className="border-b px-5 py-4 pr-14">
+                                  <SheetTitle className="text-lg font-bold">
+                                    {c.nome}
+                                  </SheetTitle>
+                                  <SheetDescription className="text-sm text-[var(--muted-foreground)]">
+                                    {c.matricula} · {rotulo}
+                                  </SheetDescription>
+                                </div>
+                                <section className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+                                  {periodo.conteudo}
+                                </section>
+                              </SheetContent>
+                            </Sheet>
+                            {periodo.troca && (
                               <button
                                 type="button"
-                                aria-label={
-                                  rotulo + " · " + c.nome + " · " + c.matricula
-                                }
-                                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-blue-500/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+                                className="mb-3 ml-4 rounded-lg border px-3 py-1.5 text-xs font-semibold hover:bg-blue-500/10"
+                                onClick={() => setEditar({ id: c.id, mes: m })}
                               >
-                                <span>
-                                  <span className="font-semibold tabular-nums text-blue-800 dark:text-blue-300">
-                                    {periodo.dias}{" "}
-                                    {periodo.dias === 1 ? "dia" : "dias"} ·{" "}
-                                    {periodo.carga} h
-                                  </span>
-                                  <span className="mt-1 block text-xs text-[var(--muted-foreground)]">
-                                    {periodo.situacao}
-                                  </span>
-                                </span>
-                                <ChevronRight
-                                  aria-hidden
-                                  className="size-4 shrink-0"
-                                />
+                                Alterar chefia
                               </button>
-                            </SheetTrigger>
-                            <SheetContent className="right-0 left-auto w-full max-w-4xl border-r-0 border-l data-[state=closed]:translate-x-full">
-                              <div className="border-b px-5 py-4 pr-14">
-                                <SheetTitle className="text-lg font-bold">
-                                  {c.nome}
-                                </SheetTitle>
-                                <SheetDescription className="text-sm text-[var(--muted-foreground)]">
-                                  {c.matricula} · {rotulo}
-                                </SheetDescription>
-                              </div>
-                              <section className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
-                                {periodo.conteudo}
-                              </section>
-                            </SheetContent>
-                          </Sheet>
+                            )}
+                          </>
                         ) : (
                           <span className="block px-4 py-3 text-xs text-[var(--muted-foreground)]">
-                            {c.podeVerAusencia
-                              ? "Sem convocação neste período."
-                              : "Período indisponível neste perfil."}
+                            {periodo
+                              ? "—"
+                              : c.podeVerAusencia
+                                ? "Sem convocação neste período."
+                                : "Período indisponível neste perfil."}
                           </span>
                         )}
                       </td>

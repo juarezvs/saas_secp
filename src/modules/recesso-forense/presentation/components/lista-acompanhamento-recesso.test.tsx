@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ListaAcompanhamentoRecesso } from "./lista-acompanhamento-recesso";
+vi.mock("../../application/actions/recesso-forense.actions", () => ({
+  alterarChefiaRecessoAction: vi.fn(),
+  enviarPeloServidorAction: vi.fn(),
+  homologarRecessoAction: vi.fn(),
+}));
 afterEach(cleanup);
 function periodo(texto: string) {
   return {
@@ -77,4 +82,43 @@ it("abre só a competência escolhida e mantém o painel na atualização", () =
   expect(screen.getByRole("dialog").textContent).toContain("Jan A");
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("combina pendências por competência e permite trocar a chefia do mês pendente", () => {
+  const itens = [
+    {
+      ...cartoes[0],
+      periodos: {
+        12: { ...periodo("Dez"), pendencia: "envio" as const },
+        1: {
+          ...periodo("Jan"),
+          pendencia: "homologacao" as const,
+          chefia: "Ana",
+          troca: { recessoId: "r", atual: "x", versao: "v" },
+        },
+      },
+    },
+    cartoes[2],
+  ];
+  render(
+    <ListaAcompanhamentoRecesso
+      ano={2026}
+      cartoes={itens}
+      opcoes={[{ value: "x", label: "Ana" }]}
+    />,
+  );
+  fireEvent.click(screen.getByLabelText("Falta enviar espelho"));
+  expect(screen.getAllByRole("rowheader")).toHaveLength(1);
+  expect(screen.queryByText("Alterar chefia")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Pendente de homologação pela chefia"));
+  expect(screen.getByText(/Chefia · Ana/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Alterar chefia"));
+  expect(screen.getByRole("dialog").textContent).toContain("Janeiro de 2027");
+  expect(screen.getByRole("combobox")).toBeTruthy();
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByLabelText("Falta enviar espelho"));
+  fireEvent.click(screen.getByLabelText("Janeiro/2027"));
+  expect(screen.queryByRole("rowheader")).toBeNull();
+  fireEvent.click(screen.getByText("Limpar filtros"));
+  expect(screen.getAllByRole("rowheader")).toHaveLength(2);
 });

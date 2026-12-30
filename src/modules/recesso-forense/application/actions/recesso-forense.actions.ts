@@ -28,6 +28,7 @@ import {
   resolverEscopoServidoresRecesso,
   servidorEstaNoEscopoRecesso,
 } from "../services/escopo-recesso-forense.service";
+import { papelNaCompetencia } from "../services/decisao-recesso";
 import { minutos, periodo } from "../services/apuracao-recesso";
 import {
   ativos,
@@ -1027,13 +1028,85 @@ export async function alterarChefiaRecessoAction(
   return resultado;
 }
 
-export async function homologarRecessoAction(formData: FormData) {
+async function contextoDecisao() {
   const permissao = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:homologar:chefia",
     "recesso:consultar:proprio",
     "recesso:gerenciar:global",
+    "recesso:gerenciar:seccional",
   ]);
+  if (!permissao.usuarioId) redirect("/acesso-negado");
+  const escopo = await obterEscopoOrgaoDaSessao();
+  return { permissao, escopo, usuarioId: permissao.usuarioId };
+}
 
+export async function enviarPeloServidorAction(formData: FormData) {
+  const { permissao, escopo, usuarioId } = await contextoDecisao();
+  const { servidorId, recessoId, mesReferencia } = fecharRecessoSchema.parse(
+    Object.fromEntries(formData),
+  );
+  await prisma.$transaction(
+    async (tx) => {
+      const recesso = await tx.recessoForense.findUniqueOrThrow({
+        where: { id: recessoId },
+      });
+      const eu = await tx.servidor.findUnique({
+        where: { usuarioId },
+        select: { id: true, orgaoId: true, ativo: true },
+      });
+      if (
+        !recesso.orgaoId ||
+        ["FECHADO", "CANCELADO"].includes(recesso.status) ||
+        recesso.emConferencia ||
+        (permissao.seccionalId && permissao.seccionalId !== recesso.orgaoId)
+      )
+        redirect("/acesso-negado");
+      const mes = await carregarMes(
+        tx,
+        servidorId,
+        recesso.ano + Number(mesReferencia === 1),
+        mesReferencia,
+        recessoId,
+      );
+      if (!mes) redirect("/acesso-negado");
+      const papel = papelNaCompetencia(
+        permissao,
+        escopo,
+        eu,
+        recesso.orgaoId,
+        servidorId,
+        mes.chefiaId,
+      );
+      if (!papel || mes.chefiaId !== texto(formData, "chefiaId"))
+        redirect("/acesso-negado");
+      if (
+        mes.escala.some(
+          (d) =>
+            !["CONVOCADO", "DEVOLVIDO"].includes(d.status) ||
+            d.escolha === "PENDENTE",
+        )
+      )
+        throw new Error(
+          "Confira as escolhas e a situação da competência antes do envio.",
+        );
+      const h = await gravarResumo(tx, mes, usuarioId);
+      await registrarAuditoria(
+        tx,
+        usuarioId,
+        "HomologacaoRecesso",
+        h.id,
+        "RECESSO_ENVIADO_PELO_SERVIDOR",
+        { ...mes.chave, chefiaId: mes.chefiaId, papel },
+      );
+    },
+    { isolationLevel: "Serializable" },
+  );
+  revalidatePath("/recesso-forense", "layout");
+  revalidatePath("/homologacao");
+}
+
+export async function homologarRecessoAction(formData: FormData) {
+  const { permissao, escopo, usuarioId } = await contextoDecisao();
   const parsed = homologarRecessoSchema.parse({
     homologacaoId: texto(formData, "homologacaoId"),
     observacaoChefia: texto(formData, "observacaoChefia"),
@@ -1057,25 +1130,37 @@ export async function homologarRecessoAction(formData: FormData) {
         h.mesReferencia,
         h.recessoId,
       );
+      const eu = await tx.servidor.findUnique({
+        where: { usuarioId },
+        select: { id: true, orgaoId: true, ativo: true },
+      });
       if (
         !mes ||
-        !permissao.usuarioId ||
-        !(await tx.servidor.findFirst({
-          where: {
-            id: mes.chefiaId,
-            usuarioId: permissao.usuarioId,
-            ativo: true,
-          },
-        }))
+        !h.recesso.orgaoId ||
+        ["FECHADO", "CANCELADO"].includes(h.recesso.status) ||
+        h.status !== "PENDENTE"
       )
         redirect("/acesso-negado");
-      await gravarResumo(tx, mes, permissao.usuarioId, undefined, true);
+      const papel = papelNaCompetencia(
+        permissao,
+        escopo,
+        eu,
+        h.recesso.orgaoId,
+        h.servidorId,
+        mes.chefiaId,
+      );
+      if (
+        !papel ||
+        (papel === "ADMIN" && texto(formData, "chefiaId") !== mes.chefiaId)
+      )
+        redirect("/acesso-negado");
+      await gravarResumo(tx, mes, usuarioId, undefined, true);
       const atualizada = await tx.homologacaoRecesso.update({
         where: { id: parsed.homologacaoId, status: "PENDENTE" },
         data: {
           status: "HOMOLOGADO",
           observacaoChefia: parsed.observacaoChefia || null,
-          homologadoPorUsuarioId: permissao.usuarioId,
+          homologadoPorUsuarioId: usuarioId,
           homologadoEm: new Date(),
         },
       });
@@ -1101,11 +1186,11 @@ export async function homologarRecessoAction(formData: FormData) {
 
       await registrarAuditoria(
         tx,
-        permissao.usuarioId,
+        usuarioId,
         "HomologacaoRecesso",
         atualizada.id,
         "RECESSO_HOMOLOGADO_CHEFIA",
-        atualizada,
+        { ...atualizada, papel, chefiaId: mes.chefiaId },
       );
 
       return atualizada;
