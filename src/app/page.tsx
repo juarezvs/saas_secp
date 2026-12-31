@@ -1,3 +1,7 @@
+import { SeasonalHomeHero, SeasonalHomeGreeting } from "@/components/seasonal/SeasonalHome";
+import { SeasonalHeader } from "@/components/seasonal/SeasonalHeaderAnimation";
+import { NewYearCountdown } from "@/components/seasonal/NewYearCountdown";
+import { getManausDay } from "@/lib/seasonal-theme";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -57,20 +61,16 @@ const fluxo = [
   { titulo: "Relatar", icon: BarChart3 },
 ];
 
+export const dynamic = "force-dynamic";
+
 export default function HomePage() {
+  const day = getManausDay();
   return (
     <main className="min-h-screen bg-slate-50 text-slate-950">
-      <section
-        className="relative flex min-h-[82vh] flex-col overflow-hidden bg-slate-950 text-white"
-        style={{
-          backgroundImage:
-            "linear-gradient(90deg, rgba(2, 6, 23, 0.94) 0%, rgba(15, 23, 42, 0.74) 52%, rgba(15, 23, 42, 0.30) 100%), url('https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=2400&q=80')",
-          backgroundPosition: "center",
-          backgroundSize: "cover",
-        }}
-      >
+      <SeasonalHomeHero initialDay={day}>
         <header className="relative z-10 border-b border-white/15">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-5">
+          <SeasonalHeader />
+          <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-5">
             <Link href="/" className="flex items-center gap-3">
               <SecpLogo
                 variant="mark"
@@ -109,15 +109,15 @@ export default function HomePage() {
           </div>
         </header>
 
-        <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 items-center px-6 py-14">
-          <div className="max-w-4xl">
+        <div data-intro className="relative z-10 flex flex-1 items-center py-14">
+          <div className="mx-auto w-full max-w-7xl px-6">
             <div className="inline-flex items-center gap-3 rounded-md border border-cyan-200/30 bg-cyan-100/10 px-4 py-2 text-sm font-bold text-cyan-50">
               <Landmark className="size-4" aria-hidden="true" />
               Sistema Eletrônico de Controle de Ponto
             </div>
 
             <h1 className="sr-only">SECP</h1>
-            <div className="mt-7 flex items-center gap-5">
+            <div data-brand className="mt-7 flex items-center gap-5">
               <SecpLogo
                 variant="mark"
                 tone="light"
@@ -128,10 +128,12 @@ export default function HomePage() {
                   SECP
                 </p>
                 <p className="mt-2 text-sm font-bold uppercase tracking-normal text-cyan-100 md:text-base">
-                  Poder Judiciário Federal 
+                  Poder Judiciário Federal
                 </p>
               </div>
+              <NewYearCountdown />
             </div>
+            <SeasonalHomeGreeting initialDay={day} />
             <p className="mt-6 max-w-3xl text-lg leading-8 text-slate-100 md:text-xl">
               Plataforma institucional para frequência funcional, construída
               para operar com segurança, acessibilidade, fuso correto e regras
@@ -172,7 +174,7 @@ export default function HomePage() {
             ))}
           </div>
         </div>
-      </section>
+      </SeasonalHomeHero>
 
       <section id="modulos" className="bg-white px-6 py-16">
         <div className="mx-auto max-w-7xl">

@@ -7,6 +7,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import HomePage from "@/app/page";
 import { getSeasonalTheme } from "@/lib/seasonal-theme";
 import {
   SeasonalHeader,
@@ -200,3 +201,31 @@ it("sincroniza login e cabeçalho até a meia-noite de Manaus", () => {
   act(() => vi.advanceTimersByTime(1000));
   expect(screen.queryByRole("timer")).toBeNull();
 });
+
+it.each([
+  ["2026-12-25T18:00:00Z", "natal", "Feliz Natal", false],
+  ["2026-12-31T18:00:00Z", "ano-novo", "Feliz Ano Novo", true],
+  ["2027-01-01T04:00:00Z", "ano-novo", "Feliz Ano Novo", false],
+  ["2027-01-04T18:00:00Z", "recesso", "Recesso forense", false],
+  ["2027-01-07T04:00:00Z", "default", "", false],
+] as const)(
+  "aplica o tema da página inicial em %s e mantém os acessos",
+  (iso, theme, greeting, timer) => {
+    vi.useFakeTimers();
+    vi.stubEnv("NEXT_PUBLIC_SEASONAL_THEME", "");
+    vi.setSystemTime(new Date(iso));
+    const { container } = render(<HomePage />);
+    expect(
+      container.querySelector("main > section")?.getAttribute("data-seasonal"),
+    ).toBe(theme);
+    if (greeting) expect(screen.getByText(greeting)).toBeTruthy();
+    else expect(container.querySelector("[data-seasonal-header]")).toBeNull();
+    expect(Boolean(screen.queryByRole("timer"))).toBe(timer);
+    expect(
+      screen.getByText("Acessar plataforma").closest("a")?.getAttribute("href"),
+    ).toBe("/login");
+    expect(
+      screen.getByText("Conhecer solução").closest("a")?.getAttribute("href"),
+    ).toBe("#modulos");
+  },
+);

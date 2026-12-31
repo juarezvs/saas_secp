@@ -1,0 +1,91 @@
+.hero[data-seasonal="default"] {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(2, 6, 23, 0.94),
+      rgba(15, 23, 42, 0.74) 52%,
+      rgba(15, 23, 42, 0.3)
+    ),
+    url("https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=2400&q=80")
+      center / cover;
+}
+.hero[data-seasonal="ano-novo"] {
+  --scene: url("/seasonal/ano-novo.webp");
+}
+.hero[data-seasonal="natal"] {
+  --scene: url("/seasonal/natal.webp");
+}
+.hero[data-seasonal="recesso"] {
+  --scene: url("/seasonal/recesso.webp");
+}
+.hero:not([data-seasonal="default"]) {
+  --unit: clamp(9px, 1vw, 13px);
+  background: linear-gradient(115deg, #030c21, #0c203f);
+}
+.hero:not([data-seasonal="default"]) [data-intro] {
+  isolation: isolate;
+  padding-block: clamp(2rem, 6vh, 5rem);
+}
+.hero:not([data-seasonal="default"]) [data-intro]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 33%;
+  z-index: -1;
+  background: var(--scene) center 20% / cover;
+  mask-image: linear-gradient(90deg, transparent, black 48%);
+}
+.hero:not([data-seasonal="default"]) [data-intro] > div > p:not(.greeting) {
+  max-width: min(36rem, 49vw);
+  text-shadow: 0 1px 5px #020817;
+}
+.hero:not([data-seasonal="default"]) [data-brand] {
+  flex-wrap: wrap;
+}
+.greeting {
+  margin-top: 1.5rem;
+  color: #ffe5a5;
+  font:
+    bold italic clamp(2.25rem, 4vw, 4rem) / 1.1 Georgia,
+    serif;
+  text-shadow: 0 3px 10px #0007;
+}
+.hero:not([data-seasonal="default"]) [data-intro] a[href="/login"] {
+  background: linear-gradient(110deg, #ffe6af, #ffcf70);
+  color: #101f3c;
+}
+.hero:not([data-seasonal="default"]) [data-intro] a[href="/login"]:hover {
+  background: #fff2cc;
+}
+@media (max-width: 60rem) {
+  .hero:not([data-seasonal="default"]) [data-intro]::before {
+    inset: 0;
+    background-position: 13% center;
+    mask-image: linear-gradient(90deg, #0002, #0005 52%, #000d);
+  }
+  .hero:not([data-seasonal="default"]) [data-intro] > div > p:not(.greeting) {
+    max-width: 32rem;
+  }
+}
+@media (max-width: 40rem) {
+  .hero:not([data-seasonal="default"]) [data-brand] {
+    gap: 0.8rem;
+  }
+  .hero:not([data-seasonal="default"]) [data-brand] > [role="timer"] {
+    margin: 0;
+  }
+  .hero:not([data-seasonal="default"]) [data-brand] > [role="img"] {
+    width: 4rem;
+    height: 4rem;
+    padding: 0.4rem;
+  }
+  .hero:not([data-seasonal="default"]) [data-brand] p:last-child {
+    font-size: 0.66rem;
+  }
+  .hero:not([data-seasonal="default"]) [data-intro]::before {
+    background-position: 36% center;
+    mask-composite: intersect;
+    mask-image:
+      linear-gradient(180deg, #000b 30%, #0006 60%, #0008),
+      linear-gradient(90deg, #0004, #0009);
+  }
+}
