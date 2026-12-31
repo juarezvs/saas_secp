@@ -307,7 +307,9 @@ const painel = () => (
               id: "s" + i,
               matricula: "AM00" + i,
               usuario: { nome },
-              lotacoes: [],
+              lotacoes: [
+                { unidade: { id: "u" + i, sigla: i ? "OUTRA" : "SETOR" } },
+              ],
             },
           })),
         },
@@ -316,6 +318,7 @@ const painel = () => (
     servidores={[
       { id: "s0", matricula: "AM000", usuario: { nome: "José da Silva" } },
     ]}
+    caminhos={{ u0: "SETOR Seção de compras DIREÇÃO DIR" }}
     chefias={[]}
     unidades={[]}
     podeEditarPortaria
@@ -500,4 +503,35 @@ it("combina data e busca sem cortar a escala e respeita a consulta sem edição"
   ).toContain("02/01/2027");
   expect(screen.queryByText("Modo edição ativo")).toBeNull();
   window.history.replaceState(null, "", "/");
+});
+
+it("encontra subordinados pela unidade superior e limita o lote aos filtrados", () => {
+  window.history.replaceState(null, "", "/recesso-forense/r/convocacoes");
+  render(painel());
+  fireEvent.change(screen.getByLabelText("Pesquisar servidor convocado"), {
+    target: { value: "direcao" },
+  });
+  expect(screen.queryByText("Ana Souza")).toBeNull();
+  fireEvent.click(
+    screen.getByLabelText("Selecionar todos os servidores filtrados"),
+  );
+  const seletor = screen.getByLabelText(/Competência/) as HTMLSelectElement;
+  expect(new FormData(seletor.form!).getAll("servidorId")).toEqual(["s0"]);
+  fireEvent.change(seletor, { target: { value: "1" } });
+  expect(new FormData(seletor.form!).getAll("servidorId")).toEqual([]);
+  fireEvent.change(seletor, { target: { value: "ambas" } });
+  expect(new FormData(seletor.form!).getAll("servidorId")).toEqual(["s0"]);
+});
+it("volta da edição da chefia para a linha correspondente", () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/recesso-forense/r/convocacoes?chefia=s1#chefia-ponto",
+  );
+  render(painel());
+  fireEvent.click(screen.getByText("Ir pra o servidor"));
+  expect(location.hash).toBe("#servidor-s1");
+  expect(document.getElementById("servidor-s1")?.textContent).toContain(
+    "Ana Souza",
+  );
 });

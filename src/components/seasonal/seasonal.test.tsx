@@ -13,6 +13,7 @@ import {
   SeasonalHeaderAnimation,
 } from "./SeasonalHeaderAnimation";
 import { SeasonalDashboardBanner } from "./SeasonalDashboardBanner";
+import { NewYearCountdown } from "./NewYearCountdown";
 import { SeasonalLoginOverlay } from "./SeasonalLoginOverlay";
 
 vi.mock("next/navigation", () => ({
@@ -179,4 +180,23 @@ it("permite homologar a barra pelo ambiente mesmo fora das festas", () => {
   ).not.toBeNull();
   view.rerender(<SeasonalHeaderAnimation theme="default" />);
   expect(view.container.innerHTML).toBe("");
+});
+
+it("sincroniza login e cabeçalho até a meia-noite de Manaus", () => {
+  vi.useFakeTimers();
+  vi.stubEnv("NEXT_PUBLIC_SEASONAL_THEME", "");
+  vi.setSystemTime(new Date("2027-01-01T03:59:58Z"));
+  render(
+    <>
+      <SeasonalLoginOverlay />
+      <NewYearCountdown compact />
+    </>,
+  );
+  expect(screen.getAllByRole("timer").map((el) => el.textContent)).toEqual(
+    Array(2).fill("✦ Ano Novo 202700Horas00Min02Seg"),
+  );
+  act(() => vi.advanceTimersByTime(1000));
+  expect(screen.getAllByText("01")).toHaveLength(2);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(screen.queryByRole("timer")).toBeNull();
 });

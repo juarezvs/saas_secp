@@ -192,3 +192,63 @@ it("impede chefia própria, inativa ou troca com tela desatualizada", async () =
   expect((await troca(id(), 12, false)).sucesso).toBe(false);
   expect(db.convocadoRecesso.updateMany).not.toHaveBeenCalled();
 });
+
+it("confere o lote inteiro e aplica as duas competências em uma única atualização", async () => {
+  const outro = id(),
+    chefe = id();
+  const dias = [
+    { ...anterior, servidorId },
+    {
+      ...anterior,
+      id: id(),
+      servidorId: outro,
+      dataConvocacao: new Date("2027-01-02"),
+    },
+  ];
+  db.convocadoRecesso.findMany.mockResolvedValue(dias);
+  db.recessoForense.findUnique.mockResolvedValue({ ano: 2026, orgaoId: id() });
+  db.servidor.findFirst.mockResolvedValue({ id: chefe });
+  const form = new FormData();
+  form.set("recessoId", id());
+  form.append("servidorId", servidorId);
+  form.append("servidorId", outro);
+  form.set("mes", "ambas");
+  const salvar = () =>
+    alterarChefiaRecessoAction({ sucesso: false, mensagem: null }, form);
+  form.set("chefiaId", outro);
+  expect((await salvar()).mensagem).toMatch(/própria/);
+  form.set("chefiaId", chefe);
+  form.set("versao", "[]");
+  expect((await salvar()).mensagem).toMatch(/mudou/);
+  expect(db.convocadoRecesso.updateMany).not.toHaveBeenCalled();
+  form.set(
+    "versao",
+    JSON.stringify(
+      dias
+        .map(
+          (d) => d.id + ":" + d.atualizadoEm.toISOString() + ":" + d.chefiaId,
+        )
+        .sort(),
+    ),
+  );
+  expect((await salvar()).sucesso).toBe(true);
+  expect(db.convocadoRecesso.updateMany).toHaveBeenCalledTimes(1);
+  expect(db.convocadoRecesso.updateMany.mock.calls[0][0]).toMatchObject({
+    where: {
+      servidorId: { in: [servidorId, outro] },
+      dataConvocacao: {
+        gte: new Date("2026-12-20"),
+        lte: new Date("2027-01-06"),
+      },
+      status: { not: "CANCELADO" },
+      convocacao: { status: "PUBLICADA" },
+    },
+    data: { chefiaId: chefe },
+  });
+  expect(
+    db.auditoriaEvento.create.mock.calls[0][0].data.dadosDepois.anteriores,
+  ).toMatchObject([
+    { servidorId, mes: 12 },
+    { servidorId: outro, mes: 1 },
+  ]);
+});
