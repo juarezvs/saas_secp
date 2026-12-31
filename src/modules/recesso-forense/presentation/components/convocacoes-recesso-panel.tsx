@@ -1,6 +1,6 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useActionState, useEffect, useState, type MouseEvent } from "react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -10,6 +10,8 @@ import {
   UserCog,
   UserPlus,
 } from "lucide-react";
+import { SearchableSelect } from "@/components/ui";
+import { alterarChefiaRecessoAction } from "../../application/actions/recesso-forense.actions";
 import { PortariasSheet } from "./portarias-sheet";
 import { RemoverVinculo } from "./remover-vinculo";
 import { AlterarChefiaRecesso } from "./alterar-chefia-recesso";
@@ -73,7 +75,7 @@ export type ConvocacoesRecessoPanelProps = {
           matricula: string;
           nomeFuncional?: string | null;
           usuario: { nome: string };
-          lotacoes: Array<{ unidade: { sigla: string } }>;
+          lotacoes: Array<{ unidade: { id?: string; sigla: string } }>;
         };
       }>;
     }>;
@@ -81,6 +83,7 @@ export type ConvocacoesRecessoPanelProps = {
   chefias: ServidorOption[];
   servidores: ServidorOption[];
   janela?: string;
+  caminhos?: Record<string, string>;
   unidades: { id: string; sigla: string; nome: string }[];
   podeEditarPortaria: boolean;
   podeGerenciarConvocados: boolean;
@@ -290,6 +293,7 @@ export function ConvocacoesRecessoPanel({
   servidores,
   chefias,
   janela,
+  caminhos = {},
   unidades,
   podeEditarPortaria,
   podeGerenciarConvocados,
@@ -305,6 +309,21 @@ export function ConvocacoesRecessoPanel({
     portariaInicial ||
     filtros.has("lote") ||
     (janela === "servidores" && !alterarChefiaDe && !filtros.has("lista"))
+  );
+  const [marcados, marcar] = useState<string[]>([]);
+  const [competencia, escolher] = useState("12");
+  const [resultado, salvar, pendente] = useActionState(
+    async (
+      _: { sucesso: boolean; mensagem: string | null; chave: string },
+      dados: FormData,
+    ) => {
+      const retorno = await alterarChefiaRecessoAction(
+        { sucesso: false, mensagem: null },
+        dados,
+      );
+      return { ...retorno, chave: marcados.join() + competencia };
+    },
+    { sucesso: false, mensagem: null, chave: "" },
   );
   const [busca, setBusca] = useState("");
   const [dataFiltro, setDataFiltro] = useState("");
@@ -352,17 +371,49 @@ export function ConvocacoesRecessoPanel({
   }
   const resumo = agruparConvocadosPorServidor(todos);
   const termos = normalizar(busca).split(/\s+/);
-  const filtrados = resumo.filter(({ nome, matricula, dias }) => {
-    if (
-      dataFiltro &&
-      !dias.some(
-        (d) => d.dataConvocacao.toISOString().slice(0, 10) === dataFiltro,
+  const filtrados = resumo.filter(
+    ({ nome, matricula, dias, servidorId, unidade }) => {
+      if (
+        dataFiltro &&
+        !dias.some(
+          (d) => d.dataConvocacao.toISOString().slice(0, 10) === dataFiltro,
+        )
       )
-    )
-      return false;
-    const texto = normalizar(nome + " " + matricula);
-    return termos.every((t) => texto.includes(t));
+        return false;
+      const idUnidade =
+        porServidor.get(servidorId)?.[0].servidor.lotacoes[0]?.unidade.id;
+      const texto = normalizar(
+        [nome, matricula, unidade, caminhos[idUnidade ?? ""]].join(" "),
+      );
+      return termos.every((t) => texto.includes(t));
+    },
+  );
+  const selecao = new Set(marcados);
+  const selecionados = filtrados.filter((item) => selecao.has(item.servidorId));
+  const lote = selecionados.flatMap((item) => {
+    const dias = porServidor
+      .get(item.servidorId)!
+      .filter(
+        (d) =>
+          competencia === "ambas" ||
+          String(d.dataConvocacao.getUTCMonth() + 1) === competencia,
+      );
+    return dias.length ? [{ ...item, dias }] : [];
   });
+  const versaoLote = JSON.stringify(
+    lote
+      .flatMap((item) =>
+        item.dias.map(
+          (d) =>
+            d.id +
+            ":" +
+            d.atualizadoEm.toISOString() +
+            ":" +
+            (d.chefiaId ?? d.portaria.chefiaResponsavelId ?? ""),
+        ),
+      )
+      .sort(),
+  );
   const diasServidor = edicao.servidorId
     ? (porServidor.get(edicao.servidorId) ?? [])
     : [];
@@ -472,6 +523,21 @@ export function ConvocacoesRecessoPanel({
           </div>
           <Link
             prefetch={false}
+            className="mr-5 inline-flex items-center gap-2 rounded-lg bg-blue-900 px-3 py-2 text-sm font-semibold text-white"
+            href={caminho + "#servidor-" + alterarChefiaDe}
+            onClick={() => {
+              if (
+                !filtrados.some((item) => item.servidorId === alterarChefiaDe)
+              ) {
+                setBusca("");
+                setDataFiltro("");
+              }
+            }}
+          >
+            Ir pra o servidor
+          </Link>
+          <Link
+            prefetch={false}
             className="inline-flex items-center gap-2 text-sm underline"
             href={`/recesso-forense/${recesso.id}/convocacoes`}
           >
@@ -562,9 +628,12 @@ export function ConvocacoesRecessoPanel({
               <input
                 type="search"
                 value={busca}
-                onChange={(e) => setBusca(e.target.value)}
+                onChange={(e) => {
+                  marcar([]);
+                  setBusca(e.target.value);
+                }}
                 aria-label="Pesquisar servidor convocado"
-                placeholder="Buscar por nome ou matrícula"
+                placeholder="Nome, matrícula ou unidade"
                 className="h-10 w-full min-w-0 border-0 bg-transparent text-sm outline-none"
               />
             </label>
@@ -575,7 +644,10 @@ export function ConvocacoesRecessoPanel({
                 value={dataFiltro}
                 min={recesso.dataInicio.toISOString().slice(0, 10)}
                 max={recesso.dataFim.toISOString().slice(0, 10)}
-                onChange={(e) => setDataFiltro(e.target.value)}
+                onChange={(e) => {
+                  marcar([]);
+                  setDataFiltro(e.target.value);
+                }}
                 className="h-10 min-w-0 bg-transparent text-sm font-normal outline-none"
               />
             </label>
@@ -584,6 +656,7 @@ export function ConvocacoesRecessoPanel({
                 <button
                   type="button"
                   onClick={() => {
+                    marcar([]);
                     setBusca("");
                     setDataFiltro("");
                   }}
@@ -608,10 +681,124 @@ export function ConvocacoesRecessoPanel({
               )}
             </div>
           </div>
+          {podeEditarPortaria && selecionados.length > 0 && (
+            <form
+              id="chefia-em-lote"
+              action={salvar}
+              className="scroll-mt-40 space-y-3 border-t bg-[var(--muted)] p-4 text-sm"
+            >
+              <input type="hidden" name="recessoId" value={recesso.id} />
+              <input type="hidden" name="versao" value={versaoLote} />
+              {lote.map((item) => (
+                <input
+                  key={item.servidorId}
+                  type="hidden"
+                  name="servidorId"
+                  value={item.servidorId}
+                />
+              ))}
+              <div className="flex flex-wrap items-center gap-3">
+                <strong>
+                  Alterar chefia em lote · {selecionados.length} na seleção
+                </strong>
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => marcar([])}
+                >
+                  Limpar seleção
+                </button>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="grid gap-1">
+                  Competência
+                  <select
+                    name="mes"
+                    value={competencia}
+                    onChange={(e) => escolher(e.target.value)}
+                    className="h-10 rounded-lg border bg-[var(--card)] px-2"
+                  >
+                    <option value="12">Dezembro de {recesso.ano}</option>
+                    <option value="1">Janeiro de {recesso.ano + 1}</option>
+                    <option value="ambas">Dezembro e janeiro</option>
+                  </select>
+                </label>
+                <div className="grid w-full max-w-sm gap-1">
+                  <label htmlFor="chefia-lote">Nova chefia</label>
+                  <SearchableSelect
+                    id="chefia-lote"
+                    name="chefiaId"
+                    required
+                    key={marcados.join() + competencia}
+                    options={chefias
+                      .filter((s) => !selecao.has(s.id))
+                      .map((s) => ({
+                        value: s.id,
+                        label: nomeServidor(s) + " · " + s.matricula,
+                      }))}
+                    placeholder="Selecionar servidor ativo"
+                    searchPlaceholder="Nome ou matrícula"
+                  />
+                </div>
+                <button
+                  disabled={pendente || !lote.length}
+                  className="rounded-lg bg-blue-900 px-4 py-2 font-semibold text-white disabled:opacity-50"
+                >
+                  {pendente
+                    ? "Salvando…"
+                    : "Aplicar a " +
+                      lote.length +
+                      (lote.length === 1 ? " servidor" : " servidores")}
+                </button>
+              </div>
+              <p className="text-xs">
+                A troca vale para todas as portarias da competência, mesmo com
+                filtro de data. Homologações concluídas são preservadas.
+              </p>
+              {lote.length !== selecionados.length && (
+                <p role="status">
+                  Sem convocação no período, ficam de fora{" "}
+                  {selecionados
+                    .filter(
+                      (s) => !lote.some((l) => l.servidorId === s.servidorId),
+                    )
+                    .map((s) => s.nome)
+                    .join(", ")}
+                  .
+                </p>
+              )}
+              {resultado.chave === marcados.join() + competencia &&
+                resultado.mensagem && (
+                  <p role="status" className="font-semibold">
+                    {resultado.mensagem}
+                  </p>
+                )}
+            </form>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[960px] text-left text-xs [&_td]:p-3 [&_th]:p-3">
               <thead className="bg-[var(--muted)] text-[11px] uppercase">
                 <tr>
+                  {podeEditarPortaria && (
+                    <th>
+                      <input
+                        type="checkbox"
+                        aria-label="Selecionar todos os servidores filtrados"
+                        disabled={!filtrados.length || pendente}
+                        checked={
+                          !!filtrados.length &&
+                          selecionados.length === filtrados.length
+                        }
+                        onChange={(e) =>
+                          marcar(
+                            e.target.checked
+                              ? filtrados.map((i) => i.servidorId)
+                              : [],
+                          )
+                        }
+                      />
+                    </th>
+                  )}
                   {[
                     "Servidor",
                     "Unidade",
@@ -639,8 +826,41 @@ export function ConvocacoesRecessoPanel({
                   return (
                     <tr
                       key={item.servidorId}
-                      className="border-t hover:bg-[var(--muted)]"
+                      id={"servidor-" + item.servidorId}
+                      className="scroll-mt-40 border-t hover:bg-[var(--muted)] target:bg-amber-100 dark:target:bg-blue-950"
                     >
+                      {podeEditarPortaria && (
+                        <td>
+                          <input
+                            type="checkbox"
+                            disabled={pendente}
+                            checked={selecao.has(item.servidorId)}
+                            aria-label={"Selecionar " + item.nome}
+                            onChange={(e) =>
+                              marcar(
+                                e.target.checked
+                                  ? [...marcados, item.servidorId]
+                                  : marcados.filter(
+                                      (id) => id !== item.servidorId,
+                                    ),
+                              )
+                            }
+                          />
+                          {selecao.has(item.servidorId) && (
+                            <button
+                              type="button"
+                              className="block text-xs underline"
+                              onClick={() =>
+                                document
+                                  .getElementById("chefia-em-lote")
+                                  ?.scrollIntoView({ block: "start" })
+                              }
+                            >
+                              Lote
+                            </button>
+                          )}
+                        </td>
+                      )}
                       <td>
                         <strong className="block">{item.nome}</strong>
                         {item.matricula}

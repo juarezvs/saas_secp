@@ -15,6 +15,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { AccessibilityToolbar } from "@/components/accessibility/accessibility-toolbar";
+import { NewYearCountdown } from "@/components/seasonal/NewYearCountdown";
 import { SeasonalHeader } from "@/components/seasonal/SeasonalHeaderAnimation";
 import { SecpLogo } from "@/components/brand/secp-logo";
 import type { PerfilNavegacao } from "@/components/layout/sidebar";
@@ -295,6 +296,7 @@ export function Header({
         </div>
 
         <div className="contents 2xl:flex 2xl:min-w-0 2xl:flex-1 2xl:items-center 2xl:justify-end 2xl:gap-2 2xl:px-6 2xl:py-2">
+          <Suspense fallback={null}><NewYearCountdown compact /></Suspense>
           {unidadeAtual && (
             <div className="mr-auto hidden min-w-0 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 py-2 text-sm shadow-sm backdrop-blur 2xl:flex">
               <Building2

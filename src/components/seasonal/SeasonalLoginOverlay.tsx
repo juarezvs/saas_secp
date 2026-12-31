@@ -1,5 +1,6 @@
 "use client";
 
+import { NewYearCountdown } from "./NewYearCountdown";
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
 import { SecpLogo } from "@/components/brand/secp-logo";
@@ -18,15 +19,22 @@ export function SeasonalLoginOverlay({ initialDay }: { initialDay?: string }) {
       <div className={styles.snow} aria-hidden="true">
         <SeasonalSnow />
       </div>
-      <Link href="/" className={styles.brand} aria-label="SECP · Apresentação">
-        <SecpLogo
-          variant="mark"
-          className="size-[1.8em] rounded-[0.32em] bg-white p-[0.18em] shadow-lg"
-        />
-        <span>
-          SECP<small>Sistema Eletrônico de Controle de Ponto</small>
-        </span>
-      </Link>
+      <div className={styles.brandRow}>
+        <Link
+          href="/"
+          className={styles.brand}
+          aria-label="SECP · Apresentação"
+        >
+          <SecpLogo
+            variant="mark"
+            className="size-[1.8em] rounded-[0.32em] bg-white p-[0.18em] shadow-lg"
+          />
+          <span>
+            SECP<small>Sistema Eletrônico de Controle de Ponto</small>
+          </span>
+        </Link>
+        {theme === "ano-novo" && <NewYearCountdown />}
+      </div>
       <div className={styles.intro}>
         <h1>
           Frequência

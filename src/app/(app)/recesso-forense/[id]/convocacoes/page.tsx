@@ -83,9 +83,7 @@ export default async function RecessoConvocacoesPage({
   ];
   const orgaos = recesso.orgaoId ? [recesso.orgaoId] : orgaoIdsPermitidos;
   const [unidades, servidores, chefias, pontos] = await Promise.all([
-    podeGerenciarPortarias
-      ? listarUnidadesParaRecesso({ orgaoIdsPermitidos: orgaos })
-      : [],
+    listarUnidadesParaRecesso({ orgaoIdsPermitidos: orgaos }),
     listarServidoresParaRecesso({
       servidorIdsPermitidos: escopoRecesso.servidorIdsPermitidos,
       orgaoIdsPermitidos: orgaos,
@@ -124,6 +122,22 @@ export default async function RecessoConvocacoesPage({
       minutosDoEspelho(p),
     ]),
   );
+  const porId = new Map(unidades.map((u) => [u.id, u]));
+  const caminhos: Record<string, string> = {};
+  for (const portaria of recesso.convocacoes)
+    for (const { servidor } of portaria.convocados) {
+      const id = servidor.lotacoes[0]?.unidade.id;
+      if (!id || caminhos[id]) continue;
+      const visitadas = new Set<string>();
+      const partes: string[] = [];
+      let unidade = porId.get(id);
+      while (unidade && !visitadas.has(unidade.id)) {
+        visitadas.add(unidade.id);
+        partes.push(unidade.sigla, unidade.nome);
+        unidade = porId.get(unidade.unidadePaiId ?? "");
+      }
+      caminhos[id] = partes.join(" ");
+    }
   const convocacoes = recesso.convocacoes.map((p) => ({
     ...p,
     convocados: p.convocados.map((d) => ({
@@ -142,7 +156,8 @@ export default async function RecessoConvocacoesPage({
       )}
       <ConvocacoesRecessoPanel
         janela={filtros.janela}
-        unidades={unidades}
+        unidades={podeGerenciarPortarias ? unidades : []}
+        caminhos={caminhos}
         recesso={{ ...recesso, convocacoes }}
         servidores={servidores}
         chefias={chefias}

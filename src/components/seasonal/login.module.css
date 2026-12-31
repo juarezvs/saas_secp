@@ -54,6 +54,16 @@
   opacity: 0.65;
   z-index: -1;
 }
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: min(2vw, 2rem);
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+@media (max-width: 47.5rem) {
+  .brandRow { align-self: center; }
+}
 .brand {
   display: flex;
   align-items: center;

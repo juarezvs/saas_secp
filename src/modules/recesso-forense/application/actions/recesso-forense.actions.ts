@@ -921,20 +921,26 @@ export async function alterarChefiaRecessoAction(
   const dados = z
     .object({
       recessoId: z.string().uuid(),
-      servidorId: z.string().uuid(),
+      servidorIds: z.array(z.string().uuid()).nonempty(),
       chefiaId: z.string().uuid(),
-      mes: z.coerce
-        .number()
-        .int()
-        .refine((m) => m === 1 || m === 12),
+      mes: z.enum(["1", "12", "ambas"]),
     })
-    .safeParse(Object.fromEntries(formData));
+    .safeParse({
+      ...Object.fromEntries(formData),
+      servidorIds: formData.getAll("servidorId"),
+    });
   if (!dados.success)
-    return estadoErro("Selecione um servidor ativo para a chefia.");
-  const { recessoId, servidorId, chefiaId, mes } = dados.data;
-  if (chefiaId === servidorId)
+    return estadoErro(
+      "Selecione os convocados, a competência e uma chefia ativa.",
+    );
+  const { recessoId, chefiaId, mes } = dados.data;
+  const ids = [...new Set(dados.data.servidorIds)];
+  if (ids.includes(chefiaId))
     return estadoErro("O servidor não pode homologar a própria frequência.");
-  await exigirServidorNoEscopoRecesso(permissao, servidorId);
+  const { servidorIdsPermitidos } =
+    await resolverEscopoServidoresRecesso(permissao);
+  if (ids.some((id) => !servidorEstaNoEscopoRecesso(id, servidorIdsPermitidos)))
+    redirect("/acesso-negado?permissao=recesso%3Aescopo");
   const escopo = await obterEscopoOrgaoDaSessao();
   const resultado = await prisma
     .$transaction(
@@ -955,15 +961,23 @@ export async function alterarChefiaRecessoAction(
         if (!chefe) return estadoErro("Selecione uma chefia ativa.");
         const where = {
           ...ativos,
-          servidorId,
+          servidorId: ids.length === 1 ? ids[0] : { in: ids },
           recessoId,
-          dataConvocacao: periodo(recesso.ano + Number(mes === 1), mes),
+          dataConvocacao:
+            mes === "ambas"
+              ? {
+                  gte: periodo(recesso.ano, 12).gte,
+                  lte: periodo(recesso.ano + 1, 1).lte,
+                }
+              : periodo(recesso.ano + Number(mes === "1"), Number(mes)),
         };
         const dias = await tx.convocadoRecesso.findMany({
           where,
           select: {
             id: true,
             atualizadoEm: true,
+            servidorId: true,
+            dataConvocacao: true,
             chefiaId: true,
             convocacao: { select: { chefiaResponsavelId: true } },
           },
@@ -980,6 +994,7 @@ export async function alterarChefiaRecessoAction(
           .sort();
         if (
           !dias.length ||
+          new Set(dias.map((d) => d.servidorId)).size !== ids.length ||
           JSON.stringify(versao) !== texto(formData, "versao")
         )
           return estadoErro(
@@ -993,18 +1008,25 @@ export async function alterarChefiaRecessoAction(
           recessoId,
           "CHEFIA_PONTO_RECESSO_ALTERADA",
           {
-            servidorId,
-            mes,
+            ...(ids.length === 1
+              ? { servidorId: ids[0] }
+              : { servidorIds: ids }),
+            mes: mes === "ambas" ? mes : Number(mes),
             chefiaId,
             anteriores: dias.map((d) => ({
               id: d.id,
+              servidorId: d.servidorId,
+              mes: d.dataConvocacao.getUTCMonth() + 1,
               chefiaId: d.chefiaId ?? d.convocacao.chefiaResponsavelId,
             })),
           },
         );
         return {
           sucesso: true,
-          mensagem: "Chefia atualizada em todas as portarias da competência.",
+          mensagem:
+            ids.length === 1
+              ? "Chefia atualizada nas portarias selecionadas."
+              : "Chefia atualizada para " + ids.length + " servidores.",
         };
       },
       { isolationLevel: "Serializable" },

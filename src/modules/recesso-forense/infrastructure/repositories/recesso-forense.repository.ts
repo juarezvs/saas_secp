@@ -193,7 +193,7 @@ export async function carregarEditorRecesso(id:string, params:EscopoServidoresRe
           convocados:{where:{...filtro,status:{not:"CANCELADO"}},orderBy:{dataConvocacao:"asc"},
             select:{id:true, atualizadoEm:true, escolha:true, status:true, minutosPrevistos:true, minutosTrabalhados:true,
               chefiaId:true, dataConvocacao:true, servidor:{select:{...pessoaEscala,
-                lotacoes:{where:{status:"ATIVO"},take:1,orderBy:{dataInicio:"desc"},select:{unidade:{select:{sigla:true}}}}
+                lotacoes:{where:{status:"ATIVO"},take:1,orderBy:{dataInicio:"desc"},select:{unidade:{select:{id:true,sigla:true}}}}
               }}
             }
           }
@@ -215,7 +215,7 @@ export async function listarUnidadesParaRecesso(
         ? { orgaoId: { in: params.orgaoIdsPermitidos } }
         : {}),
     },
-    select:{id:true,sigla:true,nome:true},
+    select:{id:true,sigla:true,nome:true,unidadePaiId:true},
     orderBy: [{ sigla: "asc" }],
   });
 }
