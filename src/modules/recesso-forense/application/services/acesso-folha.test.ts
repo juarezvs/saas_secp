@@ -22,6 +22,7 @@ vi.mock("@/modules/auth/application/services/escopo-orgao.service", () => ({
 vi.mock("./base-folha", () => ({ preencherBasesFolha: ctx.base }));
 vi.mock("@/shared/infrastructure/database/prisma", () => ({
   prisma: {
+    eventoSepag: { findMany: async () => [] },
     recessoForense: { findFirst: ctx.recesso },
     regulamentacaoPontoOrgao: {
       findUnique: async () => ({ percentualCreditoRecesso: 100 }),

@@ -120,6 +120,7 @@ function Editor({
   const data = d?.data ?? null;
   const previa = m.revisao === "PREVIA";
   const original = m.conflitoBase ? m.base : (m.ajustes?.original ?? m.base);
+  const fonteDoDia = (data && original?.porDia?.[data]) || original;
   const excecao = data && !m.conflitoBase ? m.ajustes?.dias[data] : undefined;
   const padrao = original ? parcelas(original) : [];
   const mensal = m.conflitoBase ? padrao : (m.ajustes?.mensal ?? padrao);
@@ -127,9 +128,9 @@ function Editor({
     data && original ? valoresVigentes(original, mensal, data) : mensal;
   const atuais = excecao?.valores ?? vigentes;
   function linhas(v: Valores) {
-    if (!original) return [];
+    if (!fonteDoDia) return [];
     return v.map((n, i) => {
-      const r = rubrica(original, n, i) ?? original.rubricas[i];
+      const r = rubrica(fonteDoDia, n, i) ?? fonteDoDia.rubricas[i];
       return {
         codigo: String(r.codigo),
         descricao: r.descricao,
@@ -181,7 +182,7 @@ function Editor({
           data,
           valores: valores.map(({ codigo, descricao, valor }, i) => {
             if (valor === null) return null;
-            const fonte = original?.rubricas[i];
+            const fonte = fonteDoDia?.rubricas[i];
             const n = centavos(valor);
             if (
               fonte &&
@@ -422,7 +423,7 @@ function Editor({
                 )}
               </div>
               {exibidas.map(({ codigo, descricao, valor }, i) => {
-                const fonte = original.rubricas[i];
+                const fonte = fonteDoDia?.rubricas[i];
                 const id = codigo || String(i + 1);
                 const excluida = valor === null;
                 return (

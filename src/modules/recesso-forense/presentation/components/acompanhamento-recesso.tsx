@@ -1,3 +1,4 @@
+import { rubricasConferidas } from "../../application/services/rubricas-conferidas";
 import { DevolverPeriodoSepag } from "./devolver-periodo-sepag";
 import Link from "next/link";
 import { AcompanhamentoSepag } from "./acompanhamento-sepag";
@@ -183,7 +184,8 @@ export async function AcompanhamentoRecesso({
   });
   const grupos = new Map<string, typeof dias>();
   for (const dia of dias) {
-    const key = dia.servidorId + dia.dataConvocacao.getUTCMonth();
+    const key =
+      dia.servidorId + ":" + dia.dataConvocacao.toISOString().slice(0, 7);
     const grupo = grupos.get(key) ?? [];
     grupo.push(dia);
     grupos.set(key, grupo);
@@ -201,7 +203,15 @@ export async function AcompanhamentoRecesso({
       (p.permissoes.includes("recesso:relatorio:global") &&
         !p.permissoes.includes("recesso:relatorio:seccional")));
   const orgaoId = recesso.orgaoId;
-  const bases = homologar ? null : basesPrevisao(orgaoId, grupos, true);
+  const bases = homologar
+    ? null
+    : rubricasConferidas(
+        prisma,
+        orgaoId,
+        id,
+        dias,
+        basesPrevisao(orgaoId, grupos, true),
+      );
   const [pontos, fechamentos] = await Promise.all([
     prisma.apuracaoDiaria.findMany({
       where: {
@@ -458,7 +468,7 @@ export async function AcompanhamentoRecesso({
         linhas.push(
           <article
             key={key}
-            id={"periodo-" + key}
+            id={"periodo-" + servidor.id + dataConvocacao.getUTCMonth()}
             className="scroll-mt-20 space-y-4 rounded-xl border bg-[var(--card)] p-5 shadow-sm"
           >
             <h2 className="font-bold text-lg">

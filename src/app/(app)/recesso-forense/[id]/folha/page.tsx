@@ -1,3 +1,4 @@
+import { rubricasConferidas } from "@/modules/recesso-forense/application/services/rubricas-conferidas";
 import { notFound } from "next/navigation";
 import { exigirUmaDasPermissoesOuRedirecionar } from "@/modules/auth/application/services/permissao.service";
 import { obterEscopoOrgaoDaSessao } from "@/modules/auth/application/services/escopo-orgao.service";
@@ -145,7 +146,19 @@ export default async function Page({
   const bases =
     financeiro &&
     pessoas.some((p) => p.dias.some((d) => d.escolha === "PECUNIA"))
-      ? preencherBasesFolha(orgaoId, pessoas)
+      ? rubricasConferidas(
+          prisma,
+          orgaoId,
+          id,
+          dias.filter(
+            (d) =>
+              gestor ||
+              fluxos.get(
+                d.servidorId + "/" + (d.dataConvocacao.getUTCMonth() + 1),
+              ) === "ACEITO_SECAD",
+          ),
+          preencherBasesFolha(orgaoId, pessoas),
+        )
       : undefined;
   return (
     <main className="space-y-4">

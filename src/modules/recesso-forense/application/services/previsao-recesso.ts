@@ -82,7 +82,7 @@ export async function basesPrevisao(
       };
     }[]
   >,
-  previa = false,
+  usarCacheOrdinaria = false,
 ) {
   const meses = new Map<string, Map<string, string>>();
   const bases = new Map<string, BaseAcompanhamento | null>();
@@ -102,17 +102,15 @@ export async function basesPrevisao(
           // Só a parte ordinária pode vir do cache. Consultar sempre a função
           // vigente por matrícula, inclusive ao atualizar uma prévia já aberta.
           const [linhas, funcoes, padroes] = await Promise.all([
-            consultarLote(orgaoId, competencia, lote, previa),
+            consultarLote(orgaoId, competencia, lote, usarCacheOrdinaria),
             funcoesHorasExtrasSarh(orgaoId, competencia, lote),
-            previa
-              ? padroesHorasExtrasSarh(orgaoId, competencia, lote).catch(() => {
-                  console.warn(
-                    "Padrões funcionais indisponíveis no SARH",
-                    competencia,
-                  );
-                  return [];
-                })
-              : [],
+            padroesHorasExtrasSarh(orgaoId, competencia, lote).catch(() => {
+              console.warn(
+                "Padrões funcionais indisponíveis no SARH",
+                competencia,
+              );
+              return [];
+            }),
           ]);
           const porMatricula = new Map<string, FuncaoSarh[]>();
           for (const f of funcoes) {
@@ -156,34 +154,34 @@ export async function basesPrevisao(
             base.rubricas.push(parcela);
             base.centavos += parcela.centavos;
           }
-          if (previa) {
-            const historicos = new Map<string, PadraoSarh[]>();
-            for (const p of padroes) {
-              const mat = p.matricula.trim().toUpperCase();
-              const registros = historicos.get(mat) ?? [];
-              registros.push(p);
-              historicos.set(mat, registros);
-            }
-            for (const mat of lote) {
-              const key = pessoas.get(mat)!;
-              const base = bases.get(key);
-              if (!base) continue;
-              const dias = grupos.get(key)!;
-              const pecunia = dias.filter((d) => d.escolha === "PECUNIA");
-              const datas = (pecunia.length ? pecunia : dias).map((d) =>
-                d.dataConvocacao.toISOString().slice(0, 10),
-              );
-              const ajustada = aplicarPadrao(
-                base,
-                datas,
-                historicos.get(mat) ?? [],
-              );
-              if (ajustada) bases.set(key, ajustada);
-              else bases.delete(key);
-            }
+          // A vigência funcional é obrigatória também na folha e na exportação.
+          const historicos = new Map<string, PadraoSarh[]>();
+          for (const p of padroes) {
+            const mat = p.matricula.trim().toUpperCase();
+            const registros = historicos.get(mat) ?? [];
+            registros.push(p);
+            historicos.set(mat, registros);
+          }
+          for (const mat of lote) {
+            const key = pessoas.get(mat)!;
+            const base = bases.get(key);
+            if (!base) continue;
+            const dias = grupos.get(key)!;
+            const pecunia = dias.filter((d) => d.escolha === "PECUNIA");
+            const datas = (pecunia.length ? pecunia : dias).map((d) =>
+              d.dataConvocacao.toISOString().slice(0, 10),
+            );
+            const ajustada = aplicarPadrao(
+              base,
+              datas,
+              historicos.get(mat) ?? [],
+            );
+            if (ajustada) bases.set(key, ajustada);
+            else bases.delete(key);
           }
         } catch {
-          // Um lote indisponível não deve impedir a consulta dos pontos.
+          // Não enviar à folha uma base parcial se a composição falhar.
+          for (const mat of lote) bases.delete(pessoas.get(mat)!);
           console.warn("SARH indisponível para a base 114050", competencia);
         }
       }

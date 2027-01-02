@@ -30,6 +30,7 @@ const consulta = vi.hoisted(() => vi.fn());
 const pontos = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 vi.mock("@/shared/infrastructure/database/prisma", () => ({
   prisma: {
+    eventoSepag: { findMany: async () => [] },
     servidor: { findUnique: async () => ({ id: "eu", ativo: true }) },
     recessoForense: {
       findUnique: async () => ({

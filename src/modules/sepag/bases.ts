@@ -73,7 +73,7 @@ export function baseDia(m: Memoria, data: string) {
 }
 const iguais = (a: Valores, b: Valores) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
-function conferirFonte(a: BaseFolha, b: BaseFolha | null): boolean {
+export function conferirFonte(a: BaseFolha, b: BaseFolha | null): boolean {
   return (
     !!b &&
     a.competencia === b.competencia &&
@@ -92,6 +92,33 @@ function conferirFonte(a: BaseFolha, b: BaseFolha | null): boolean {
       );
     })
   );
+}
+
+export function ordenarRubricas(base: BaseFolha) {
+  for (const b of [base, ...Object.values(base.porDia ?? {})]) {
+    b.rubricas.sort(
+      (a, b) =>
+        a.codigo - b.codigo ||
+        a.centavos - b.centavos ||
+        a.descricao.localeCompare(b.descricao),
+    );
+  }
+  return base;
+}
+
+export function comporRubricas(
+  fonte: BaseFolha,
+  valores: Valores,
+  fixo?: number | null,
+): BaseFolha {
+  const rubricas =
+    fixo != null ? [] : valores.flatMap((v, i) => rubrica(fonte, v, i) ?? []);
+  return {
+    competencia: fonte.competencia,
+    descricao: fonte.descricao,
+    centavos: fixo ?? somar(valores),
+    rubricas,
+  };
 }
 
 export function aplicarBases(m: Memoria, ajustes?: Ajustes): Memoria {
@@ -115,8 +142,7 @@ export function aplicarBases(m: Memoria, ajustes?: Ajustes): Memoria {
     ativos && fonte
       ? {
           ...fonte,
-          centavos: somar(ativos.mensal),
-          rubricas: ativos.mensal.flatMap((v, i) => rubrica(fonte, v, i) ?? []),
+          ...comporRubricas(fonte, ativos.mensal),
         }
       : fonte;
   const bases = Object.fromEntries(

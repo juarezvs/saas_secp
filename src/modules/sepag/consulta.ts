@@ -1,6 +1,6 @@
 import { regraFinanceiraRecesso } from "@/modules/recesso-forense/application/services/regra-financeira-recesso";
 import { createHash } from "node:crypto";
-import { aplicarBases } from "./bases";
+import { aplicarBases, ordenarRubricas } from "./bases";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { exigirPermissaoOuRedirecionar } from "@/modules/auth/application/services/permissao.service";
@@ -252,13 +252,7 @@ async function lerFolha(
       const competencia = p.dias[0].data.slice(0, 7);
       const h = hs.get(p.id + ":" + Number(competencia.slice(5)));
       const base = bases.get(id) ?? null;
-      for (const b of [base, ...Object.values(base?.porDia ?? {})])
-        b?.rubricas.sort(
-          (a, b) =>
-            a.codigo - b.codigo ||
-            a.centavos - b.centavos ||
-            a.descricao.localeCompare(b.descricao),
-        );
+      if (base) ordenarRubricas(base);
       const calculo = folhaServidor({ ...p, base }, percentual, false);
       if (previa) {
         // Nunca enviar consolidados financeiros ou projetar horas sem marcação.

@@ -64,44 +64,51 @@ export function RubricasConsideradas({
             <p className="mb-3 text-sm text-muted-foreground">
               {base.descricao}
             </p>
-            <table className="w-full text-left text-sm">
-              <thead className="bg-muted">
-                <tr>
-                  <th scope="col" className="p-2">
-                    Código
-                  </th>
-                  <th scope="col" className="py-2">
-                    Rubrica
-                  </th>
-                  <th scope="col" className="p-2 text-right">
-                    Valor
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {base.rubricas.map((r, i) => (
-                  <tr key={r.codigo + "-" + i} className="border-b">
-                    <td className="p-2 tabular-nums">{r.codigo}</td>
-                    <td className="py-2 [overflow-wrap:anywhere]">
-                      {r.descricao}
-                    </td>
+            {base.rubricas.length === 0 ? (
+              <p className="rounded-lg bg-muted p-3 font-semibold">
+                Base de cálculo informada diretamente pela SEPAG ·{" "}
+                {moeda(base.centavos)}
+              </p>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead className="bg-muted">
+                  <tr>
+                    <th scope="col" className="p-2">
+                      Código
+                    </th>
+                    <th scope="col" className="py-2">
+                      Rubrica
+                    </th>
+                    <th scope="col" className="p-2 text-right">
+                      Valor
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {base.rubricas.map((r, i) => (
+                    <tr key={r.codigo + "-" + i} className="border-b">
+                      <td className="p-2 tabular-nums">{r.codigo}</td>
+                      <td className="py-2 [overflow-wrap:anywhere]">
+                        {r.descricao}
+                      </td>
+                      <td className="p-2 text-right tabular-nums">
+                        {moeda(r.centavos)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-muted font-semibold">
+                  <tr>
+                    <th scope="row" colSpan={2} className="p-2">
+                      Base de cálculo
+                    </th>
                     <td className="p-2 text-right tabular-nums">
-                      {moeda(r.centavos)}
+                      {moeda(base.centavos)}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot className="bg-muted font-semibold">
-                <tr>
-                  <th scope="row" colSpan={2} className="p-2">
-                    Base de cálculo
-                  </th>
-                  <td className="p-2 text-right tabular-nums">
-                    {moeda(base.centavos)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                </tfoot>
+              </table>
+            )}
             <p className="mt-3 text-xs text-muted-foreground">
               A pecúnia prevista depende das horas computadas, do divisor e do
               adicional do recesso.
@@ -111,7 +118,7 @@ export function RubricasConsideradas({
           <p className="rounded-md bg-muted p-3 text-sm" role="status">
             {base === null
               ? "Nenhuma rubrica da base foi encontrada na folha ordinária desta competência. A folha pode ainda não estar disponível."
-              : "Não foi possível consultar a base completa no SARH. Verifique o padrão funcional, a função vigente, a modalidade e a tabela mensal antes de calcular."}
+              : "Não foi possível consultar ou validar a base de cálculo. Confira o padrão funcional, a função vigente, a tabela mensal do SARH e os ajustes da SEPAG."}
           </p>
         )}
       </Modal>

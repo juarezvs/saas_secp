@@ -1,5 +1,6 @@
 "use client";
 import { folgasConvertidas } from "../../application/services/limite-pecunia";
+import { RubricasConsideradas } from "./rubricas-consideradas";
 import { Download } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
 import {
@@ -490,20 +491,36 @@ export function FolhaRecesso({
                             ({ competencia, base, hora, horaRecesso }) =>
                               base ? (
                                 <div key={competencia} className="my-3">
-                                  <p>
-                                    SARH · {base.competencia} · {base.descricao}{" "}
-                                    · Base {moeda(base.centavos)} · Hora normal{" "}
-                                    {moeda(hora)} · Hora do recesso{" "}
-                                    {moeda(horaRecesso)}
-                                  </p>
-                                  <ul>
-                                    {base.rubricas.map((r, i) => (
-                                      <li key={i}>
-                                        {r.codigo} · {r.descricao} ·{" "}
-                                        {moeda(r.centavos)}
-                                      </li>
-                                    ))}
-                                  </ul>
+                                  {base.porDia ? (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span>
+                                        {competencia} · Base variável por dia
+                                      </span>
+                                      <RubricasConsideradas
+                                        servidor={l.nome}
+                                        periodo={competencia}
+                                        base={base}
+                                      />
+                                    </div>
+                                  ) : (
+                                    <>
+                                      <p>
+                                        SARH · {base.competencia} ·{" "}
+                                        {base.descricao} · Base{" "}
+                                        {moeda(base.centavos)} · Hora normal{" "}
+                                        {moeda(hora)} · Hora do recesso{" "}
+                                        {moeda(horaRecesso)}
+                                      </p>
+                                      <ul>
+                                        {base.rubricas.map((r, i) => (
+                                          <li key={i}>
+                                            {r.codigo} · {r.descricao} ·{" "}
+                                            {moeda(r.centavos)}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </>
+                                  )}
                                 </div>
                               ) : (
                                 <p key={competencia}>
