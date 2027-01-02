@@ -76,7 +76,9 @@ export function BotaoFolha({
   const total = moeda(bruto);
   const impedimento = !ir
     ? ""
-    : !previa && grupo.length > 0 && codigo !== rubrica(competencia, pagamento)
+    : !previa &&
+        grupo.length > 0 &&
+        grupo.some((l) => l.folha?.rubrica !== rubrica(competencia, pagamento))
       ? "O exercício de pagamento difere do lote confirmado. Confira a folha de destino."
       : rra && !tabelaRra(pagamento)
         ? "Sem tabela de IRRF para o pagamento."
@@ -216,6 +218,11 @@ export function BotaoFolha({
                 )}
                 {grupo.length > 0 && (
                   <div className="rounded-lg bg-blue-50 p-3 text-blue-950">
+                    {!previa && grupo[0]?.folha?.descricao && (
+                      <p className="mb-2 font-semibold">
+                        Folha {folhaSarh(chave)} · {grupo[0].folha.descricao}
+                      </p>
+                    )}
                     <label className="block font-semibold">
                       Quando será o pagamento?
                       <input

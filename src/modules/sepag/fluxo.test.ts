@@ -248,6 +248,8 @@ it.skipIf(
       await executarSepag({ ...dados, itens: [await linha()] }),
     ).toHaveProperty("ok");
     const folha = {
+      descricao: "Recesso",
+      pagamento: "2026-01",
       chave: "2026-01-15",
       rubrica: 161094,
       processo: "",

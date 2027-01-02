@@ -72,17 +72,17 @@ export async function padroesHorasExtrasSarh(
   }
 }
 
-export async function listarFolhasRecessoSarh(orgaoId: string, competencia: string) {
+export async function listarFolhasRecessoSarh(orgaoId: string, competencia: string, chave?: string) {
   const { connection } = await conectar(orgaoId);
   try {
     return await executar<{ chave: string; descricao: string }>(
       connection,
       `select to_char(chave_folha,'YYYY-MM-DD') as "chave", trim(descricao) as "descricao"
          from spddba01.admfpt50
-        where chave_folha >= to_date(:competencia,'YYYY-MM')
-          and tipo_folha='S' and upper(descricao) like '%RECESSO%'
+        where ${chave ? "chave_folha=to_date(:chave,'YYYY-MM-DD')" :
+          "chave_folha >= to_date(:competencia,'YYYY-MM') and tipo_folha='S' and upper(descricao) like '%RECESSO%'"}
         order by chave_folha desc`,
-      { competencia },
+      chave ? { chave } : { competencia },
     );
   } finally {
     await connection.close();
@@ -261,7 +261,7 @@ async function executar<T extends OracleRow>(
   return resultado.rows ?? [];
 }
 
-// Consulta somente a folha suplementar indicada e possíveis duplicidades
+// Consulta a folha indicada, inclusive de teste, e possíveis duplicidades
 // do mesmo exercício nas demais suplementares de recesso.
 export async function consultarSepag(
   orgaoId: string,
@@ -269,20 +269,22 @@ export async function consultarSepag(
   competencia: string,
   rubrica: number,
   matriculas: string[],
+  descricaoConfirmada?: string,
+  pagamento = chave.slice(0,7),
 ) {
   const { connection } = await conectar(orgaoId);
   try {
     const folhas = await executar<{ descricao: string }>(
       connection,
       `
- select descricao as "descricao" from spddba01.admfpt50
- where chave_folha=to_date(:chave,'YYYY-MM-DD') and tipo_folha='S'
- and upper(descricao) like '%RECESSO%'`,
+ select trim(descricao) as "descricao" from spddba01.admfpt50
+ where chave_folha=to_date(:chave,'YYYY-MM-DD')`,
       { chave },
     );
-    if (folhas.length !== 1) return null;
+    if (folhas.length !== 1 || (descricaoConfirmada !== undefined && folhas[0].descricao !== descricaoConfirmada)) return null;
     const binds: Record<string, string | number> = {
       chave,
+      pagamento,
       competencia,
       rubrica,
     };
@@ -300,10 +302,10 @@ export async function consultarSepag(
  from spddba01.${digitacao ? "admfpt55" : "admfpt54"} r
  join spddba01.admfpt50 f on f.chave_folha=r.chave_folha
  where upper(trim(r.codiserv)) in (${lista}) and r.sequdepe=0 ${digitacao ? "" : "and r.sequpa=0"}
- and r.tip_rubrica='R' and f.tipo_folha='S' and upper(f.descricao) like '%RECESSO%'
+ and r.tip_rubrica='R'
  and ((r.chave_folha=to_date(:chave,'YYYY-MM-DD') and r.cod_rubrica in (114050,161094))
- or (r.cod_rubrica=:rubrica and r.chave_folha>=to_date(:competencia,'YYYY-MM')
- and r.chave_folha<add_months(trunc(to_date(:chave,'YYYY-MM-DD'),'YYYY'),12)
+ or (f.tipo_folha='S' and upper(f.descricao) like '%RECESSO%' and r.cod_rubrica=:rubrica and r.chave_folha>=to_date(:competencia,'YYYY-MM')
+ and r.chave_folha<add_months(trunc(to_date(:pagamento,'YYYY-MM'),'YYYY'),12)
  and (r.ano_referencia is null or r.ano_referencia=to_number(substr(:competencia,1,4)))
  and (r.mes_referencia is null or r.mes_referencia=to_number(substr(:competencia,6,2)))))`;
     return await executar<import("@/modules/sepag/dominio").Registro>(

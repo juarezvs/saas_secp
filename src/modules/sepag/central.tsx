@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useState, useTransition, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCheck,
@@ -22,6 +22,9 @@ import { moeda } from "@/modules/recesso-forense/application/services/folha-rece
 import {
   estados,
   folhaSarh,
+  chaveSarh,
+  mascararFolha,
+  avisoReversao,
   origem,
   permissao,
   permitido,
@@ -75,7 +78,7 @@ export function Central({
     [detalheId, ver] = useState<string>();
   const detalhe = linhas.find((l) => l.id === detalheId);
   const podeAjustar = permissoes.includes(permissao("ajustar-base"));
-  const [chave, definir] = useState(""),
+  const [identificador, definir] = useState(""),
     [mensagem, avisar] = useState(""),
     [erro, falha] = useState("");
   const filtradas = linhas.filter(
@@ -89,30 +92,64 @@ export function Central({
   const selecionadas = visiveis.filter((l) => ids.includes(l.id)),
     primeira = selecionadas[0];
   const [folhas, listar] = useState<{ chave: string; descricao: string }[]>([]);
-  const [consultando, consultar] = useTransition();
+  const [descricao, descrever] = useState("");
+  const [pagamento, pagar] = useState("");
+  const [consultando, consultar] = useState(false);
+  const ultima = useRef(0);
+  const chave = chaveSarh(identificador);
   function buscarFolhas() {
-    definir("");
     listar([]);
+    void folhasRecesso(recesso, primeira.memoria.competencia)
+      .then((res) => listar(res.folhas ?? []))
+      .catch(() => listar([]));
+  }
+  async function identificar(valor: string) {
+    const consulta = ++ultima.current;
+    const formato = mascararFolha(valor);
+    definir(formato);
+    descrever("");
+    pagar("");
     falha("");
-    consultar(async () => {
-      try {
-        const resposta = await folhasRecesso(
-          recesso,
-          primeira.memoria.competencia,
+    consultar(false);
+    const id = chaveSarh(formato);
+    if (!id) return;
+    consultar(true);
+    try {
+      const resposta = await folhasRecesso(
+        recesso,
+        primeira.memoria.competencia,
+        id,
+      );
+      if (consulta !== ultima.current) return;
+      const folha = resposta.folhas?.find((f) => f.chave === id);
+      if (!folha?.descricao) {
+        falha(
+          resposta.erro ??
+            "Folha não encontrada no SARH. Confira o identificador.",
         );
-        if (resposta.folhas) listar(resposta.folhas);
-        else falha(resposta.erro);
-      } catch {
-        falha("Falha ao consultar o SARH. Tente novamente.");
+        return;
       }
-    });
+      descrever(folha.descricao);
+      pagar(
+        id.slice(0, 7) < primeira.memoria.competencia
+          ? primeira.memoria.competencia
+          : id.slice(0, 7),
+      );
+    } catch {
+      if (consulta === ultima.current)
+        falha("Não foi possível consultar o SARH.");
+    } finally {
+      if (consulta === ultima.current) consultar(false);
+    }
   }
   const reversao = acao === "desconfirmar" || acao === "cancelarConferencia";
   const envolvidos =
     acao === "desconfirmar" && primeira?.lote
       ? linhas.filter((l) => l.lote === primeira.lote)
       : selecionadas;
-  const codigo = rubrica(primeira?.memoria.competencia ?? "", chave);
+  const codigo = descricao
+    ? rubrica(primeira?.memoria.competencia ?? "", pagamento)
+    : 0;
   const mesma = selecionadas.every(
     (l) =>
       l.memoria.competencia === primeira.memoria.competencia &&
@@ -121,7 +158,11 @@ export function Central({
   const fechar = () => {
     abrir(undefined);
     ver(undefined);
+    ultima.current++;
     definir("");
+    descrever("");
+    pagar("");
+    consultar(false);
     falha("");
   };
   function executar(form: FormData) {
@@ -144,6 +185,8 @@ export function Central({
             acao === "confirmar"
               ? {
                   chave,
+                  descricao,
+                  pagamento,
                   rubrica: codigo,
                   processo: form.get("processo"),
                   empenho: form.get("empenho"),
@@ -554,7 +597,7 @@ export function Central({
               {acao === "cancelarConferencia" && (
                 <p>
                   Os itens voltarão para “A conferir”. Os ajustes de base e o
-                  histórico serão mantidos.
+                  histórico serão mantidos. {avisoReversao}
                 </p>
               )}
               {acao === "desconfirmar" && (
@@ -569,11 +612,11 @@ export function Central({
                     precisarão de nova conferência.
                   </p>
                   <p>
-                    O SECP consulta o SARH e bloqueia a reversão se houver
-                    lançamentos. Descarte os arquivos TXT anteriores deste lote.
+                    {avisoReversao} Descarte os arquivos TXT anteriores deste
+                    lote.
                   </p>
                   <label>
-                    <input type="checkbox" required /> Confirmo a desconfirmação
+                    <input type="checkbox" required /> Autorizo a desconfirmação
                     de todos os itens listados.
                   </label>
                 </div>
@@ -602,56 +645,80 @@ export function Central({
               {acao === "confirmar" && (
                 <>
                   <div className="grid min-w-0 gap-2">
-                    <label className="grid min-w-0 gap-1">
-                      Folha suplementar de recesso no SARH
-                      <select
-                        aria-label="Folha suplementar de recesso no SARH"
+                    <label className="grid gap-1">
+                      Folha de destino no SARH
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
                         required
-                        className={campo + " w-full min-w-0"}
-                        disabled={consultando || ocupado || !folhas.length}
-                        value={chave}
-                        onChange={(e) => definir(e.target.value)}
-                      >
-                        <option value="">
-                          {consultando
-                            ? "Consultando o SARH…"
-                            : "Selecione a folha"}
-                        </option>
-                        {folhas.map((f) => (
-                          <option key={f.chave} value={f.chave}>
-                            {folhaSarh(f.chave)} · {f.descricao}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="MM/AAAA-NN"
+                        list="folhas-sarh"
+                        className={campo + " font-mono"}
+                        value={identificador}
+                        disabled={ocupado}
+                        onChange={(e) => void identificar(e.target.value)}
+                      />
                     </label>
+                    <datalist id="folhas-sarh">
+                      {folhas.map((f) => (
+                        <option key={f.chave} value={folhaSarh(f.chave)}>
+                          {f.descricao}
+                        </option>
+                      ))}
+                    </datalist>
                     <p className="text-xs text-slate-600">
-                      O identificador segue o formato mês/ano–número do SARH. A
-                      chave identifica a folha de destino e não define a data de
-                      pagamento.
+                      Digite os oito números ou escolha uma sugestão de recesso.
+                      Use o formato 12/2026-30.
                     </p>
-                    {chave && (
-                      <p className="rounded bg-blue-50 p-2">
-                        {folhas.find((f) => f.chave === chave)?.descricao} ·
-                        Chave {dataBr(chave)}
-                      </p>
+                    <div aria-live="polite">
+                      {consultando && "Consultando o SARH…"}
+                      {identificador.length === 10 && !chave && (
+                        <p className="text-red-700">
+                          Identificador inválido. Confira o mês, o ano e o
+                          número.
+                        </p>
+                      )}
+                      {descricao && (
+                        <div className="rounded-lg bg-blue-50 p-3 text-blue-950">
+                          <strong>
+                            {identificador} · {descricao}
+                          </strong>
+                          {(!/recesso/i.test(descricao) ||
+                            /teste/i.test(descricao)) && (
+                            <p className="mt-2 text-amber-900">
+                              Confira o destino. A descrição indica teste ou não
+                              menciona recesso.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    {chave && !consultando && (
+                      <button
+                        type="button"
+                        className={botao}
+                        onClick={() => void identificar(identificador)}
+                      >
+                        Consultar novamente
+                      </button>
                     )}
-                    {!consultando && !folhas.length && (
-                      <>
-                        {!erro && (
-                          <p role="status">
-                            Nenhuma folha suplementar com RECESSO na descrição
-                            foi encontrada a partir desta competência. Folhas de
-                            teste não servem para confirmação oficial.
-                          </p>
-                        )}
-                        <button
-                          type="button"
-                          className={botao}
-                          onClick={buscarFolhas}
-                        >
-                          Consultar novamente
-                        </button>
-                      </>
+                    {descricao && (
+                      <label className="grid gap-1">
+                        Mês previsto do pagamento
+                        <input
+                          type="month"
+                          required
+                          className={campo}
+                          value={pagamento}
+                          min={primeira.memoria.competencia}
+                          onChange={(e) => pagar(e.target.value)}
+                        />
+                        <small>
+                          O exercício do pagamento determina a rubrica. Confira
+                          o mês mesmo quando usar uma folha de teste.
+                        </small>
+                      </label>
                     )}
                   </div>
                   <label className="grid gap-1">
@@ -663,12 +730,13 @@ export function Central({
                     <input name="empenho" maxLength={80} className={campo} />
                   </label>
                   {!!codigo && (
-                    <label key={chave}>
+                    <label key={chave + pagamento + descricao}>
                       <input required type="checkbox" /> Confirmo a rubrica{" "}
                       {codigo === 114050
                         ? "114050 · exercício corrente"
                         : "161094 · exercícios anteriores"}{" "}
-                      e os valores. O lote será congelado no SECP.
+                      e os valores para a folha {identificador} · {descricao}. A
+                      confirmação registra o lote somente no SECP.
                     </label>
                   )}
                 </>

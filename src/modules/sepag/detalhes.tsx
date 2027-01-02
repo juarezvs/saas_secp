@@ -54,6 +54,8 @@ export function Detalhes({
       {f && (
         <div className="rounded-lg bg-blue-50 p-3">
           Lote {l.lote}
+          {f.descricao && <p>{f.descricao}</p>}
+          {f.pagamento && <p>Pagamento previsto {dataBr(f.pagamento)}</p>}
           <p>
             Folha {folhaSarh(f.chave)} · Rubrica {f.rubrica} · Processo{" "}
             {f.processo || "—"} · Empenho {f.empenho || "—"}

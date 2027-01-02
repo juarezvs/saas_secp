@@ -1,6 +1,6 @@
 import { beforeEach, it, expect, vi } from "vitest";
 import { executarSepag, folhasRecesso } from "./acoes";
-import { permissao, folhaSarh } from "./dominio";
+import { permissao, folhaSarh, chaveSarh, mascararFolha } from "./dominio";
 const db = vi.hoisted(() => ({
   contexto: vi.fn(),
   carregar: vi.fn(),
@@ -100,23 +100,63 @@ it("bloqueia reversão parcial, concorrente ou sem motivo", async () => {
   expect(await executarSepag(pedido)).toHaveProperty("erro");
   expect(db.createMany).not.toHaveBeenCalled();
 });
-it("não reabre lançamento existente ou sem validação no SARH", async () => {
-  db.sarh
-    .mockResolvedValueOnce([{ etapa: "Ficha" }])
-    .mockResolvedValueOnce(null)
-    .mockRejectedValueOnce(new Error());
-  for (let i = 0; i < 3; i++)
-    expect(await executarSepag(pedido)).toHaveProperty("erro");
-  expect(db.createMany).not.toHaveBeenCalled();
+it("desconfirma apenas no SECP e orienta a exclusão manual no SARH", async () => {
+  db.carregar.mockResolvedValue({
+    linhas: [{ ...linha, estado: "CONCILIADO" }],
+  });
+  expect(await executarSepag(pedido)).toMatchObject({
+    ok: expect.stringContaining("diretamente no SARH"),
+  });
+  expect(db.sarh).not.toHaveBeenCalled();
+  expect(db.createMany).toHaveBeenCalledTimes(1);
 });
 it("limita as folhas ao recesso autorizado", async () => {
   db.listar.mockResolvedValue([]);
   expect(await folhasRecesso(recesso, competencia)).toEqual({ folhas: [] });
   expect(await folhasRecesso(recesso, "2027-01")).toHaveProperty("erro");
   expect(await folhasRecesso("outro", competencia)).toHaveProperty("erro");
-  expect(db.listar).toHaveBeenCalledExactlyOnceWith("org", competencia);
+  expect(db.listar).toHaveBeenCalledExactlyOnceWith(
+    "org",
+    competencia,
+    undefined,
+  );
 });
 it("mostra a chave no formato do carregador de TXT", () => {
   expect(folhaSarh("2026-12-30")).toBe("12/2026-30");
   expect(folhaSarh("2027-01-03")).toBe("01/2027-03");
+});
+it("valida o número na representação Oracle da chave", () => {
+  expect(chaveSarh(mascararFolha("12202630"))).toBe("2026-12-30");
+  expect(chaveSarh("02/2026-30")).toBe("");
+  expect(chaveSarh("13/2026-01")).toBe("");
+});
+it("reconfere a descrição antes de gravar e impede confirmação obsoleta ou duplicada", async () => {
+  db.carregar.mockResolvedValue({
+    linhas: [{ ...linha, estado: "CONFERIDO", lote: null, folha: null }],
+  });
+  const folha = {
+    chave: "2025-12-30",
+    descricao: "TESTE",
+    pagamento: "2026-01",
+    rubrica: 161094,
+    processo: "",
+    empenho: "",
+  };
+  const dados = { ...pedido, acao: "confirmar", folha };
+  db.sarh
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce([{ matricula: "AM1", chave: folha.chave }]);
+  expect(await executarSepag(dados)).toHaveProperty("erro");
+  expect(await executarSepag(dados)).toHaveProperty("erro");
+  expect(db.createMany).not.toHaveBeenCalled();
+  expect(await executarSepag(dados)).toHaveProperty("ok");
+  expect(db.sarh).toHaveBeenCalledWith(
+    "org",
+    folha.chave,
+    competencia,
+    161094,
+    ["AM1"],
+    "TESTE",
+    "2026-01",
+  );
 });

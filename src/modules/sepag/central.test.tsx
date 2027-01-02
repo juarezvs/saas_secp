@@ -359,11 +359,11 @@ it("seleciona a folha pelo identificador do SARH e envia a chave interna", async
   );
   fireEvent.click(screen.getByLabelText("Selecionar João 2025-12"));
   fireEvent.click(screen.getByText("Confirmar lote"));
+
+  fireEvent.change(screen.getByLabelText("Folha de destino no SARH"), {
+    target: { value: "01202615" },
+  });
   await screen.findByText("01/2026-15 · DEA RECESSO");
-  fireEvent.change(
-    screen.getByLabelText("Folha suplementar de recesso no SARH"),
-    { target: { value: "2026-01-15" } },
-  );
   fireEvent.click(screen.getByLabelText(/Confirmo a rubrica/));
   fireEvent.click(screen.getAllByText("Confirmar lote").at(-1)!);
   await screen.findByText("Salvo");
@@ -399,4 +399,45 @@ it("mostra o lote inteiro apesar do filtro antes de desconfirmar", async () => {
   expect(
     screen.getByLabelText("Motivo da reversão").hasAttribute("required"),
   ).toBe(true);
+});
+it("aceita folha de teste com descrição confirmada e pagamento no exercício seguinte", async () => {
+  const { folhasRecesso, executarSepag } = await import("./acoes");
+  vi.mocked(folhasRecesso).mockImplementation(async (_r, _c, chave) => ({
+    folhas: chave ? [{ chave, descricao: "JFAM - FOLHA TESTE" }] : [],
+  }));
+  vi.mocked(executarSepag).mockResolvedValue({ ok: "Registrado" });
+  const l = linha("2026-12");
+  l.estado = "CONFERIDO";
+  render(
+    <Central linhas={[l]} recesso="r" permissoes={[permissao("confirmar")]} />,
+  );
+  fireEvent.click(screen.getByLabelText("Selecionar João 2026-12"));
+  fireEvent.click(screen.getByText("Confirmar lote"));
+  const campo = screen.getByLabelText(
+    "Folha de destino no SARH",
+  ) as HTMLInputElement;
+  fireEvent.change(campo, { target: { value: "12202630" } });
+  expect(campo.value).toBe("12/2026-30");
+  await screen.findByText("12/2026-30 · JFAM - FOLHA TESTE");
+  fireEvent.click(screen.getByLabelText(/Confirmo a rubrica/));
+  fireEvent.change(screen.getByLabelText(/Mês previsto/), {
+    target: { value: "2027-01" },
+  });
+  const confirmar = screen.getByLabelText(
+    /Confirmo a rubrica/,
+  ) as HTMLInputElement;
+  expect(confirmar.checked).toBe(false);
+  fireEvent.click(confirmar);
+  fireEvent.click(screen.getAllByText("Confirmar lote").at(-1)!);
+  await screen.findByText("Registrado");
+  expect(executarSepag).toHaveBeenCalledWith(
+    expect.objectContaining({
+      folha: expect.objectContaining({
+        chave: "2026-12-30",
+        descricao: "JFAM - FOLHA TESTE",
+        pagamento: "2027-01",
+        rubrica: 161094,
+      }),
+    }),
+  );
 });

@@ -11,6 +11,7 @@ import {
 import { carregar, carregarCentral, contexto } from "./consulta";
 import {
   comparar,
+  avisoReversao,
   folhaSarh,
   rubricaIR,
   origem,
@@ -21,8 +22,14 @@ import {
   type Registro,
 } from "./dominio";
 
-export async function folhasRecesso(recesso: string, competencia: string) {
+export async function folhasRecesso(
+  recesso: string,
+  competencia: string,
+  chave?: string,
+) {
   const { acesso, recessos } = await contexto();
+  if (chave !== undefined && !z.iso.date().safeParse(chave).success)
+    return { erro: "Identificador de folha inválido." };
   const alvo = recessos.find((r) => r.id === recesso && !r.emConferencia);
   if (
     !acesso.usuarioId ||
@@ -32,7 +39,9 @@ export async function folhasRecesso(recesso: string, competencia: string) {
   )
     return { erro: "Sem acesso à competência." };
   try {
-    return { folhas: await listarFolhasRecessoSarh(alvo.orgaoId, competencia) };
+    return {
+      folhas: await listarFolhasRecessoSarh(alvo.orgaoId, competencia, chave),
+    };
   } catch {
     return { erro: "Não foi possível consultar as folhas no SARH." };
   }
@@ -64,6 +73,8 @@ const entrada = z.object({
   folha: z
     .object({
       chave: z.iso.date(),
+      descricao: z.string().trim().min(1).max(1000),
+      pagamento: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
       rubrica: z.number(),
       processo: z.string().trim().max(80),
       empenho: z.string().trim().max(80),
@@ -137,11 +148,12 @@ export async function executarSepag(
     const competencia = linhas[0].memoria.competencia;
     const destino = acao === "confirmar" ? folha : linhas[0].folha;
     let registros: Registro[] = [];
-    if (acao === "confirmar" || acao === "conciliar" || desfazer) {
+    if (acao === "confirmar" || acao === "conciliar") {
       if (
         !destino ||
         !destino.rubrica ||
-        destino.rubrica !== rubrica(competencia, destino.chave)
+        destino.rubrica !==
+          rubrica(competencia, destino.pagamento ?? destino.chave)
       )
         throw new Aviso("Verifique a chave da folha e a rubrica.");
       const res = await consultarSepag(
@@ -150,16 +162,14 @@ export async function executarSepag(
         competencia,
         destino.rubrica,
         linhas.map((l) => l.memoria.matricula),
+        acao === "confirmar" ? destino.descricao : undefined,
+        destino.pagamento,
       ).catch(() => {
         throw new Aviso("SARH indisponível. Nenhuma alteração foi feita.");
       });
       if (!res)
         throw new Aviso(
-          "Chave não encontrada em folha suplementar de recesso do SARH.",
-        );
-      if (desfazer && res.length)
-        throw new Aviso(
-          "Há lançamentos na digitação ou ficha financeira do SARH. Regularize a folha antes de desconfirmar o lote.",
+          "Folha não encontrada ou descrição alterada no SARH. Consulte a chave novamente.",
         );
       registros = res;
       if (acao === "confirmar" && res.length)
@@ -265,9 +275,9 @@ export async function executarSepag(
         linhas.length +
         " item(ns) processado(s). " +
         (cancelar
-          ? "Conferência cancelada."
+          ? "Conferência cancelada. " + avisoReversao
           : desfazer
-            ? "Lote desconfirmado no SECP. Confira novamente os valores antes de confirmar."
+            ? "Lote desconfirmado. " + avisoReversao
             : acao === "conciliar"
               ? divergencias + " divergência(s)."
               : acao === "confirmar"

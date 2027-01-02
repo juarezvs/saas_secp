@@ -46,7 +46,7 @@ export function gerarTxtFolha(
       (!teste &&
         (!permitido("exportar", l) ||
           l.folha?.chave !== chave ||
-          codigo !== rubrica(competencia, chave))) ||
+          codigo !== rubrica(competencia, l.folha.pagamento ?? chave))) ||
       l.memoria.competencia !== competencia ||
       !codigo ||
       !/^\d{6}$/.test(String(codigo)) ||

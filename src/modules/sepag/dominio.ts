@@ -42,6 +42,8 @@ export type Memoria = LinhaFolha & {
   revisao: string;
 };
 export type Folha = {
+  descricao?: string;
+  pagamento?: string;
   chave: string;
   rubrica: number;
   processo: string;
@@ -96,6 +98,25 @@ export const permissao = (acao: Acao | "consultar" | "ajustar-base") =>
       : acao) +
   ":seccional";
 
+export const avisoReversao =
+  "A reversão vale somente no SECP. Se os valores já foram importados, exclua os lançamentos correspondentes diretamente no SARH antes de importar novamente.";
+
+export function mascararFolha(valor: string) {
+  return valor
+    .replace(/\D/g, "")
+    .slice(0, 8)
+    .replace(/^(\d{2})(\d)/, "$1/$2")
+    .replace(/^(\d{2}\/\d{4})(\d)/, "$1-$2");
+}
+export function chaveSarh(valor: string) {
+  const partes = /^(\d{2})\/(\d{4})-(\d{2})$/.exec(valor);
+  if (!partes) return "";
+  const chave = partes[2] + "-" + partes[1] + "-" + partes[3];
+  const data = new Date(chave + "T00:00:00Z");
+  return Number.isFinite(data.getTime()) && data.toISOString().startsWith(chave)
+    ? chave
+    : "";
+}
 export function folhaSarh(chave: string) {
   const [ano, mes, numero] = chave.split("-");
   return mes + "/" + ano + "-" + numero;

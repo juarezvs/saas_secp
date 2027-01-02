@@ -33,6 +33,28 @@ it("gera os bytes CP1252 sem BOM, com TAB e CRLF inclusive na última linha", ()
   );
   expect([...bytes].filter((n) => n >= 128)).toEqual([0xca]);
 });
+it("permite a folha de teste de dezembro com rubrica definida pelo pagamento de janeiro", () => {
+  const l = linha("AM3", 749599);
+  l.memoria.competencia = "2026-12";
+  const destino = "2026-12-30";
+  l.folha = {
+    ...l.folha!,
+    chave: destino,
+    descricao: "FOLHA TESTE",
+    pagamento: "2027-01",
+    rubrica: 161094,
+  };
+  const txt = gerarTxtFolha(
+    [l],
+    cad,
+    "2026-12",
+    destino,
+    "I",
+    "2027-01",
+  ).toString("latin1");
+  expect(txt).toContain("161094\t7495,99");
+  expect(txt).toContain("511157\t1152,67");
+});
 
 it.each(["I", "S"] as const)(
   "omite só IR RRA zerado, inclusive na operação %s",
