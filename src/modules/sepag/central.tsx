@@ -17,9 +17,14 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
+import { AvisoLimiteRecesso } from "@/modules/recesso-forense/presentation/components/aviso-limite-recesso";
+import { limiteMensal } from "@/modules/recesso-forense/application/services/limite-pecunia";
 import { horas } from "@/modules/recesso-forense/application/services/apuracao-recesso";
 import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
 import {
+  resumoHoras,
+  somenteFolgas,
+  estimativaTeste,
   estados,
   folhaSarh,
   chaveSarh,
@@ -91,8 +96,14 @@ export function Central({
         norm(busca),
       ),
   );
-  const visiveis = filtradas.filter((l) => !estado || l.estado === estado);
-  const selecionadas = visiveis.filter((l) => ids.includes(l.id)),
+  const porEstado = (filtro: string) =>
+    filtradas.filter(
+      (l) =>
+        !filtro || (somenteFolgas(l.memoria) ? "FOLGAS" : l.estado) === filtro,
+    );
+  const visiveis = porEstado(estado);
+  const financeiras = visiveis.filter((l) => !somenteFolgas(l.memoria));
+  const selecionadas = financeiras.filter((l) => ids.includes(l.id)),
     primeira = selecionadas[0];
   const [folhas, listar] = useState<{ chave: string; descricao: string }[]>([]);
   const [descricao, descrever] = useState("");
@@ -234,15 +245,20 @@ export function Central({
       ) : (
         <>
           <p className="text-slate-600">
-            Somente pecúnia aceita pela SECAD. Selecione uma competência por
-            vez. A confirmação no SECP não efetua o pagamento.
+            Apenas a pecúnia autorizada pela SECAD é enviada à folha. Folgas e
+            saldo são informativos. Selecione uma competência por vez. A
+            confirmação no SECP não efetua o pagamento.
           </p>
           <div className="flex flex-wrap gap-2">
-            {Object.entries({ TODOS: "Todos", ...estados }).map(([k, t]) => {
+            {Object.entries({
+              TODOS: "Todos",
+              ...estados,
+              ...(filtradas.some((l) => somenteFolgas(l.memoria))
+                ? { FOLGAS: "Somente folgas" }
+                : {}),
+            }).map(([k, t]) => {
               const filtro = k === "TODOS" ? "" : k;
-              const grupo = filtradas.filter(
-                (l) => !filtro || l.estado === filtro,
-              );
+              const grupo = porEstado(filtro);
               return (
                 <button
                   key={k}
@@ -348,7 +364,7 @@ export function Central({
                   );
                 })}
             {permissoes.includes(permissao("exportar")) &&
-              [...new Set(visiveis.map((l) => l.memoria.competencia))]
+              [...new Set(financeiras.map((l) => l.memoria.competencia))]
                 .sort()
                 .map((competencia) => (
                   <BotaoFolha
@@ -356,7 +372,7 @@ export function Central({
                     previa={previa}
                     recesso={recesso}
                     competencia={competencia}
-                    linhas={visiveis.filter(
+                    linhas={financeiras.filter(
                       (l) => l.memoria.competencia === competencia,
                     )}
                     ocupado={ocupado}
@@ -389,11 +405,12 @@ export function Central({
                       aria-label="Selecionar todos os visíveis"
                       type="checkbox"
                       checked={
-                        !!visiveis.length && visiveis.length === ids.length
+                        !!financeiras.length &&
+                        financeiras.length === ids.length
                       }
                       onChange={(e) =>
                         marcar(
-                          e.target.checked ? visiveis.map((l) => l.id) : [],
+                          e.target.checked ? financeiras.map((l) => l.id) : [],
                         )
                       }
                     />
@@ -404,17 +421,20 @@ export function Central({
                       "Servidor / Unidade",
                       "Competência",
                       "Horas previstas",
-                      "Horas consideradas",
+                      "Horas em pecúnia",
+                      "Folgas e saldo inicial",
                       "Base",
-                      "Hora de recesso",
+                      "Pecúnia bruta prevista",
                       "Dias com ponto",
                     ]
                   : [
                       "Servidor / Unidade",
                       "Competência",
-                      "Horas",
+                      "Horas previstas",
+                      "Horas em pecúnia",
+                      "Folgas e saldo inicial",
                       "Base",
-                      "Valor",
+                      "Pecúnia bruta",
                       "Situação",
                       "Lote / Folha",
                     ]
@@ -425,6 +445,8 @@ export function Central({
             </thead>
             <tbody>
               {visiveis.map((l) => {
+                const resumo = resumoHoras(l.memoria);
+                const bruto = previa ? estimativaTeste(l) : l.memoria.total;
                 const m = l.memoria,
                   ativo = ids.includes(l.id);
                 return (
@@ -441,6 +463,7 @@ export function Central({
                             "Selecionar " + m.nome + " " + m.competencia
                           }
                           type="checkbox"
+                          disabled={somenteFolgas(m)}
                           checked={ativo}
                           onChange={() =>
                             marcar(
@@ -464,16 +487,18 @@ export function Central({
                       </p>
                     </td>
                     <td>{dataBr(m.competencia)}</td>
-                    {previa && (
-                      <td>
-                        {horas(m.dias.reduce((s, d) => s + d.previsto, 0))}
-                      </td>
-                    )}
+                    <td>
+                      {horas(resumo.previsto)}{" "}
+                      {resumo.previsto > limiteMensal && <AvisoLimiteRecesso />}
+                    </td>
                     <td>
                       {previa && !m.minPecunia ? "—" : horas(m.minPecunia)}
                     </td>
                     <td>
-                      {moeda(m.base?.centavos ?? null)}
+                      {resumo.diasFolga} dia(s) · {horas(resumo.limite.saldo)}
+                    </td>
+                    <td>
+                      {somenteFolgas(m) ? "—" : moeda(m.base?.centavos ?? null)}
                       {m.ajustes && (
                         <p className="text-blue-800">
                           {m.conflitoBase
@@ -487,8 +512,11 @@ export function Central({
                         <p className="text-amber-800">Requisitado</p>
                       )}
                     </td>
-                    <td className="whitespace-nowrap font-semibold">
-                      {moeda(previa ? m.referencias[0].horaRecesso : m.total)}
+                    <td className="font-semibold">
+                      {somenteFolgas(m) ? "—" : moeda(bruto)}
+                      {resumo.limite.excedente > 0 && bruto !== null && (
+                        <AvisoLimiteRecesso aplicado />
+                      )}
                     </td>
                     {previa ? (
                       <td>
@@ -511,7 +539,9 @@ export function Central({
                                   : "bg-blue-50 text-blue-900")
                             }
                           >
-                            {estados[l.estado]}
+                            {somenteFolgas(m)
+                              ? "Somente folgas"
+                              : estados[l.estado]}
                           </span>
                           <p className="mt-2 max-w-60 break-words text-amber-900">
                             {l.alerta ||

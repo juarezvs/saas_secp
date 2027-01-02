@@ -158,6 +158,55 @@ it("navega entre competências e recalcula o dia ao excluir uma parcela", async 
     }),
   );
 });
+it("mostra o mesmo limite, crédito em dobro e corte diário do acompanhamento", () => {
+  const l = linha("2026-12");
+  const dias = Array.from({ length: 9 }, (_, i) => ({
+    ...l.memoria.dias[0],
+    data: "2026-12-" + (20 + i),
+    previsto: 360,
+    trabalhado: 360,
+  }));
+  l.memoria = {
+    ...l.memoria,
+    ...folhaServidor({ ...l.memoria, dias }, 100, false),
+  };
+  l.ponto = { "2026-12-28": 385 };
+  render(<Central recesso="r" linhas={[l]} permissoes={[]} />);
+  expect(screen.getByText("Limite em pecúnia de 44h")).toBeTruthy();
+  expect(screen.getByText("Limitada a 44h")).toBeTruthy();
+  expect(screen.getByText("3 dia(s) · 02:00")).toBeTruthy();
+  fireEvent.click(screen.getByText("João"));
+  expect(screen.getByText("Computadas").nextElementSibling?.textContent).toBe(
+    "44:00",
+  );
+  expect(screen.getByText("Trabalhadas").nextElementSibling?.textContent).toBe(
+    "54:25",
+  );
+  expect(screen.getByText("08:00 convertido em folga")).toBeTruthy();
+  expect(screen.getByText("12:00 convertido em folga")).toBeTruthy();
+  expect(screen.getByText(/00:25 acima dos limites diários/)).toBeTruthy();
+});
+it("permite consultar uma competência de folga sem incluí-la na folha", () => {
+  const l = linha("2026-12");
+  const dias = [{ ...l.memoria.dias[0], escolha: "FOLGA" }];
+  l.memoria = {
+    ...l.memoria,
+    ...folhaServidor({ ...l.memoria, dias, base: null }, 100, false),
+  };
+  render(
+    <Central recesso="r" linhas={[l]} permissoes={[permissao("exportar")]} />,
+  );
+  expect(screen.queryByText(/Exportação para Folha/)).toBeNull();
+  expect(
+    (screen.getByLabelText("Selecionar João 2026-12") as HTMLInputElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByText("João"));
+  expect(
+    screen.getByText("Folgas previstas").nextElementSibling?.textContent,
+  ).toBe("2 dia(s)");
+  expect(screen.queryByText("Consultar rubricas da competência")).toBeNull();
+});
 it.each(["Ajustar rubricas da competência", "02/12/2025"])(
   "inclui e altera rubricas em %s",
   async (alvo) => {

@@ -1,5 +1,4 @@
 import { ratearPecunia } from "./limite-pecunia";
-import { cache } from "react";
 import {
   rubricasHorasExtrasSarh,
   funcoesHorasExtrasSarh,
@@ -8,16 +7,9 @@ import {
   type FuncaoSarh,
 } from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
 import { aplicarPadrao, type BaseAcompanhamento } from "./padrao-recesso";
-import type { BaseFolha } from "./folha-recesso";
-import { obterPoliticaFinanceira } from "@/modules/horas-extras/application/services/calcular-autorizacao-horas-extras.service";
-import { calcularValorHorasExtras } from "@/modules/horas-extras/application/services/calcular-valor-horas-extras.service";
+import { valorPecunia, type BaseFolha } from "./folha-recesso";
+import { regraFinanceiraRecesso } from "./regra-financeira-recesso";
 import type { MesRecesso } from "./fechamento-recesso";
-
-// Uma política por unidade e mês durante a renderização, inclusive no relógio.
-const politicaDoMes = cache(
-  (orgaoId: string, unidadeId: string, competencia: string) =>
-    obterPoliticaFinanceira({ orgaoId, unidadeId, competencia }),
-);
 
 // Apenas a prévia reutiliza lotes idênticos durante as atualizações do ponto.
 // Sem persistência em disco. A folha e as exportações usam consultas novas.
@@ -243,17 +235,8 @@ export async function previsao(
   try {
     if (!base || base.competencia !== competencia || base.centavos <= 0)
       return null;
-    const vigenciasRemuneratorias = [
-      ...new Set(pecunia.map((d) => d.data)),
-    ].map((data) => ({
-      id: "SARH:114050:" + data,
-      inicio: data,
-      fim: data,
-      remuneracaoBaseCentavos: base.porDia
-        ? base.porDia[data]?.centavos
-        : base.centavos,
-      origem: "SARH" as const,
-    }));
+    if (new Set(pecunia.map((d) => d.data)).size !== pecunia.length)
+      return null;
     const grupos = new Map<string, typeof pecunia>();
     for (const d of pecunia) {
       const unidade =
@@ -265,20 +248,28 @@ export async function previsao(
     }
     let valor = 0;
     for (const [unidadeId, dias] of grupos) {
-      const politica = await politicaDoMes(orgaoId, unidadeId, competencia);
-      valor += calcularValorHorasExtras({
-        vigenciasRemuneratorias,
-        divisorMinutos: politica.divisorMinutes,
-        regrasFinanceiras: politica.rateRules.map((r) => ({
-          tipoDia: r.dayType,
-          percentual: Number(r.ratePercent),
-        })),
-        horasReconhecidas: dias.map((d) => ({
-          data: d.data,
-          minutos: d.valido,
-          tipoDia: "RECESSO",
-        })),
-      }).totalCentavos;
+      const regra = await regraFinanceiraRecesso(
+        orgaoId,
+        unidadeId,
+        competencia,
+      );
+      if (!regra) return null;
+      for (const d of dias) {
+        const baseDia = base.porDia ? base.porDia[d.data] : base;
+        const parcela = valorPecunia(
+          d.valido,
+          baseDia?.centavos,
+          regra.percentual,
+          regra.divisorMinutos,
+        );
+        if (
+          parcela === null ||
+          !Number.isSafeInteger(parcela) ||
+          !Number.isSafeInteger(valor + parcela)
+        )
+          return null;
+        valor += parcela;
+      }
     }
     return valor;
   } catch {
@@ -303,22 +294,8 @@ export async function taxaRecessoPorSegundo(
     base.centavos <= 0
   )
     return null;
-  try {
-    const politica = await politicaDoMes(orgaoId, unidadeId, competencia);
-    const regras = politica.rateRules.filter((r) => r.dayType === "RECESSO");
-    const percentual = Number(regras[0]?.ratePercent);
-    if (
-      regras.length !== 1 ||
-      !Number.isFinite(percentual) ||
-      percentual < 0 ||
-      !Number.isSafeInteger(politica.divisorMinutes) ||
-      politica.divisorMinutes <= 0
-    )
-      return null;
-    return (
-      (base.centavos * (100 + percentual)) / (6000 * politica.divisorMinutes)
-    );
-  } catch {
-    return null;
-  }
+  const regra = await regraFinanceiraRecesso(orgaoId, unidadeId, competencia);
+  return regra
+    ? (base.centavos * (100 + regra.percentual)) / (6000 * regra.divisorMinutos)
+    : null;
 }

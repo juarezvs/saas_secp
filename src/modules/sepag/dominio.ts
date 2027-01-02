@@ -1,5 +1,28 @@
+import { converterExcedente } from "@/modules/recesso-forense/application/services/limite-pecunia";
 import type { LinhaFolha } from "@/modules/recesso-forense/application/services/folha-recesso";
 import type { Ajustes } from "./bases";
+
+export function resumoHoras(m: Memoria, ponto?: Linha["ponto"]) {
+  const soma = (campo: "minutos" | "previsto") =>
+    m.dias.reduce((s, d) => s + d[campo], 0);
+  const limite = converterExcedente(
+    m.dias.reduce((s, d) => s + (d.escolha === "PECUNIA" ? d.minutos : 0), 0),
+  );
+  return {
+    real: m.dias.reduce((s, d) => s + (ponto?.[d.data] ?? d.trabalhado), 0),
+    excessoDiario: m.dias.reduce(
+      (s, d) => s + Math.max(0, (ponto?.[d.data] ?? d.trabalhado) - d.previsto),
+      0,
+    ),
+    previsto: soma("previsto"),
+    valido: soma("minutos"),
+    folgas: m.folgas,
+    limite,
+    diasFolga: m.folgasComAdicional + limite.folgas,
+  };
+}
+export const somenteFolgas = (m: Memoria) =>
+  m.dias?.length > 0 && m.dias.every((d) => d.escolha === "FOLGA");
 
 export { rubricaIR } from "./irrf";
 export function estimativaTeste(l: Linha) {
@@ -15,7 +38,7 @@ export function estimativaTeste(l: Linha) {
     return null;
   let soma = 0;
   for (const d of m.dias) {
-    if (d.minutos <= 0) continue;
+    if (d.escolha === "FOLGA" || d.minutos <= 0) continue;
     if (d.valor === null || !Number.isSafeInteger(d.valor) || d.valor < 0)
       return null;
     soma += d.valor;
@@ -65,6 +88,7 @@ export type Resultado = {
   ok: boolean;
 };
 export type Linha = {
+  ponto?: Record<string, number>;
   id: string;
   estado: Estado;
   versao: number;
@@ -132,7 +156,7 @@ export function bloqueio(m: Memoria) {
     !Number.isSafeInteger(m.total) ||
     !m.total ||
     m.total < 0 ||
-    m.dias.some((d) => d.minutos <= 0)
+    m.dias.some((d) => d.escolha === "PECUNIA" && d.minutos <= 0)
   )
     return "Verifique os dias sem horas válidas";
   if (new Set(m.dias.map((d) => d.data)).size !== m.dias.length)
@@ -140,6 +164,7 @@ export function bloqueio(m: Memoria) {
   return "";
 }
 export function permitido(a: Acao, l: Linha) {
+  if (somenteFolgas(l.memoria)) return false;
   if (a === "cancelarConferencia") return !l.lote && l.estado === "CONFERIDO";
   if (a === "desconfirmar")
     return (
@@ -148,7 +173,13 @@ export function permitido(a: Acao, l: Linha) {
       ["CONFIRMADO", "DIVERGENTE", "CONCILIADO"].includes(l.estado)
     );
   if (a === "exportar")
-    return !!l.lote && !l.alerta && l.estado !== "DIVERGENTE";
+    return (
+      !!l.lote &&
+      !l.alerta &&
+      l.estado !== "DIVERGENTE" &&
+      (!l.memoria.dias?.length ||
+        l.memoria.minPecunia === resumoHoras(l.memoria).limite.pagos)
+    );
   if (a === "conciliar") return !!l.lote;
   if (l.lote) return false;
   if (a === "pendencia") return true;

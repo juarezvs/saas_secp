@@ -29,8 +29,11 @@ export function ratearPecunia<T extends { data: string }>(
       return { dia, pagos, excedente: minutos - pagos };
     });
 }
-export const minutosPagos = (dia: { minutos: number; excedente?: number }) =>
-  dia.minutos - (dia.excedente ?? 0);
+export const minutosPagos = (dia: {
+  minutos: number;
+  excedente?: number;
+  escolha?: string;
+}) => (dia.escolha === "FOLGA" ? 0 : dia.minutos - (dia.excedente ?? 0));
 
 // O resíduo de uma competência não completa dias em outra.
 export function folgasConvertidas(

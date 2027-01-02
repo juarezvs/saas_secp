@@ -42,17 +42,45 @@ export const somar = (v: Valores) =>
     (s, n) => s + (typeof n === "number" ? n : (n?.centavos ?? 0)),
     0,
   );
+// As parcelas sem edição acompanham a vigência funcional do dia.
+export function valoresVigentes(
+  original: BaseFolha,
+  mensal: Valores,
+  data: string,
+): Valores {
+  const vigente = original.porDia?.[data];
+  if (!vigente) return mensal;
+  return mensal.map((valor, i) => {
+    const fonte = original.rubricas[i],
+      dia = vigente.rubricas[i];
+    return fonte &&
+      dia &&
+      dia.codigo === fonte.codigo &&
+      valor === fonte.centavos
+      ? dia.centavos
+      : valor;
+  });
+}
 export function baseDia(m: Memoria, data: string) {
   if (m.conflitoBase) return null;
   const dia = m.ajustes?.dias[data];
-  return dia ? (dia.fixo ?? somar(dia.valores)) : (m.base?.centavos ?? null);
+  if (dia) return dia.fixo ?? somar(dia.valores);
+  if (m.ajustes)
+    return somar(valoresVigentes(m.ajustes.original, m.ajustes.mensal, data));
+  return m.base?.porDia
+    ? (m.base.porDia[data]?.centavos ?? null)
+    : (m.base?.centavos ?? null);
 }
 const iguais = (a: Valores, b: Valores) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
-function conferirFonte(a: BaseFolha, b: BaseFolha | null) {
+function conferirFonte(a: BaseFolha, b: BaseFolha | null): boolean {
   return (
-    b &&
+    !!b &&
     a.competencia === b.competencia &&
+    Object.keys(a.porDia ?? {}).length === Object.keys(b.porDia ?? {}).length &&
+    Object.entries(a.porDia ?? {}).every(([data, origem]) =>
+      conferirFonte(origem, b.porDia?.[data] ?? null),
+    ) &&
     a.centavos === b.centavos &&
     a.rubricas.length === b.rubricas.length &&
     a.rubricas.every((r, i) => {
@@ -76,7 +104,10 @@ export function aplicarBases(m: Memoria, ajustes?: Ajustes): Memoria {
           m.dias.filter((d) => d.data === data).length !== 1 ||
           !m.dias.some(
             (d) =>
-              d.data === data && d.portaria === dia.portaria && d.minutos > 0,
+              d.escolha === "PECUNIA" &&
+              d.data === data &&
+              d.portaria === dia.portaria &&
+              d.minutos > 0,
           ),
       ));
   const ativos = conflito ? undefined : ajustes;
@@ -94,6 +125,10 @@ export function aplicarBases(m: Memoria, ajustes?: Ajustes): Memoria {
       d.fixo ?? somar(d.valores),
     ]),
   );
+  if (ativos && fonte?.porDia)
+    for (const data of Object.keys(fonte.porDia)) {
+      bases[data] ??= somar(valoresVigentes(fonte, ativos.mensal, data));
+    }
   const resultado: Memoria = folhaComMemoria(m, base, bases);
   delete resultado.ajustes;
   delete resultado.conflitoBase;
@@ -143,10 +178,15 @@ export function ajustar(m: Memoria, mudanca: Mudanca) {
   const ajustes: Ajustes = { ...anterior, dias: { ...anterior.dias } };
   const data = mudanca.data;
   const alvo = m.dias.filter((d) => d.data === data);
-  if (data && (alvo.length !== 1 || alvo[0].minutos <= 0))
+  if (
+    data &&
+    (alvo.length !== 1 || alvo[0].escolha !== "PECUNIA" || alvo[0].minutos <= 0)
+  )
     throw new ErroAjuste("Escolha uma data única com trabalho efetivo.");
   const excecao = data ? anterior.dias[data] : undefined;
-  const antes = excecao?.valores ?? anterior.mensal;
+  const antes =
+    excecao?.valores ??
+    (data ? valoresVigentes(original, anterior.mensal, data) : anterior.mensal);
   const valorAntes = excecao?.fixo ?? somar(antes);
   let descricao = "";
   if (mudanca.tipo === "restaurar") {

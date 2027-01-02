@@ -18,10 +18,12 @@ import {
 import { Modal } from "@/components/ui/modal";
 import {
   moeda,
+  divisor,
   valorPecunia,
 } from "@/modules/recesso-forense/application/services/folha-recesso";
 import { horas } from "@/modules/recesso-forense/application/services/apuracao-recesso";
 import {
+  valoresVigentes,
   ajustar,
   baseDia,
   parcelas,
@@ -121,7 +123,9 @@ function Editor({
   const excecao = data && !m.conflitoBase ? m.ajustes?.dias[data] : undefined;
   const padrao = original ? parcelas(original) : [];
   const mensal = m.conflitoBase ? padrao : (m.ajustes?.mensal ?? padrao);
-  const atuais = excecao?.valores ?? mensal;
+  const vigentes =
+    data && original ? valoresVigentes(original, mensal, data) : mensal;
+  const atuais = excecao?.valores ?? vigentes;
   function linhas(v: Valores) {
     if (!original) return [];
     return v.map((n, i) => {
@@ -139,7 +143,7 @@ function Editor({
   const [fixo, definirFixo] = useState(() => fmt(excecao?.fixo ?? null));
   const [motivo, justificar] = useState("");
   const [restaurar, definirRestaurar] = useState(false);
-  const exibidas = restaurar ? linhas(data ? mensal : padrao) : valores;
+  const exibidas = restaurar ? linhas(data ? vigentes : padrao) : valores;
   const [erro, falha] = useState("");
   const [salvando, iniciar] = useTransition();
   const router = useRouter();
@@ -149,7 +153,9 @@ function Editor({
     !!original &&
     !m.conflitoBase &&
     (!d ||
-      (d.minutos > 0 && m.dias.filter((x) => x.data === data).length === 1));
+      (d.escolha === "PECUNIA" &&
+        d.minutos > 0 &&
+        m.dias.filter((x) => x.data === data).length === 1));
   const emEdicao = editavel && !restaurar;
   const alterado =
     restaurar ||
@@ -205,7 +211,11 @@ function Editor({
       : data
         ? baseDia(proposta, data)
         : (proposta.base?.centavos ?? null);
-  const hora = base ? valorPecunia(60, base, m.percentual) : null;
+  const regra = (d ?? m.dias.find((x) => x.escolha === "PECUNIA"))?.regra;
+  const percentual = regra?.percentual ?? m.percentual;
+  const div = regra?.divisorMinutos ?? divisor;
+  const hora =
+    base && regra !== null ? valorPecunia(60, base, percentual, div) : null;
   const podeRestaurar = m.conflitoBase
     ? autorizado && !d && !!original
     : editavel && (d ? !!excecao : mensal.some((v, i) => v !== padrao[i]));
@@ -298,18 +308,25 @@ function Editor({
         aria-live="polite"
       >
         {[
-          ["Base SARH", moeda(original?.centavos ?? null)],
+          [
+            "Base SARH",
+            moeda(
+              (data && original?.porDia?.[data]?.centavos) ||
+                original?.centavos ||
+                null,
+            ),
+          ],
           ["Base aplicada", moeda(base)],
           ["Hora de recesso", moeda(hora)],
           d
             ? [
                 previa ? "Estimativa do dia" : "Valor do dia",
-                d.minutos && base
-                  ? moeda(valorPecunia(minutosPagos(d), base, m.percentual))
+                d.minutos && base && regra !== null
+                  ? moeda(valorPecunia(minutosPagos(d), base, percentual, div))
                   : "—",
               ]
             : previa
-              ? ["Adicional", m.percentual + "%"]
+              ? ["Adicional", percentual + "%"]
               : ["Total da competência", aviso ? "—" : moeda(proposta.total)],
         ].map(([label, v]) => (
           <div key={label}>
@@ -321,21 +338,24 @@ function Editor({
       {d && (
         <div className="space-y-1 text-xs">
           <p>
-            Limite {horas(d.previsto)} · Trabalhado {horas(d.trabalhado)} ·
-            Considerado {horas(minutosPagos(d))}{" "}
-            {d.excedente ? " · Excedente " + horas(d.excedente) : ""} ·{" "}
-            {d.chefia}
+            Limite {horas(d.previsto)} · Trabalhado{" "}
+            {horas(l.ponto?.[d.data] ?? d.trabalhado)} · Considerado{" "}
+            {horas(minutosPagos(d))}{" "}
+            {d.excedente
+              ? " · " + horas(d.excedente * 2) + " convertido em folga"
+              : ""}{" "}
+            · {d.chefia}
           </p>
-          {base && d.minutos > 0 ? (
+          {base && d.minutos > 0 && regra !== null ? (
             <>
               <p>
-                Hora normal {moeda(Math.round(base / 200))} · Adicional{" "}
-                {m.percentual}%
+                Hora normal {moeda(valorPecunia(60, base, 0, div))} · Adicional{" "}
+                {percentual}%
               </p>
               <p className="font-semibold">
-                {moeda(base)} ÷ 200 × (1 + {m.percentual}%) × {minutosPagos(d)}{" "}
-                min ÷ 60 ={" "}
-                {moeda(valorPecunia(minutosPagos(d), base, m.percentual))}
+                {moeda(base)} ÷ {div / 60} × (1 + {percentual}%) ×{" "}
+                {minutosPagos(d)} min ÷ 60 ={" "}
+                {moeda(valorPecunia(minutosPagos(d), base, percentual, div))}
               </p>
               <p>O arredondamento é feito no valor final do dia.</p>
             </>

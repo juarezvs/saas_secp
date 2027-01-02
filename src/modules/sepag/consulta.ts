@@ -1,3 +1,4 @@
+import { regraFinanceiraRecesso } from "@/modules/recesso-forense/application/services/regra-financeira-recesso";
 import { createHash } from "node:crypto";
 import { aplicarBases } from "./bases";
 import type { Prisma } from "@/generated/prisma/client";
@@ -8,6 +9,7 @@ import { minutosDoEspelho } from "@/modules/recesso-forense/application/services
 import { ativos } from "@/modules/recesso-forense/application/services/intervalo-recesso";
 import { preencherBasesFolha } from "@/modules/recesso-forense/application/services/base-folha";
 import {
+  divisor,
   folhaServidor,
   type PessoaFolha,
   type BaseFolha,
@@ -15,6 +17,7 @@ import {
 import { nomeServidor } from "@/modules/servidores/application/services/nome-servidor.service";
 import {
   bloqueio,
+  somenteFolgas,
   permissao,
   type Estado,
   type Folha,
@@ -122,7 +125,7 @@ async function lerFolha(
         servidorId,
         servidor: { orgaoId },
         ...(!previa && { status: "ACEITO_SECAD" as const }),
-        escolha: "PECUNIA",
+        escolha: { in: ["PECUNIA", "FOLGA"] },
       },
       include: {
         chefia: pessoa,
@@ -136,7 +139,7 @@ async function lerFolha(
               where: { status: "ATIVO" },
               orderBy: { dataInicio: "desc" },
               take: 1,
-              select: { unidade: { select: { sigla: true } } },
+              select: { unidadeId: true, unidade: { select: { sigla: true } } },
             },
           },
         },
@@ -156,7 +159,7 @@ async function lerFolha(
     }),
   ]);
   const pontos =
-    previa && dias.length
+    (previa || (permitirPrevia && !ids && aceites.length > 0)) && dias.length
       ? await db.apuracaoDiaria.findMany({
           where: {
             servidorId: { in: [...new Set(dias.map((d) => d.servidorId))] },
@@ -180,6 +183,11 @@ async function lerFolha(
   const hs = new Map(
     aceites.map((h) => [h.servidorId + ":" + h.mesReferencia, h]),
   );
+  const percentual = reg?.percentualCreditoRecesso ?? 100;
+  const regras = new Map<
+    string,
+    Awaited<ReturnType<typeof regraFinanceiraRecesso>>
+  >();
   const grupos = new Map<string, PessoaFolha>();
   for (const d of dias) {
     if (
@@ -199,11 +207,23 @@ async function lerFolha(
       base: null,
       dias: [],
     };
+    const unidade = d.convocacao.unidadeId ?? s.lotacoes[0]?.unidadeId;
+    const mes = data.slice(0, 7);
+    const chave = unidade + ":" + mes;
+    if (d.escolha === "PECUNIA" && !regras.has(chave))
+      regras.set(chave, await regraFinanceiraRecesso(orgaoId, unidade, mes));
+    const regra = regras.get(chave);
     p.dias.push({
       data,
       chefia: nomeServidor(d.chefia ?? d.convocacao.chefiaResponsavel),
       portaria: d.convocacao.numeroPortaria,
       escolha: d.escolha,
+      ...(d.escolha === "PECUNIA" &&
+      (!regra ||
+        regra.percentual !== percentual ||
+        regra.divisorMinutos !== divisor)
+        ? { regra: regra ?? null }
+        : {}),
       status: d.status,
       fluxo: previa ? "EM_CONFERENCIA" : "ACEITO_SECAD",
       previsto: d.minutosPrevistos || d.convocacao.limiteDiarioMinutos,
@@ -223,7 +243,6 @@ async function lerFolha(
     historicos.set(id, lista);
   }
   const linhas: Linha[] = [];
-  const percentual = reg?.percentualCreditoRecesso ?? 100;
   for (const id of new Set([...grupos.keys(), ...historicos.keys()])) {
     const p = grupos.get(id),
       hist = historicos.get(id) ?? [],
@@ -233,12 +252,13 @@ async function lerFolha(
       const competencia = p.dias[0].data.slice(0, 7);
       const h = hs.get(p.id + ":" + Number(competencia.slice(5)));
       const base = bases.get(id) ?? null;
-      base?.rubricas.sort(
-        (a, b) =>
-          a.codigo - b.codigo ||
-          a.centavos - b.centavos ||
-          a.descricao.localeCompare(b.descricao),
-      );
+      for (const b of [base, ...Object.values(base?.porDia ?? {})])
+        b?.rubricas.sort(
+          (a, b) =>
+            a.codigo - b.codigo ||
+            a.centavos - b.centavos ||
+            a.descricao.localeCompare(b.descricao),
+        );
       const calculo = folhaServidor({ ...p, base }, percentual, false);
       if (previa) {
         // Nunca enviar consolidados financeiros ou projetar horas sem marcação.
@@ -273,8 +293,19 @@ async function lerFolha(
         ? "AGUARDANDO"
         : ultimo.estado
     ) as Estado;
+    // Ponto atual é informativo. A memória e o TXT continuam vinculados ao aceite.
+    const ponto =
+      !previa && p && pontos.length
+        ? Object.fromEntries(
+            p.dias.flatMap((d) => {
+              const minutos = apurados.get(p.id + ":" + d.data);
+              return minutos === undefined ? [] : [[d.data, minutos]];
+            }),
+          )
+        : undefined;
     linhas.push({
       id,
+      ponto,
       estado,
       versao: ultimo?.versao ?? 0,
       resumo: lote ? ultimo.resumo : resumoAtual,
@@ -282,17 +313,24 @@ async function lerFolha(
       lote,
       folha: (ultimo?.folha as unknown as Folha) ?? null,
       alerta:
-        memoria.conflitoBase && !lote
-          ? bloqueio(memoria)
-          : previa
-            ? !memoria.base
-              ? "Base indisponível"
-              : ""
-            : lote
-              ? mudou
-                ? "Origem alterada ou indisponível. Exibindo o lote original."
-                : ""
-              : bloqueio(memoria),
+        !lote && somenteFolgas(memoria)
+          ? "Somente folgas · sem lançamento financeiro"
+          : !lote &&
+              memoria.dias.some(
+                (d) => d.regra === null && d.minutos > (d.excedente ?? 0),
+              )
+            ? "Regra financeira de recesso indisponível para a unidade."
+            : memoria.conflitoBase && !lote
+              ? bloqueio(memoria)
+              : previa
+                ? !memoria.base
+                  ? "Base indisponível"
+                  : ""
+                : lote
+                  ? mudou
+                    ? "Origem alterada ou indisponível. Exibindo o lote original."
+                    : ""
+                  : bloqueio(memoria),
       historico: hist.map((e) => ({
         autor: e.usuario.nome,
         data: e.criadoEm.toISOString(),

@@ -1,17 +1,21 @@
+import { resumoHoras, type Linha } from "./dominio";
 import { minutosPagos } from "@/modules/recesso-forense/application/services/limite-pecunia";
 import {
   csv,
   planilha,
 } from "@/modules/recesso-forense/application/services/exportar-folha";
 import { horas } from "@/modules/recesso-forense/application/services/apuracao-recesso";
-import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
-import type { Linha } from "./dominio";
+import {
+  divisor,
+  moeda,
+} from "@/modules/recesso-forense/application/services/folha-recesso";
 import { baseDia } from "./bases";
 
 export function tabelas(linhas: Linha[]) {
   const itens = linhas.map((l) => {
     const m = l.memoria,
       f = l.folha!;
+    const resumo = resumoHoras(m);
     return [
       m.matricula,
       m.nome,
@@ -30,6 +34,9 @@ export function tabelas(linhas: Linha[]) {
       f.empenho,
       l.lote!,
       l.estado,
+      resumo.diasFolga,
+      horas(resumo.limite.credito),
+      horas(resumo.limite.saldo),
     ];
   });
   return {
@@ -52,6 +59,9 @@ export function tabelas(linhas: Linha[]) {
         "Empenho",
         "Lote SECP",
         "Estado",
+        "Folgas (dias)",
+        "Crédito convertido",
+        "Saldo inicial",
       ],
       ...itens,
     ],
@@ -70,6 +80,9 @@ export function tabelas(linhas: Linha[]) {
         "Homologação",
         "Aceite SECAD",
         "Excedente para conversão",
+        "Crédito dobrado",
+        "Opção",
+        "Divisor (h)",
       ],
       ...linhas.flatMap(({ memoria: m }) =>
         m.dias.map((d) => [
@@ -80,12 +93,17 @@ export function tabelas(linhas: Linha[]) {
           horas(d.previsto),
           horas(d.trabalhado),
           horas(minutosPagos(d)),
-          baseDia(m, d.data)! / 100,
-          m.percentual,
+          d.escolha === "FOLGA" ? "" : baseDia(m, d.data)! / 100,
+          d.escolha === "FOLGA" ? "" : (d.regra?.percentual ?? m.percentual),
           d.valor! / 100,
           m.homologacao,
           m.aceite,
           horas(d.excedente ?? 0),
+          horas((d.excedente ?? 0) * 2),
+          d.escolha,
+          d.escolha === "FOLGA"
+            ? ""
+            : (d.regra?.divisorMinutos ?? divisor) / 60,
         ]),
       ),
     ],

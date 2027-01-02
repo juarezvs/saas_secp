@@ -16,6 +16,15 @@ vi.mock("@/modules/auth/application/services/permissao.service", () => ({
 vi.mock("@/modules/auth/application/services/escopo-orgao.service", () => ({
   obterEscopoOrgaoDaSessao: async () => ctx,
 }));
+vi.mock(
+  "@/modules/recesso-forense/application/services/regra-financeira-recesso",
+  () => ({
+    regraFinanceiraRecesso: async () => ({
+      percentual: 100,
+      divisorMinutos: 12000,
+    }),
+  }),
+);
 vi.mock("@/modules/recesso-forense/application/services/base-folha", () => ({
   preencherBasesFolha: async (_: string, pessoas: { id: string }[]) =>
     new Map(

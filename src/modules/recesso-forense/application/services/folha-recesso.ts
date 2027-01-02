@@ -1,12 +1,21 @@
+import { Decimal } from "@prisma/client/runtime/index-browser";
 import { ratearPecunia, minutosPagos } from "./limite-pecunia";
 import { diasDeFolga } from "./apuracao-recesso";
+
+const Dinheiro = Decimal.clone({
+  precision: 40,
+  rounding: Decimal.ROUND_HALF_UP,
+});
 export type BaseFolha = {
+  porDia?: Record<string, BaseFolha>;
   centavos: number;
   competencia: string;
   descricao: string;
   rubricas: { codigo: number; descricao: string; centavos: number }[];
 };
+export type RegraRecesso = { percentual: number; divisorMinutos: number };
 export type DiaFolha = {
+  regra?: RegraRecesso | null;
   data: string;
   portaria: string;
   chefia: string;
@@ -39,10 +48,16 @@ export function valorPecunia(
   minutos: number,
   base: number | undefined,
   percentual: number,
+  divisorMinutos = divisor,
 ) {
   if (!minutos) return 0;
   return base
-    ? Math.round((base * minutos * (100 + percentual)) / (100 * divisor))
+    ? new Dinheiro(base)
+        .mul(minutos)
+        .mul(new Dinheiro(percentual.toString()).div(100).plus(1))
+        .div(divisorMinutos)
+        .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+        .toNumber()
     : null;
 }
 export function folhaServidor(
@@ -51,7 +66,6 @@ export function folhaServidor(
   simular: boolean,
   basesDiarias?: Record<string, number>,
 ) {
-  const fator = 100 + percentual;
   const competencias = [
     ...new Set(
       p.dias
@@ -63,11 +77,26 @@ export function folhaServidor(
     p.bases ? p.bases[mes] : p.base?.competencia === mes ? p.base : null;
   const referencias = competencias.map((competencia) => {
     const base = baseMes(competencia);
+    const dia = p.dias.find(
+      (d) => d.data.startsWith(competencia) && d.escolha === "PECUNIA",
+    );
+    const div = dia?.regra?.divisorMinutos ?? divisor;
     return {
       competencia,
       base,
-      hora: base ? Math.round(base.centavos / 200) : null,
-      horaRecesso: valorPecunia(60, base?.centavos, percentual),
+      hora:
+        base && dia?.regra !== null
+          ? valorPecunia(60, base.centavos, 0, div)
+          : null,
+      horaRecesso:
+        dia?.regra === null
+          ? null
+          : valorPecunia(
+              60,
+              base?.centavos,
+              dia?.regra?.percentual ?? percentual,
+              div,
+            ),
     };
   });
   const rateio = new Map(
@@ -86,6 +115,9 @@ export function folhaServidor(
       pagos: minutos,
       excedente: 0,
     };
+    const fator = 100 + (d.regra?.percentual ?? percentual);
+    const fonte = baseMes(d.data.slice(0, 7));
+    const vigente = fonte?.porDia ? fonte.porDia[d.data] : fonte;
     const credito =
       d.escolha === "FOLGA" ? minutos * 2 : Math.round((pagos * fator) / 100);
     return {
@@ -96,11 +128,14 @@ export function folhaServidor(
       origem: previsto ? "Previsto" : d.trabalhado ? "Apurado" : "Sem ponto",
       valor:
         d.escolha === "PECUNIA"
-          ? valorPecunia(
-              pagos,
-              basesDiarias?.[d.data] ?? baseMes(d.data.slice(0, 7))?.centavos,
-              percentual,
-            )
+          ? d.regra === null && pagos
+            ? null
+            : valorPecunia(
+                pagos,
+                basesDiarias?.[d.data] ?? vigente?.centavos,
+                d.regra?.percentual ?? percentual,
+                d.regra?.divisorMinutos,
+              )
           : 0,
     };
   });

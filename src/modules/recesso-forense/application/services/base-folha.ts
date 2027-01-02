@@ -14,12 +14,13 @@ export async function preencherBasesFolha(
     for (const d of p.dias) {
       if (d.escolha !== "PECUNIA") continue;
       const mes = d.data.slice(0, 7);
-      grupos.set(p.id + ":" + mes, [
-        {
-          dataConvocacao: new Date(d.data),
-          servidor: { orgaoId, matricula: p.matricula },
-        },
-      ]);
+      const chave = p.id + ":" + mes;
+      const grupo = grupos.get(chave) ?? [];
+      grupo.push({
+        dataConvocacao: new Date(d.data),
+        servidor: { orgaoId, matricula: p.matricula },
+      });
+      grupos.set(chave, grupo);
     }
   }
   const bases = await basesPrevisao(orgaoId, grupos);
