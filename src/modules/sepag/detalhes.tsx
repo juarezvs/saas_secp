@@ -1,3 +1,4 @@
+import { minutosPagos } from "@/modules/recesso-forense/application/services/limite-pecunia";
 import { useState } from "react";
 import { ModalBase } from "./modal-base";
 import { baseDia } from "./bases";
@@ -138,7 +139,14 @@ export function Detalhes({
                     ? "Sem ponto completo"
                     : horas(d.trabalhado)}
                 </td>
-                <td>{previa && !d.minutos ? "—" : horas(d.minutos)}</td>
+                <td>
+                  {previa && !d.minutos ? "—" : horas(minutosPagos(d))}
+                  {!!d.excedente && (
+                    <p className="text-amber-900">
+                      +{horas(d.excedente)} para conversão
+                    </p>
+                  )}
+                </td>
                 <td>
                   {moeda(baseDia(m, d.data))}
                   {m.ajustes?.dias[d.data] && !m.conflitoBase && (

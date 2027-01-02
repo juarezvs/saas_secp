@@ -1,3 +1,4 @@
+import { DevolverPeriodoSepag } from "./devolver-periodo-sepag";
 import Link from "next/link";
 import { AcompanhamentoSepag } from "./acompanhamento-sepag";
 import { papelNaCompetencia } from "../../application/services/decisao-recesso";
@@ -407,6 +408,18 @@ export async function AcompanhamentoRecesso({
               papel={papel}
             />
           ))}
+        {h?.status === "ACEITO_SECAD" &&
+          geral &&
+          aberto &&
+          p.perfilAtivoCodigo === "SEPAG" &&
+          p.permissoes.includes("recesso:gerenciar:seccional") && (
+            <DevolverPeriodoSepag
+              recesso={id}
+              homologacao={h.id}
+              versao={h.atualizadoEm.toISOString()}
+              competencia={String(mes).padStart(2, "0") + "/" + ano}
+            />
+          )}
         {h?.observacaoServidor && (
           <p className="text-sm">Servidor · {h.observacaoServidor}</p>
         )}
@@ -414,7 +427,12 @@ export async function AcompanhamentoRecesso({
           <p className="text-sm">Chefia · {h.observacaoChefia}</p>
         )}
         {h?.observacaoSecad && (
-          <p className="text-sm">SECAD · {h.observacaoSecad}</p>
+          <p className="text-sm">
+            {h.observacaoSecad.startsWith("Devolvido pela SEPAG")
+              ? ""
+              : "SECAD · "}
+            {h.observacaoSecad}
+          </p>
         )}
       </div>
     );

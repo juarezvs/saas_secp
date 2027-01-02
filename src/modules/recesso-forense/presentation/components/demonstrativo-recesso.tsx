@@ -1,5 +1,6 @@
 "use client";
 
+import { converterExcedente } from "../../application/services/limite-pecunia";
 import { RubricasConsideradas } from "./rubricas-consideradas";
 import type { BaseAcompanhamento } from "../../application/services/padrao-recesso";
 import { use, useEffect, useState, type ReactNode } from "react";
@@ -87,6 +88,9 @@ export function DemonstrativoRecesso({
     centavos,
     segundos,
   } = projetarRecesso(resumo, valor, turno, Math.max(agora, instante));
+  const limite = converterExcedente(
+    r.pecunia.reduce((n, d) => n + d.valido, 0),
+  );
   return (
     <>
       <dl
@@ -97,10 +101,7 @@ export function DemonstrativoRecesso({
           ["Trabalhadas", horas(r.real)],
           ["Computadas", horas(r.valido)],
           ["Folgas previstas", diasDeFolga(r.folgas) + " dia(s)"],
-          [
-            "Horas em pecúnia",
-            horas(r.pecunia.reduce((n, d) => n + d.valido, 0)),
-          ],
+          ["Horas em pecúnia", horas(limite.pagos)],
         ].map(([k, v]) => (
           <div key={k}>
             <dt className="text-xs">{k}</dt>
@@ -108,6 +109,13 @@ export function DemonstrativoRecesso({
           </div>
         ))}
       </dl>
+      {limite.excedente > 0 && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          Limite mensal de 44h atingido. Excedente de {horas(limite.excedente)}{" "}
+          × 2 = {horas(limite.credito)} · {limite.folgas} folga(s) de 6h e{" "}
+          {horas(limite.saldo)} para combinar com a chefia.
+        </p>
+      )}
       {r.dias.some((d) => d.escolha === "FOLGA") && (
         <p className="text-sm">
           Folga em dobro · {r.folgas} dia(s) trabalhado(s) com opção por folga ×

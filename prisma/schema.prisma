@@ -736,6 +736,7 @@ enum StatusIntegracaoProgramacaoFerias {
 }
 
 model Usuario {
+  usosSaldoRecesso UsoSaldoRecesso[]
   eventosSepag EventoSepag[]
   id                         String      @id @default(uuid()) @db.Uuid
   matricula                  String      @unique @db.VarChar(50)
@@ -2299,6 +2300,7 @@ model MarcacaoFacialEvidencia {
 }
 
 model ApuracaoDiaria {
+  usoSaldoRecesso UsoSaldoRecesso?
   id                String  @id @default(uuid()) @db.Uuid
   servidorId        String  @map("servidor_id") @db.Uuid
   jornadaServidorId String? @map("jornada_servidor_id") @db.Uuid
@@ -3678,6 +3680,7 @@ model EspelhoRecesso {
 }
 
 model HomologacaoRecesso {
+  usosSaldo UsoSaldoRecesso[]
   id         String @id @default(uuid()) @db.Uuid
   recessoId  String @map("recesso_id") @db.Uuid
   servidorId String @map("servidor_id") @db.Uuid
@@ -3712,6 +3715,23 @@ model HomologacaoRecesso {
   @@index([status])
   @@index([mesReferencia])
   @@map("recessos_homologacoes")
+}
+
+model UsoSaldoRecesso {
+  id String @id @default(uuid()) @db.Uuid
+  homologacaoId String @map("homologacao_id") @db.Uuid
+  apuracaoId String @unique @map("apuracao_id") @db.Uuid
+  usuarioId String @map("usuario_id") @db.Uuid
+  minutos Int
+  autorizados Int
+  motivo String @db.VarChar(500)
+  criadoEm DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+  homologacao HomologacaoRecesso @relation(fields:[homologacaoId],references:[id],onDelete:Restrict)
+  apuracao ApuracaoDiaria @relation(fields:[apuracaoId],references:[id],onDelete:Restrict)
+  usuario Usuario @relation(fields:[usuarioId],references:[id],onDelete:Restrict)
+  @@index([homologacaoId])
+  @@map("recessos_usos_saldo")
 }
 
 model OvertimePolicy {

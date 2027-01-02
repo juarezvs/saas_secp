@@ -90,7 +90,12 @@ export async function gravarResumo(
   const h = await db.homologacaoRecesso.upsert({
     where,
     create: { ...chave, ...dados },
-    update: { ...dados, status: "PENDENTE", observacaoChefia: null },
+    update: {
+      ...dados,
+      status: "PENDENTE",
+      observacaoChefia: null,
+      observacaoSecad: null,
+    },
   });
   for (const dia of escala) {
     const minutosTrabalhados = resumo.dias.find(

@@ -1,4 +1,5 @@
 "use client";
+import { folgasConvertidas } from "../../application/services/limite-pecunia";
 import { Download } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
 import {
@@ -244,9 +245,9 @@ export function FolhaRecesso({
             Como a pecúnia é calculada?
           </summary>
           <p className="mt-2">
-            Pecúnia diária = base SARH 114050 com FC/CJ × minutos computados ×{" "}
-            {((100 + percentual) / 100).toLocaleString("pt-BR")} ÷ 12.000.
-            Divisor de 200 horas e adicional de {percentual}%. Rubrica
+            Pecúnia diária = base SARH 114050 com FC/CJ × minutos em pecúnia
+            (até 44h/mês) × {((100 + percentual) / 100).toLocaleString("pt-BR")}{" "}
+            ÷ 12.000. Divisor de 200 horas e adicional de {percentual}%. Rubrica
             HE_RECESSO_
             {percentual}.
           </p>
@@ -263,7 +264,10 @@ export function FolhaRecesso({
           ["Servidores", linhas.length],
           [
             "Folgas previstas (dias)",
-            linhas.reduce((s, l) => s + l.folgasComAdicional, 0),
+            linhas.reduce(
+              (s, l) => s + l.folgasComAdicional + folgasConvertidas(l.dias),
+              0,
+            ),
           ],
           ...(financeiro
             ? [
@@ -381,7 +385,11 @@ export function FolhaRecesso({
                     )}
                     <td>
                       {l.folgas}d · {horas(l.minFolga)}
-                      <p>Previsão · {l.folgasComAdicional} dia(s) de folga</p>
+                      <p>
+                        Previsão ·{" "}
+                        {l.folgasComAdicional + folgasConvertidas(l.dias)}{" "}
+                        dia(s) de folga
+                      </p>
                     </td>
                     <td>
                       <button
@@ -445,7 +453,8 @@ export function FolhaRecesso({
                                         d.escolha === "FOLGA" && d.minutos > 0,
                                     ).length,
                                   )}{" "}
-                                  folga(s){" "}
+                                  folga(s) por opção · {folgasConvertidas(dias)}{" "}
+                                  por excedente{" "}
                                   {financeiro &&
                                     " · Pecúnia " +
                                       (carregando
@@ -461,7 +470,7 @@ export function FolhaRecesso({
                         <p className="font-semibold">
                           Trabalho para folga · {l.folgas} dia(s) (
                           {horas(l.minFolga)}){" "}
-                          {" · Previsão de folgas em dobro " +
+                          {" · Previsão de folgas por opção em dobro " +
                             l.folgasComAdicional +
                             " dia(s) (" +
                             horas(l.creditoFolga) +
@@ -514,6 +523,7 @@ export function FolhaRecesso({
                                   "Apurado",
                                   "Origem",
                                   "Considerado",
+                                  "Excedente mensal",
                                   ...(simulacao ? ["Com adicional"] : []),
                                   ...(financeiro ? ["Valor"] : []),
                                 ].map((k) => (
@@ -533,6 +543,7 @@ export function FolhaRecesso({
                                   <td>{horas(d.trabalhado)}</td>
                                   <td>{d.origem}</td>
                                   <td>{horas(d.minutos)}</td>
+                                  <td>{horas(d.excedente ?? 0)}</td>
                                   {simulacao && <td>{horas(d.credito)}</td>}
                                   {financeiro && (
                                     <td>{carregando ? "…" : moeda(d.valor)}</td>

@@ -109,7 +109,7 @@ it("exige seleção única e portaria antes de convocar", () => {
   });
   expect(screen.queryByText("2025")).toBeNull();
 });
-it("oferece as quatro etapas e orienta o cadastro da primeira portaria", () => {
+it("oferece as etapas e a conferência de folgas e orienta o cadastro da primeira portaria", () => {
   render(
     <PainelRecesso
       id="r"
@@ -129,7 +129,8 @@ it("oferece as quatro etapas e orienta o cadastro da primeira portaria", () => {
     />,
   );
   const abas = screen.getByRole("navigation").querySelectorAll("a");
-  expect(abas).toHaveLength(4);
+  expect(abas).toHaveLength(5);
+  expect(abas[4].textContent).toContain("Conferência de folgas");
   expect(abas[0].textContent).toContain("Portarias e convocações");
   expect(abas[1].textContent).toContain("Espelho e envio");
   expect(abas[2].textContent).toContain("A chefia homologa. A SECAD autoriza.");

@@ -1,3 +1,4 @@
+import { ratearPecunia } from "./limite-pecunia";
 import { cache } from "react";
 import {
   rubricasHorasExtrasSarh,
@@ -234,7 +235,9 @@ export async function previsao(
   base: BaseAcompanhamento | null | undefined,
   lotacao?: string,
 ) {
-  const { pecunia } = r.resumo;
+  const pecunia = ratearPecunia(r.resumo.pecunia, (d) => d.valido)
+    .filter((x) => x.pagos > 0)
+    .map(({ dia, pagos }) => ({ ...dia, valido: pagos }));
   if (!pecunia.length) return 0;
   const competencia = pecunia[0].data.slice(0, 7);
   try {

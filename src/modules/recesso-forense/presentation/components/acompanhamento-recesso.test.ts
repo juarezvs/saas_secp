@@ -9,6 +9,9 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AcompanhamentoRecesso } from "./acompanhamento-recesso";
+vi.mock("@/modules/recesso-forense/application/actions/folgas.actions", () => ({
+  devolverPeriodoSepag: vi.fn(),
+}));
 vi.mock("../../application/actions/recesso-forense.actions", () => ({
   alterarChefiaRecessoAction: vi.fn(),
   enviarPeloServidorAction: vi.fn(),

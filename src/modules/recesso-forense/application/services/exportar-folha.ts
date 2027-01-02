@@ -1,3 +1,4 @@
+import { folgasConvertidas } from "./limite-pecunia";
 import { strToU8, zipSync } from "fflate";
 import { horas } from "./apuracao-recesso";
 import { type LinhaFolha, moeda } from "./folha-recesso";
@@ -171,7 +172,9 @@ export function tabelasFolha(
       "Dias trabalhados para folga",
       simulacao ? "Previsão de folgas (dias)" : "Folgas previstas (dias)",
       "Horas folga",
-      "Crédito em dobro",
+      "Crédito em dobro por opção",
+      "Dias por opção",
+      "Dias por excedente de 44h",
     ],
   ];
   const diario: Tabela = [
@@ -187,6 +190,7 @@ export function tabelasFolha(
       "Limite",
       "Apurado",
       "Considerado",
+      "Excedente mensal",
       "Origem",
       ...(financeiro ? ["Pecúnia (R$)"] : []),
     ],
@@ -227,9 +231,11 @@ export function tabelasFolha(
           ]
         : []),
       l.folgas,
-      l.folgasComAdicional,
+      l.folgasComAdicional + folgasConvertidas(l.dias),
       horas(l.minFolga),
       horas(l.creditoFolga),
+      l.folgasComAdicional,
+      folgasConvertidas(l.dias),
     ]);
     for (const d of l.dias)
       diario.push([
@@ -244,6 +250,7 @@ export function tabelasFolha(
         horas(d.previsto),
         horas(d.trabalhado),
         horas(d.minutos),
+        horas(d.excedente ?? 0),
         d.origem,
         ...(financeiro ? [reais(d.valor)] : []),
       ]);

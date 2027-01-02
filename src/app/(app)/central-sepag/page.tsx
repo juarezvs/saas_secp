@@ -56,6 +56,10 @@ export default async function Page({
       ) : (
         <Central
           key={atual.id + String(dados.previa)}
+          podeDevolver={
+            acesso.perfilAtivoCodigo === "SEPAG" &&
+            acesso.permissoes.includes("recesso:gerenciar:seccional")
+          }
           previa={dados.previa}
           recesso={atual.id}
           linhas={dados.linhas}

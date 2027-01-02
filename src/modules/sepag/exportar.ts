@@ -1,3 +1,4 @@
+import { minutosPagos } from "@/modules/recesso-forense/application/services/limite-pecunia";
 import {
   csv,
   planilha,
@@ -62,12 +63,13 @@ export function tabelas(linhas: Linha[]) {
         "Chefia",
         "Limite",
         "Trabalhado",
-        "Considerado",
+        "Pecúnia até 44h",
         "Base (R$)",
         "Adicional (%)",
         "Valor (R$)",
         "Homologação",
         "Aceite SECAD",
+        "Excedente para conversão",
       ],
       ...linhas.flatMap(({ memoria: m }) =>
         m.dias.map((d) => [
@@ -77,12 +79,13 @@ export function tabelas(linhas: Linha[]) {
           d.chefia,
           horas(d.previsto),
           horas(d.trabalhado),
-          horas(d.minutos),
+          horas(minutosPagos(d)),
           baseDia(m, d.data)! / 100,
           m.percentual,
           d.valor! / 100,
           m.homologacao,
           m.aceite,
+          horas(d.excedente ?? 0),
         ]),
       ),
     ],

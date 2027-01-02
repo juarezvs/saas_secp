@@ -32,6 +32,7 @@ import {
   type Linha,
   type Acao,
 } from "./dominio";
+import { DevolverPeriodoSepag } from "@/modules/recesso-forense/presentation/components/devolver-periodo-sepag";
 import { BotaoFolha } from "./botao-folha";
 import { executarSepag, folhasRecesso } from "./acoes";
 import { Detalhes, dataBr } from "./detalhes";
@@ -62,11 +63,13 @@ export function Central({
   recesso,
   permissoes,
   previa = false,
+  podeDevolver = false,
 }: {
   linhas: Linha[];
   recesso: string;
   permissoes: string[];
   previa?: boolean;
+  podeDevolver?: boolean;
 }) {
   const router = useRouter();
   const [ocupado, iniciar] = useTransition();
@@ -567,6 +570,14 @@ export function Central({
             {acao ? acoes[acao][0] : "Memória de cálculo"}
           </SheetTitle>
           <SheetDescription>Recesso forense · SEPAG</SheetDescription>
+          {detalhe && podeDevolver && !previa && !detalhe.lote && (
+            <DevolverPeriodoSepag
+              recesso={recesso}
+              homologacao={detalhe.memoria.revisao.split(":")[0]}
+              versao={detalhe.memoria.revisao.split(":").slice(1).join(":")}
+              competencia={dataBr(detalhe.memoria.competencia)}
+            />
+          )}
           {detalhe && (
             <Detalhes
               linha={detalhe}

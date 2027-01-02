@@ -1,3 +1,4 @@
+import { ratearPecunia, minutosPagos } from "./limite-pecunia";
 import { diasDeFolga } from "./apuracao-recesso";
 export type BaseFolha = {
   centavos: number;
@@ -69,20 +70,34 @@ export function folhaServidor(
       horaRecesso: valorPecunia(60, base?.centavos, percentual),
     };
   });
+  const rateio = new Map(
+    ratearPecunia(
+      p.dias.filter((d) => d.escolha === "PECUNIA"),
+      (d) =>
+        simular && !d.trabalhado
+          ? d.previsto
+          : Math.min(d.trabalhado, d.previsto),
+    ).map((x) => [x.dia, x]),
+  );
   const dias = p.dias.map((d) => {
     const previsto = simular && !d.trabalhado;
     const minutos = previsto ? d.previsto : Math.min(d.trabalhado, d.previsto);
+    const { pagos, excedente } = rateio.get(d) ?? {
+      pagos: minutos,
+      excedente: 0,
+    };
     const credito =
-      d.escolha === "FOLGA" ? minutos * 2 : Math.round((minutos * fator) / 100);
+      d.escolha === "FOLGA" ? minutos * 2 : Math.round((pagos * fator) / 100);
     return {
       ...d,
       minutos,
+      excedente: excedente || undefined,
       credito,
       origem: previsto ? "Previsto" : d.trabalhado ? "Apurado" : "Sem ponto",
       valor:
         d.escolha === "PECUNIA"
           ? valorPecunia(
-              minutos,
+              pagos,
               basesDiarias?.[d.data] ?? baseMes(d.data.slice(0, 7))?.centavos,
               percentual,
             )
@@ -103,7 +118,7 @@ export function folhaServidor(
     pecunia: pecunia.length,
     folgas: folgas.length,
     folgasComAdicional: diasDeFolga(folgas.length),
-    minPecunia: pecunia.reduce((s, d) => s + d.minutos, 0),
+    minPecunia: pecunia.reduce((s, d) => s + minutosPagos(d), 0),
     minFolga: folgas.reduce((s, d) => s + d.minutos, 0),
     creditoFolga: folgas.reduce((s, d) => s + d.credito, 0),
     creditoPecunia: pecunia.reduce((s, d) => s + d.credito, 0),

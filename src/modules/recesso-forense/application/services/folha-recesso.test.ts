@@ -117,3 +117,44 @@ it("exporta duas abas e restringe o relatório de folga", () => {
     csv(tabelasFolha(linhas, "SECAP", 100, false, false).Consolidado),
   ).not.toContain("Base (R$)");
 });
+it("limita por competência, mesmo em portarias distintas e com alteração de base diária", () => {
+  const dias = Array.from({ length: 9 }, (_, i) => ({
+    ...dia,
+    data: "2026-12-" + (20 + i),
+    portaria: i > 5 ? "B" : "A",
+  }));
+  const linha = folhaServidor(
+    {
+      ...p,
+      dias: [
+        ...dias.reverse(),
+        { ...dia, data: "2027-01-02" },
+        { ...p.dias[1], data: "2026-12-29" },
+      ],
+    },
+    100,
+    false,
+    { "2026-12-28": 2000000 },
+  );
+  expect(linha).toMatchObject({
+    dezembro: 440000,
+    janeiro: 60000,
+    minPecunia: 3000,
+    folgasComAdicional: 2,
+  });
+  const [cabecalho, itens] = tabelasFolha(
+    [linha],
+    "SECAP",
+    100,
+    false,
+    false,
+  ).Consolidado;
+  expect(itens[cabecalho.indexOf("Folgas previstas (dias)")]).toBe(5);
+  expect(itens[cabecalho.indexOf("Dias por excedente de 44h")]).toBe(3);
+  expect(linha.dias[0]).toMatchObject({ excedente: 360, valor: 0 });
+  expect(linha.dias[1]).toMatchObject({ excedente: 240, valor: 20000 });
+  expect(
+    folhaServidor({ ...linha, dias: [linha.dias[0]] }, 100, false).dias[0]
+      .excedente,
+  ).toBeUndefined();
+});

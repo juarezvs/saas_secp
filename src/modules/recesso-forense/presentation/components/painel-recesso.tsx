@@ -9,6 +9,7 @@ import {
   Plus,
   Pencil,
   CalendarRange,
+  CalendarCheck,
   FileText,
   Send,
   ClipboardCheck,
@@ -107,6 +108,15 @@ export function PainelRecesso(p: Props) {
         : p.gestor
           ? (p.autorizados ?? 0) + " período(s) autorizado(s)"
           : "Autorizados pela SECAD",
+    },
+    {
+      ok: p.espelho || p.folha || p.homologar || p.gestor,
+      url: "folgas",
+      icon: CalendarCheck,
+      title: "Conferência de folgas",
+      papel: "Servidor, chefia e SECAP",
+      hint: "Veja a conversão e o usufruto do saldo de horas.",
+      resumo: "Excedente mensal · 44h",
     },
   ];
   const ativa = tabs.find((t) => t.ok && path === base + "/" + t.url);
@@ -214,6 +224,10 @@ export function PainelRecesso(p: Props) {
                   permissoes.homologar && "homologacao",
                   permissoes.folha && "folha",
                   permissoes.acompanhar && "acompanhamento",
+                  (permissoes.espelho ||
+                    permissoes.folha ||
+                    permissoes.homologar) &&
+                    "folgas",
                 ].filter(Boolean);
                 const destino =
                   rotas.find((rota) => rota && path === base + "/" + rota) ||

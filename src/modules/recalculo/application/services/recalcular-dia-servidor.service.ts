@@ -1,3 +1,7 @@
+import {
+  atrasoDisponivel,
+  compensarAtraso,
+} from "@/modules/recesso-forense/application/services/compensar-atraso";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/shared/infrastructure/database/prisma";
 import { calcularApuracaoDiaria } from "@/modules/apuracao/application/services/calcular-apuracao-diaria.service";
@@ -454,24 +458,44 @@ export async function recalcularDiaServidorService(
       marcacoes: marcacoesNormalizadas,
       fusoHorario,
     });
-  const calculo = aplicarApuracaoProvisoriaDiaNaoEncerrado({
+  const bruto = aplicarApuracaoProvisoriaDiaNaoEncerrado({
     calculo: calculoComSolicitacoes,
     dataReferencia: dataNormalizada,
   });
-  const apuracaoProvisoriaDiaNaoEncerrado =
-    calculo !== calculoComSolicitacoes;
-  const ocorrenciasPersistidas = dispensaAdministrativa
-    ? [
-        ...calculo.ocorrencias,
-        {
-          tipo: "DISPENSA_PONTO" as const,
-          descricao: descricaoOcorrenciaDispensaPonto(dispensaAdministrativa),
-          minutos: calculo.cargaPrevistaMinutos,
-        },
-      ]
-    : calculo.ocorrencias;
-
+  const apuracaoProvisoriaDiaNaoEncerrado = bruto !== calculoComSolicitacoes;
   const persistirApuracao = async (tx: Prisma.TransactionClient) => {
+    const uso = await tx.usoSaldoRecesso.findFirst({
+      where: { apuracao: { servidorId, dataReferencia: dataNormalizada } },
+      select: { id: true, minutos: true },
+    });
+    const compensado = uso
+      ? Math.min(
+          uso.minutos,
+          atrasoDisponivel(
+            bruto,
+            previsaoJornadaDia?.janela?.inicio ??
+              jornadaServidor?.jornada.horarioEntradaPadrao,
+            fusoHorario,
+          ),
+        )
+      : 0;
+    if (uso && uso.minutos !== compensado)
+      await tx.usoSaldoRecesso.update({
+        where: { id: uso.id },
+        data: { minutos: compensado },
+      });
+    const calculo = compensarAtraso(bruto, compensado);
+    const ocorrenciasPersistidas = dispensaAdministrativa
+      ? [
+          ...calculo.ocorrencias,
+          {
+            tipo: "DISPENSA_PONTO" as const,
+            descricao: descricaoOcorrenciaDispensaPonto(dispensaAdministrativa),
+            minutos: calculo.cargaPrevistaMinutos,
+          },
+        ]
+      : calculo.ocorrencias;
+
     const apuracaoAtualizada = await tx.apuracaoDiaria.upsert({
       where: {
         servidorId_dataReferencia: {
@@ -530,6 +554,7 @@ export async function recalcularDiaServidorService(
           dispensaPontoAdministrativa: dispensaAdministrativa,
           trabalhoRemoto: calculo.trabalhoRemoto,
           frequenciaManual: calculo.frequenciaManual,
+          ...(uso ? { saldoRecesso: { id: uso.id, minutos: compensado } } : {}),
           solicitacoesAplicadas,
           apuracaoProvisoriaDiaNaoEncerrado,
         },
@@ -587,6 +612,7 @@ export async function recalcularDiaServidorService(
           dispensaPontoAdministrativa: dispensaAdministrativa,
           trabalhoRemoto: calculo.trabalhoRemoto,
           frequenciaManual: calculo.frequenciaManual,
+          ...(uso ? { saldoRecesso: { id: uso.id, minutos: compensado } } : {}),
           solicitacoesAplicadas,
           apuracaoProvisoriaDiaNaoEncerrado,
         },
@@ -641,14 +667,9 @@ export async function recalcularDiaServidorService(
       });
     }
 
-    return apuracaoAtualizada;
+    return { apuracao: apuracaoAtualizada, calculo };
   };
-  const apuracao = transacao
+  return transacao
     ? await persistirApuracao(transacao)
     : await prisma.$transaction(persistirApuracao);
-
-  return {
-    apuracao,
-    calculo,
-  };
 }

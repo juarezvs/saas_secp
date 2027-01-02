@@ -1,3 +1,4 @@
+import { limiteMensal } from "./limite-pecunia";
 import type { apurarRecesso } from "./apuracao-recesso";
 
 type Resumo = ReturnType<typeof apurarRecesso>;
@@ -57,8 +58,13 @@ export function projetarRecesso(
   const atual = { ...dia, real, valido, excesso };
   const pagar = dia.escolha === "PECUNIA" && computados > 0;
   let valor = centavos;
-  if (pagar && valor !== null) {
-    const parcial = (turno.taxa ?? 0) * computados;
+  const restante =
+    Math.max(
+      0,
+      limiteMensal - resumo.pecunia.reduce((s, d) => s + d.valido, 0),
+    ) * 60;
+  if (pagar && valor !== null && restante > 0) {
+    const parcial = (turno.taxa ?? 0) * Math.min(computados, restante);
     valor =
       turno.taxa === null
         ? null

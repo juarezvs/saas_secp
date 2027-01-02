@@ -1,4 +1,5 @@
 "use client";
+import { minutosPagos } from "@/modules/recesso-forense/application/services/limite-pecunia";
 import {
   useState,
   useTransition,
@@ -304,7 +305,7 @@ function Editor({
             ? [
                 previa ? "Estimativa do dia" : "Valor do dia",
                 d.minutos && base
-                  ? moeda(valorPecunia(d.minutos, base, m.percentual))
+                  ? moeda(valorPecunia(minutosPagos(d), base, m.percentual))
                   : "—",
               ]
             : previa
@@ -321,7 +322,9 @@ function Editor({
         <div className="space-y-1 text-xs">
           <p>
             Limite {horas(d.previsto)} · Trabalhado {horas(d.trabalhado)} ·
-            Considerado {horas(d.minutos)} · {d.chefia}
+            Considerado {horas(minutosPagos(d))}{" "}
+            {d.excedente ? " · Excedente " + horas(d.excedente) : ""} ·{" "}
+            {d.chefia}
           </p>
           {base && d.minutos > 0 ? (
             <>
@@ -330,8 +333,9 @@ function Editor({
                 {m.percentual}%
               </p>
               <p className="font-semibold">
-                {moeda(base)} ÷ 200 × (1 + {m.percentual}%) × {d.minutos} min ÷
-                60 = {moeda(valorPecunia(d.minutos, base, m.percentual))}
+                {moeda(base)} ÷ 200 × (1 + {m.percentual}%) × {minutosPagos(d)}{" "}
+                min ÷ 60 ={" "}
+                {moeda(valorPecunia(minutosPagos(d), base, m.percentual))}
               </p>
               <p>O arredondamento é feito no valor final do dia.</p>
             </>

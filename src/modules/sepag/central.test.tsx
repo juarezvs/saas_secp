@@ -4,6 +4,9 @@ import { render, fireEvent, screen, cleanup } from "@testing-library/react";
 import { Central } from "./central";
 import { permissao, type Linha } from "./dominio";
 import { folhaServidor } from "@/modules/recesso-forense/application/services/folha-recesso";
+vi.mock("@/modules/recesso-forense/application/actions/folgas.actions", () => ({
+  devolverPeriodoSepag: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("./acoes", () => ({
   executarSepag: vi.fn(),

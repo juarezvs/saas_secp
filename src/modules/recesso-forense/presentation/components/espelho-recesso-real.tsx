@@ -181,7 +181,12 @@ export function EspelhoRecessoReal({
                     <p className="text-sm">Chefia · {h.observacaoChefia}</p>
                   )}
                   {h?.observacaoSecad && (
-                    <p className="text-sm">SECAD · {h.observacaoSecad}</p>
+                    <p className="text-sm">
+                      {h.observacaoSecad.startsWith("Devolvido pela SEPAG")
+                        ? ""
+                        : "SECAD · "}
+                      {h.observacaoSecad}
+                    </p>
                   )}
                 </>
               ) : (
