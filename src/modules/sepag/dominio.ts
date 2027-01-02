@@ -80,13 +80,26 @@ export type Linha = {
   }[];
 };
 export type Acao =
+  | "cancelarConferencia"
+  | "desconfirmar"
   | "conferir"
   | "pendencia"
   | "confirmar"
   | "conciliar"
   | "exportar";
 export const permissao = (acao: Acao | "consultar" | "ajustar-base") =>
-  "sepag:" + (acao === "pendencia" ? "conferir" : acao) + ":seccional";
+  "sepag:" +
+  (acao === "pendencia" || acao === "cancelarConferencia"
+    ? "conferir"
+    : acao === "desconfirmar"
+      ? "confirmar"
+      : acao) +
+  ":seccional";
+
+export function folhaSarh(chave: string) {
+  const [ano, mes, numero] = chave.split("-");
+  return mes + "/" + ano + "-" + numero;
+}
 export const origem = (m: Memoria) =>
   (m.ajustes?.original ?? m.base)?.rubricas.some((r) => r.codigo === 990089);
 export function bloqueio(m: Memoria) {
@@ -106,6 +119,13 @@ export function bloqueio(m: Memoria) {
   return "";
 }
 export function permitido(a: Acao, l: Linha) {
+  if (a === "cancelarConferencia") return !l.lote && l.estado === "CONFERIDO";
+  if (a === "desconfirmar")
+    return (
+      !!l.lote &&
+      !!l.folha &&
+      ["CONFIRMADO", "DIVERGENTE", "CONCILIADO"].includes(l.estado)
+    );
   if (a === "exportar")
     return !!l.lote && !l.alerta && l.estado !== "DIVERGENTE";
   if (a === "conciliar") return !!l.lote;

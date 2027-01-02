@@ -52,8 +52,13 @@ Enquanto o recesso estiver em conferência, a tarja PRÉVIA identifica a consult
 
 1. Selecionar órgão e recesso liberado. A grade agrupa por matrícula e competência as convocações publicadas em pecúnia com aceite diário e mensal da SECAD. Clicar no nome para conferir os dias, as rubricas da base, os limites e as aprovações.
 2. Registrar uma pendência com motivo ou conferir os valores. Para requisitados, validar a remuneração de origem. Mudanças nos dados exigem nova conferência.
-3. Confirmar até 200 itens da mesma competência. Informar a chave de uma folha suplementar com RECESSO na descrição do SARH e verificar a rubrica proposta. O SECP usa 114050 para o exercício corrente e 161094 para exercício anterior. Os códigos seguem o histórico observado e devem ser homologados pela SEPAG. Processo e empenho são opcionais.
+3. Confirmar até 200 itens da mesma competência. Selecionar a folha suplementar pelo identificador do SARH e verificar a descrição e a rubrica proposta. A consulta lista as folhas de tipo S com RECESSO na descrição a partir da competência. O SARH apresenta a chave no formato MM/AAAA-NN. Por exemplo, 01/2026-15 corresponde a ADMFPT50.CHAVE_FOLHA de 15/01/2026. A chave identifica o destino e não informa a data efetiva de pagamento. O SECP usa 114050 para o exercício corrente e 161094 para exercício anterior. Os códigos seguem o histórico observado e devem ser homologados pela SEPAG. Processo e empenho são opcionais.
 4. Filtrar pelo lote e selecionar os itens para gerar a relação de conferência em Excel, CSV ou PDF. Os arquivos não constituem leiaute homologado de importação. O lançamento continua no SARH.
 5. Conciliar a seleção após o processamento. O SECP compara a digitação (ADMFPT55) e a ficha (ADMFPT54), incluindo chave, matrícula, rubrica, sequencial e centavos. Mês e ano são verificados quando preenchidos. Investigar duplicidades, ausências ou diferenças e repetir a consulta após a regularização. Conciliação não atesta crédito bancário.
 
-Lotes confirmados não são editáveis. Se a fonte mudar, a memória original permanece no histórico e a exportação é bloqueada. A Central não executa estornos, retificações ou escrita no SARH.
+## Reversões
+
+- **Cancelar Conferência** usa a permissão de conferir. Marque os itens conferidos de uma competência, informe o motivo e confirme. Eles voltam a **A conferir**, com os ajustes mantidos.
+- **Desconfirmar Lote** usa a permissão de confirmar. Marque um integrante e revise a lista completa, inclusive os itens ocultos pelo filtro. Confirme o lote inteiro e informe o motivo. A operação é bloqueada se houver lançamentos de horas extras na digitação ou na ficha financeira consultada, ou se o SARH não puder validar a folha. Descarte os TXT antigos. Os itens voltam a **Conferido**, sujeitos a nova conferência quando houver alteração de origem.
+
+As reversões registram autor, data e motivo em nova versão. Lotes confirmados não são editáveis. Se a fonte mudar, a memória original permanece no histórico e a exportação é bloqueada. A Central não executa estornos, retificações ou escrita no SARH.

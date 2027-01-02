@@ -3,6 +3,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCheck,
+  Undo2,
+  ArchiveRestore,
   Check,
   RefreshCw,
   FileDown,
@@ -19,6 +21,7 @@ import { horas } from "@/modules/recesso-forense/application/services/apuracao-r
 import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
 import {
   estados,
+  folhaSarh,
   origem,
   permissao,
   permitido,
@@ -27,13 +30,15 @@ import {
   type Acao,
 } from "./dominio";
 import { BotaoFolha } from "./botao-folha";
-import { executarSepag } from "./acoes";
+import { executarSepag, folhasRecesso } from "./acoes";
 import { Detalhes, dataBr } from "./detalhes";
 
 const acoes = {
   conferir: ["Conferir", Check],
+  cancelarConferencia: ["Cancelar Conferência", Undo2],
   pendencia: ["Registrar pendência", Flag],
   confirmar: ["Confirmar lote", CheckCheck],
+  desconfirmar: ["Desconfirmar Lote", ArchiveRestore],
   exportar: ["Exportar", FileDown],
   conciliar: ["Conciliar SARH", Scale],
 } as const;
@@ -83,6 +88,30 @@ export function Central({
   const visiveis = filtradas.filter((l) => !estado || l.estado === estado);
   const selecionadas = visiveis.filter((l) => ids.includes(l.id)),
     primeira = selecionadas[0];
+  const [folhas, listar] = useState<{ chave: string; descricao: string }[]>([]);
+  const [consultando, consultar] = useTransition();
+  function buscarFolhas() {
+    definir("");
+    listar([]);
+    falha("");
+    consultar(async () => {
+      try {
+        const resposta = await folhasRecesso(
+          recesso,
+          primeira.memoria.competencia,
+        );
+        if (resposta.folhas) listar(resposta.folhas);
+        else falha(resposta.erro);
+      } catch {
+        falha("Falha ao consultar o SARH. Tente novamente.");
+      }
+    });
+  }
+  const reversao = acao === "desconfirmar" || acao === "cancelarConferencia";
+  const envolvidos =
+    acao === "desconfirmar" && primeira?.lote
+      ? linhas.filter((l) => l.lote === primeira.lote)
+      : selecionadas;
   const codigo = rubrica(primeira?.memoria.competencia ?? "", chave);
   const mesma = selecionadas.every(
     (l) =>
@@ -104,7 +133,7 @@ export function Central({
         const resposta = await executarSepag({
           recesso,
           acao,
-          itens: selecionadas.map(({ id, versao, resumo }) => ({
+          itens: envolvidos.map(({ id, versao, resumo }) => ({
             id,
             versao,
             resumo,
@@ -262,7 +291,10 @@ export function Central({
                         selecionadas.length > 200 ||
                         !selecionadas.every((l) => permitido(a, l))
                       }
-                      onClick={() => abrir(a)}
+                      onClick={() => {
+                        abrir(a);
+                        if (a === "confirmar") buscarFolhas();
+                      }}
                     >
                       <Icone size={15} />
                       {titulo}
@@ -455,7 +487,7 @@ export function Central({
                                 marcar([]);
                               }}
                             >
-                              {l.lote.slice(0, 8)} · {dataBr(l.folha.chave)}
+                              {l.lote.slice(0, 8)} · {folhaSarh(l.folha.chave)}
                             </button>
                           ) : (
                             "—"
@@ -516,11 +548,38 @@ export function Central({
               }}
             >
               <b>
-                {dataBr(primeira.memoria.competencia)} · {selecionadas.length}{" "}
-                item(ns) · {total(selecionadas)}
+                {dataBr(primeira.memoria.competencia)} · {envolvidos.length}{" "}
+                item(ns) · {total(envolvidos)}
               </b>
+              {acao === "cancelarConferencia" && (
+                <p>
+                  Os itens voltarão para “A conferir”. Os ajustes de base e o
+                  histórico serão mantidos.
+                </p>
+              )}
+              {acao === "desconfirmar" && (
+                <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-amber-950">
+                  <strong>
+                    Lote {primeira.lote?.slice(0, 8)} · Folha{" "}
+                    {folhaSarh(primeira.folha!.chave)}
+                  </strong>
+                  <p>
+                    Esta ação atinge o lote inteiro, inclusive itens fora do
+                    filtro. Os itens voltarão a “Conferido”. Se a origem mudou,
+                    precisarão de nova conferência.
+                  </p>
+                  <p>
+                    O SECP consulta o SARH e bloqueia a reversão se houver
+                    lançamentos. Descarte os arquivos TXT anteriores deste lote.
+                  </p>
+                  <label>
+                    <input type="checkbox" required /> Confirmo a desconfirmação
+                    de todos os itens listados.
+                  </label>
+                </div>
+              )}
               <ul className="max-h-52 overflow-auto">
-                {selecionadas.map(({ memoria: m }) => (
+                {envolvidos.map(({ memoria: m }) => (
                   <li
                     className="flex justify-between gap-2 border-b py-2"
                     key={m.id}
@@ -542,17 +601,59 @@ export function Central({
                 )}
               {acao === "confirmar" && (
                 <>
-                  <label className="grid gap-1">
-                    Chave da folha suplementar de recesso no SARH
-                    <input
-                      required
-                      type="date"
-                      className={campo}
-                      min={primeira.memoria.competencia + "-01"}
-                      value={chave}
-                      onChange={(e) => definir(e.target.value)}
-                    />
-                  </label>
+                  <div className="grid min-w-0 gap-2">
+                    <label className="grid min-w-0 gap-1">
+                      Folha suplementar de recesso no SARH
+                      <select
+                        aria-label="Folha suplementar de recesso no SARH"
+                        required
+                        className={campo + " w-full min-w-0"}
+                        disabled={consultando || ocupado || !folhas.length}
+                        value={chave}
+                        onChange={(e) => definir(e.target.value)}
+                      >
+                        <option value="">
+                          {consultando
+                            ? "Consultando o SARH…"
+                            : "Selecione a folha"}
+                        </option>
+                        {folhas.map((f) => (
+                          <option key={f.chave} value={f.chave}>
+                            {folhaSarh(f.chave)} · {f.descricao}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="text-xs text-slate-600">
+                      O identificador segue o formato mês/ano–número do SARH. A
+                      chave identifica a folha de destino e não define a data de
+                      pagamento.
+                    </p>
+                    {chave && (
+                      <p className="rounded bg-blue-50 p-2">
+                        {folhas.find((f) => f.chave === chave)?.descricao} ·
+                        Chave {dataBr(chave)}
+                      </p>
+                    )}
+                    {!consultando && !folhas.length && (
+                      <>
+                        {!erro && (
+                          <p role="status">
+                            Nenhuma folha suplementar com RECESSO na descrição
+                            foi encontrada a partir desta competência. Folhas de
+                            teste não servem para confirmação oficial.
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          className={botao}
+                          onClick={buscarFolhas}
+                        >
+                          Consultar novamente
+                        </button>
+                      </>
+                    )}
+                  </div>
                   <label className="grid gap-1">
                     Processo SEI (opcional)
                     <input name="processo" maxLength={80} className={campo} />
@@ -584,20 +685,22 @@ export function Central({
               ) : acao === "conciliar" ? (
                 <p>
                   Comparar a digitação e a ficha financeira da folha{" "}
-                  {dataBr(primeira.folha!.chave)}. O SARH será apenas
+                  {folhaSarh(primeira.folha!.chave)}. O SARH será apenas
                   consultado.
                 </p>
               ) : (
                 <textarea
                   className={campo}
                   name="motivo"
-                  required={acao === "pendencia"}
+                  required={reversao || acao === "pendencia"}
                   maxLength={500}
-                  aria-label="Observação"
+                  aria-label={reversao ? "Motivo da reversão" : "Observação"}
                   placeholder={
-                    acao === "pendencia"
-                      ? "Descreva a pendência"
-                      : "Observação (opcional)"
+                    reversao
+                      ? "Motivo da reversão (obrigatório)"
+                      : acao === "pendencia"
+                        ? "Descreva a pendência"
+                        : "Observação (opcional)"
                   }
                 />
               )}
@@ -617,7 +720,10 @@ export function Central({
                 </button>
                 <button
                   className="rounded-lg bg-[#002f6c] px-4 py-2 text-white disabled:opacity-50"
-                  disabled={ocupado || (acao === "confirmar" && !codigo)}
+                  disabled={
+                    ocupado ||
+                    (acao === "confirmar" && (!codigo || consultando))
+                  }
                 >
                   {ocupado ? "Aguarde…" : acoes[acao][0]}
                 </button>

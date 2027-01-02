@@ -6,6 +6,7 @@ import { moeda } from "@/modules/recesso-forense/application/services/folha-rece
 import { calcularIR, nmValido, tabelaRra } from "./irrf";
 import {
   rubricaIR,
+  folhaSarh,
   rubrica,
   estimativaTeste,
   permitido,
@@ -205,7 +206,7 @@ export function BotaoFolha({
                       )}
                       {chaves.map((c) => (
                         <option key={c} value={c}>
-                          {dataBr(c)} ·{" "}
+                          {folhaSarh(c)} ·{" "}
                           {elegiveis.filter((l) => l.folha?.chave === c).length}{" "}
                           lançamento(s)
                         </option>

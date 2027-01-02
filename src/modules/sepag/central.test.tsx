@@ -5,7 +5,11 @@ import { Central } from "./central";
 import { permissao, type Linha } from "./dominio";
 import { folhaServidor } from "@/modules/recesso-forense/application/services/folha-recesso";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("./acoes", () => ({ executarSepag: vi.fn(), exportarFolha: vi.fn() }));
+vi.mock("./acoes", () => ({
+  executarSepag: vi.fn(),
+  folhasRecesso: vi.fn(),
+  exportarFolha: vi.fn(),
+}));
 vi.mock("./ajustar-base", () => ({ salvarBase: vi.fn() }));
 afterEach(cleanup);
 vi.mock("./buscar-rubricas", () => ({ buscarRubricas: vi.fn(async () => []) }));
@@ -340,4 +344,59 @@ it("oculta o teste sem permissão de exportar", () => {
     />,
   );
   expect(screen.queryByText(/Exportação de Teste/)).toBeNull();
+});
+
+it("seleciona a folha pelo identificador do SARH e envia a chave interna", async () => {
+  const { folhasRecesso, executarSepag } = await import("./acoes");
+  vi.mocked(folhasRecesso).mockResolvedValue({
+    folhas: [{ chave: "2026-01-15", descricao: "DEA RECESSO" }],
+  });
+  vi.mocked(executarSepag).mockResolvedValue({ ok: "Salvo" });
+  const l = linha("2025-12");
+  l.estado = "CONFERIDO";
+  render(
+    <Central linhas={[l]} recesso="r" permissoes={[permissao("confirmar")]} />,
+  );
+  fireEvent.click(screen.getByLabelText("Selecionar João 2025-12"));
+  fireEvent.click(screen.getByText("Confirmar lote"));
+  await screen.findByText("01/2026-15 · DEA RECESSO");
+  fireEvent.change(
+    screen.getByLabelText("Folha suplementar de recesso no SARH"),
+    { target: { value: "2026-01-15" } },
+  );
+  fireEvent.click(screen.getByLabelText(/Confirmo a rubrica/));
+  fireEvent.click(screen.getAllByText("Confirmar lote").at(-1)!);
+  await screen.findByText("Salvo");
+  expect(executarSepag).toHaveBeenCalledWith(
+    expect.objectContaining({
+      folha: expect.objectContaining({ chave: "2026-01-15", rubrica: 161094 }),
+    }),
+  );
+});
+it("mostra o lote inteiro apesar do filtro antes de desconfirmar", async () => {
+  const a = linha("2025-12");
+  a.lote = "lote";
+  a.estado = "CONFIRMADO";
+  a.folha = { chave: "2026-01-15", rubrica: 161094, processo: "", empenho: "" };
+  const b = {
+    ...a,
+    id: "2:2025-12",
+    memoria: { ...a.memoria, id: "2", matricula: "AM2", nome: "Maria" },
+  };
+  render(
+    <Central
+      linhas={[a, b]}
+      recesso="r"
+      permissoes={[permissao("confirmar")]}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Buscar servidor ou lote"), {
+    target: { value: "joao" },
+  });
+  fireEvent.click(screen.getByLabelText("Selecionar João 2025-12"));
+  fireEvent.click(screen.getByText("Desconfirmar Lote"));
+  expect(screen.getByText(/AM2 · Maria/)).toBeTruthy();
+  expect(
+    screen.getByLabelText("Motivo da reversão").hasAttribute("required"),
+  ).toBe(true);
 });

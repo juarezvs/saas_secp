@@ -280,7 +280,39 @@ it.skipIf(
       executarSepag(confirmar),
     ]);
     expect(respostas.filter((r) => "ok" in r)).toHaveLength(1);
+    const anterior = await linha();
+    const reverter = {
+      recesso,
+      acao: "desconfirmar",
+      motivo: "Correção",
+      itens: [anterior],
+    };
+    expect(await executarSepag(reverter)).toHaveProperty("ok");
+    const conferido = await linha();
+    expect(conferido).toMatchObject({
+      estado: "CONFERIDO",
+      lote: null,
+      folha: null,
+    });
+    expect(await executarSepag(reverter)).toHaveProperty("erro");
+    expect(
+      await executarSepag({
+        ...reverter,
+        acao: "cancelarConferencia",
+        itens: [conferido],
+      }),
+    ).toHaveProperty("ok");
+    const aberto = await linha();
+    expect(aberto.estado).toBe("AGUARDANDO");
+    expect(aberto.memoria.ajustes).toEqual(anterior.memoria.ajustes);
+    expect(await executarSepag({ ...dados, itens: [aberto] })).toHaveProperty(
+      "ok",
+    );
+    expect(
+      await executarSepag({ ...confirmar, itens: [await linha()] }),
+    ).toHaveProperty("ok");
     const lote = await linha();
+    expect(lote.lote).not.toBe(anterior.lote);
     expect(lote.estado).toBe("CONFIRMADO");
     expect(
       await salvarBase({
@@ -353,7 +385,7 @@ it.skipIf(
     expect(final.memoria.ajustes?.dias["2025-12-22"].valores[1]).toMatchObject({
       codigo: 654321,
     });
-    expect(final.historico).toHaveLength(9);
+    expect(final.historico).toHaveLength(13);
   },
   30000,
 );

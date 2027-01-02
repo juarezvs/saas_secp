@@ -5,11 +5,13 @@ import { prisma } from "@/shared/infrastructure/database/prisma";
 import { gerarTxtFolha, ErroFolha } from "./txt-folha";
 import {
   consultarSepag,
+  listarFolhasRecessoSarh,
   vinculosFolhaSepag,
 } from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
 import { carregar, carregarCentral, contexto } from "./consulta";
 import {
   comparar,
+  folhaSarh,
   rubricaIR,
   origem,
   permissao,
@@ -19,9 +21,34 @@ import {
   type Registro,
 } from "./dominio";
 
+export async function folhasRecesso(recesso: string, competencia: string) {
+  const { acesso, recessos } = await contexto();
+  const alvo = recessos.find((r) => r.id === recesso && !r.emConferencia);
+  if (
+    !acesso.usuarioId ||
+    !acesso.permissoes.includes(permissao("confirmar")) ||
+    !alvo?.orgaoId ||
+    ![alvo.ano + "-12", alvo.ano + 1 + "-01"].includes(competencia)
+  )
+    return { erro: "Sem acesso à competência." };
+  try {
+    return { folhas: await listarFolhasRecessoSarh(alvo.orgaoId, competencia) };
+  } catch {
+    return { erro: "Não foi possível consultar as folhas no SARH." };
+  }
+}
+
 const entrada = z.object({
   recesso: z.uuid(),
-  acao: z.enum(["conferir", "pendencia", "confirmar", "conciliar", "exportar"]),
+  acao: z.enum([
+    "cancelarConferencia",
+    "desconfirmar",
+    "conferir",
+    "pendencia",
+    "confirmar",
+    "conciliar",
+    "exportar",
+  ]),
   itens: z
     .array(
       z.object({
@@ -59,6 +86,10 @@ export async function executarSepag(
   if (!orgaoId || !usuarioId || !acesso.permissoes.includes(permissao(acao)))
     return { erro: "Operação sem autorização." };
   if (acao === "pendencia" && !motivo) return { erro: "Informe a pendência." };
+  const desfazer = acao === "desconfirmar";
+  const cancelar = acao === "cancelarConferencia";
+  if ((desfazer || cancelar) && !motivo)
+    return { erro: "Informe o motivo da reversão." };
   const ids = itens.map((i) => i.id.split(":")[0]);
   if (
     !ids.every((id) => z.uuid().safeParse(id).success) ||
@@ -84,7 +115,10 @@ export async function executarSepag(
       selecionadas.some(
         (l) =>
           l.memoria.competencia !== selecionadas[0].memoria.competencia ||
-          l.lote !== selecionadas[0].lote,
+          l.lote !== selecionadas[0].lote ||
+          (desfazer &&
+            (l.folha?.chave !== selecionadas[0].folha?.chave ||
+              l.folha?.rubrica !== selecionadas[0].folha?.rubrica)),
       )
     )
       throw new Aviso("Selecione a mesma competência e lote.");
@@ -103,7 +137,7 @@ export async function executarSepag(
     const competencia = linhas[0].memoria.competencia;
     const destino = acao === "confirmar" ? folha : linhas[0].folha;
     let registros: Registro[] = [];
-    if (acao === "confirmar" || acao === "conciliar") {
+    if (acao === "confirmar" || acao === "conciliar" || desfazer) {
       if (
         !destino ||
         !destino.rubrica ||
@@ -123,22 +157,52 @@ export async function executarSepag(
         throw new Aviso(
           "Chave não encontrada em folha suplementar de recesso do SARH.",
         );
+      if (desfazer && res.length)
+        throw new Aviso(
+          "Há lançamentos na digitação ou ficha financeira do SARH. Regularize a folha antes de desconfirmar o lote.",
+        );
       registros = res;
       if (acao === "confirmar" && res.length)
         throw new Aviso(
           "Já existem lançamentos no SARH. Verifique " +
-            [...new Set(res.map((r) => r.matricula + " em " + r.chave))]
+            [
+              ...new Set(
+                res.map((r) => r.matricula + " em " + folhaSarh(r.chave)),
+              ),
+            ]
               .slice(0, 5)
               .join(", ") +
             ". Lote não confirmado.",
         );
     }
-    const lote = acao === "confirmar" ? randomUUID() : linhas[0].lote;
+    const lote =
+      acao === "confirmar" ? randomUUID() : desfazer ? null : linhas[0].lote;
     const divergencias = await prisma.$transaction(
       async (tx) => {
         const atuais = selecionar(
           (await carregar(tx, recesso, orgaoId, consulta.bases, ids)).linhas,
         );
+        if (desfazer) {
+          const membros = await tx.eventoSepag.findMany({
+            where: {
+              orgaoId,
+              recessoId: recesso,
+              lote: linhas[0].lote!,
+              estado: "CONFIRMADO",
+            },
+            select: { servidorId: true, competencia: true },
+          });
+          const selecao = new Set(itens.map((i) => i.id));
+          if (
+            membros.length !== selecao.size ||
+            membros.some(
+              (m) => !selecao.has(m.servidorId + ":" + m.competencia),
+            )
+          )
+            throw new Aviso(
+              "A desconfirmação exige o lote completo. Atualize a seleção.",
+            );
+        }
         const data = atuais.map((l) => {
           const resultado =
             acao === "conciliar"
@@ -151,15 +215,19 @@ export async function executarSepag(
                   ),
                 )
               : undefined;
-          const estado = resultado
-            ? resultado.ok
-              ? "CONCILIADO"
-              : "DIVERGENTE"
-            : acao === "pendencia"
-              ? "PENDENTE"
-              : acao === "conferir"
-                ? "CONFERIDO"
-                : "CONFIRMADO";
+          const estado = cancelar
+            ? "AGUARDANDO"
+            : desfazer
+              ? "CONFERIDO"
+              : resultado
+                ? resultado.ok
+                  ? "CONCILIADO"
+                  : "DIVERGENTE"
+                : acao === "pendencia"
+                  ? "PENDENTE"
+                  : acao === "conferir"
+                    ? "CONFERIDO"
+                    : "CONFIRMADO";
           return {
             orgaoId,
             recessoId: recesso,
@@ -171,12 +239,20 @@ export async function executarSepag(
             estado,
             lote,
             memoria: l.memoria,
-            folha: destino ?? undefined,
+            folha: desfazer || cancelar ? undefined : (destino ?? undefined),
             resultado,
-            motivo:
-              acao === "conferir" && origem(l.memoria)
-                ? "Remuneração de origem validada. " + motivo
-                : motivo || null,
+            motivo: cancelar
+              ? "Conferência cancelada. " + motivo
+              : desfazer
+                ? "Lote " +
+                  l.lote +
+                  " desconfirmado. Folha " +
+                  folhaSarh(l.folha!.chave) +
+                  ". " +
+                  motivo
+                : acao === "conferir" && origem(l.memoria)
+                  ? "Remuneração de origem validada. " + motivo
+                  : motivo || null,
           };
         });
         await tx.eventoSepag.createMany({ data });
@@ -188,11 +264,15 @@ export async function executarSepag(
       ok:
         linhas.length +
         " item(ns) processado(s). " +
-        (acao === "conciliar"
-          ? divergencias + " divergência(s)."
-          : acao === "confirmar"
-            ? "Lote " + lote?.slice(0, 8) + " confirmado no SECP."
-            : ""),
+        (cancelar
+          ? "Conferência cancelada."
+          : desfazer
+            ? "Lote desconfirmado no SECP. Confira novamente os valores antes de confirmar."
+            : acao === "conciliar"
+              ? divergencias + " divergência(s)."
+              : acao === "confirmar"
+                ? "Lote " + lote?.slice(0, 8) + " confirmado no SECP."
+                : ""),
     };
   } catch (e) {
     if (e instanceof Aviso) return { erro: e.message };

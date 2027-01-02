@@ -3,7 +3,7 @@ import { ModalBase } from "./modal-base";
 import { baseDia } from "./bases";
 import { horas } from "@/modules/recesso-forense/application/services/apuracao-recesso";
 import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
-import { estados, type Linha } from "./dominio";
+import { estados, folhaSarh, type Linha } from "./dominio";
 export const dataBr = (s: string) => s.split("-").reverse().join("/");
 export function Detalhes({
   linha: l,
@@ -55,7 +55,7 @@ export function Detalhes({
         <div className="rounded-lg bg-blue-50 p-3">
           Lote {l.lote}
           <p>
-            Folha {dataBr(f.chave)} · Rubrica {f.rubrica} · Processo{" "}
+            Folha {folhaSarh(f.chave)} · Rubrica {f.rubrica} · Processo{" "}
             {f.processo || "—"} · Empenho {f.empenho || "—"}
           </p>
         </div>
@@ -172,8 +172,8 @@ export function Detalhes({
               <p>{e.resultado?.mensagem}</p>
               {e.resultado?.registros.map((r, j) => (
                 <p key={j}>
-                  {r.etapa} · {dataBr(r.chave)} · {r.rubrica} / {r.sequencia} ·{" "}
-                  {moeda(r.valor)}
+                  {r.etapa} · {folhaSarh(r.chave)} · {r.rubrica} / {r.sequencia}{" "}
+                  · {moeda(r.valor)}
                 </p>
               ))}
             </div>

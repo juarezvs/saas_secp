@@ -72,6 +72,23 @@ export async function padroesHorasExtrasSarh(
   }
 }
 
+export async function listarFolhasRecessoSarh(orgaoId: string, competencia: string) {
+  const { connection } = await conectar(orgaoId);
+  try {
+    return await executar<{ chave: string; descricao: string }>(
+      connection,
+      `select to_char(chave_folha,'YYYY-MM-DD') as "chave", trim(descricao) as "descricao"
+         from spddba01.admfpt50
+        where chave_folha >= to_date(:competencia,'YYYY-MM')
+          and tipo_folha='S' and upper(descricao) like '%RECESSO%'
+        order by chave_folha desc`,
+      { competencia },
+    );
+  } finally {
+    await connection.close();
+  }
+}
+
 // Cadastro base do servidor na folha de destino. SEQUDEPE é distinto do
 // sequencial de lançamento da rubrica em ADMFPT54/55.
 export async function vinculosFolhaSepag(orgaoId:string,chave:string,matriculas:string[]){
