@@ -19,6 +19,19 @@ it("abre o demonstrativo do período, distingue ausência e erro e fecha por Esc
   expect(modal.textContent).toContain(props.periodo);
   expect(modal.textContent).toContain("Vencimento");
   expect(modal.textContent).toContain("1.234,56");
+  const mensal = {
+    ...base,
+    porDia: {
+      "2027-01-01": { ...base, descricao: "Padrão C-11" },
+      "2027-01-02": { ...base, descricao: "Padrão C-12" },
+    },
+  };
+  view.rerender(<RubricasConsideradas {...props} base={mensal} />);
+  expect(modal.textContent).toContain("Padrão C-11");
+  fireEvent.change(screen.getByRole("combobox"), {
+    target: { value: "2027-01-02" },
+  });
+  expect(modal.textContent).toContain("Padrão C-12");
   view.rerender(<RubricasConsideradas {...props} base={null} />);
   expect(modal.textContent).toContain("Nenhuma rubrica");
   view.rerender(<RubricasConsideradas {...props} base={undefined} />);

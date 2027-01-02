@@ -1,3 +1,4 @@
+import { aplicarPadrao } from "./padrao-recesso";
 import { expect, it, vi } from "vitest";
 import {
   basesPrevisao,
@@ -6,7 +7,8 @@ import {
 } from "./previsao-recesso";
 import type { MesRecesso } from "./fechamento-recesso";
 import { apurarRecesso } from "./apuracao-recesso";
-const { remuneracao, politica, funcoes } = vi.hoisted(() => ({
+const { remuneracao, politica, funcoes, movimentos } = vi.hoisted(() => ({
+  movimentos: vi.fn(),
   remuneracao: vi.fn(),
   politica: vi.fn(),
   funcoes: vi.fn().mockResolvedValue([]),
@@ -16,6 +18,22 @@ vi.mock(
   () => ({
     rubricasHorasExtrasSarh: remuneracao,
     funcoesHorasExtrasSarh: funcoes,
+    padroesHorasExtrasSarh: async (
+      _org: string,
+      mes: string,
+      matriculas: string[],
+    ) =>
+      movimentos() ??
+      matriculas.map((matricula) => ({
+        matricula,
+        nivel: "NS",
+        classe: "A",
+        padrao: "1",
+        inicio: mes + "-01",
+        fim: mes + "-31",
+        vencimento: 100000,
+        gaj: 140000,
+      })),
   }),
 );
 vi.mock(
@@ -115,10 +133,12 @@ it("soma remuneração de origem, VPI e função uma vez e rejeita bases ambígu
   const grupos = new Map(
     casos.map((_, i) => [
       String(i),
-      [{
-        dataConvocacao: new Date("2026-12-20"),
-        servidor: { orgaoId: "o", matricula: "AM" + i },
-      }],
+      [
+        {
+          dataConvocacao: new Date("2026-12-20"),
+          servidor: { orgaoId: "o", matricula: "AM" + i },
+        },
+      ],
     ]),
   );
   remuneracao.mockReset().mockResolvedValueOnce(
@@ -296,4 +316,139 @@ it("reconsulta o vínculo por matrícula e substitui FC por CJ sem somar parcela
   expect(depois.get("C")?.centavos).toBe(100000);
   expect(depois.has("D")).toBe(false);
   expect(depois.has("E")).toBe(false);
+});
+
+it("usa a progressão a partir do dia de vigência, mesmo com a ficha anterior", async () => {
+  const inicio = "2026-12-14";
+  const antes = "2026-12-13";
+  const depois = "2026-12-20";
+  const servidor = { orgaoId: "progressao", matricula: "AM1" };
+  const atual = {
+    matricula: "AM1",
+    nivel: "NI",
+    classe: "C",
+    padrao: "12",
+    inicio,
+    fim: "2026-12-31",
+    vencimento: 593839,
+    gaj: 831375,
+    anuenios: 0,
+  };
+  movimentos.mockReturnValueOnce([
+    atual,
+    {
+      ...atual,
+      padrao: "11",
+      inicio: "2026-12-01",
+      fim: antes,
+      vencimento: 576543,
+      gaj: 807160,
+    },
+  ]);
+  remuneracao.mockResolvedValueOnce(
+    [
+      [111101, 5765.43],
+      [112039, 8071.6],
+      [114100, 462.93],
+      [114102, 771.55],
+      [114102, 771.55],
+    ].map(([codigo, valor]) => ({
+      codigo,
+      valor,
+      matricula: "AM1",
+      descricao: "Parcela",
+      folha: "Ordinária",
+    })),
+  );
+  politica.mockResolvedValue({
+    divisorMinutes: 12000,
+    rateRules: [{ dayType: "RECESSO", ratePercent: 100 }],
+  });
+  funcoes.mockResolvedValueOnce(
+    [111129, 111126].map((codigo) => ({
+      matricula: "AM1",
+      categoria: "CJ-03",
+      referencia: "31/12/2026",
+      integral: 16665.13,
+      opcao: 10832.33,
+      codigo,
+    })),
+  );
+  const datas = [antes, inicio, depois];
+  const dias = datas.map((data) => ({
+    servidor,
+    dataConvocacao: new Date(data),
+    escolha: "PECUNIA",
+  }));
+  const bases = await basesPrevisao(
+    servidor.orgaoId,
+    new Map([["s", dias]]),
+    true,
+  );
+  const base = bases.get("s")!;
+  const original = base.porDia![antes];
+  expect(original.centavos).toBe(2667539);
+  expect(base.porDia![inicio].centavos).toBe(2709050);
+  expect(base.porDia![depois].rubricas.map((r) => r.centavos)).toEqual([
+    593839, 831375, 46293, 77155, 77155, 1083233,
+  ]);
+  expect(base.descricao).toContain("C-12 vigente desde 14/12/2026");
+  const mes = {
+    escala: [],
+    resumo: { pecunia: datas.map((data) => ({ data, valido: 60 })) },
+  } as unknown as MesRecesso;
+  expect(await previsao(mes, servidor.orgaoId, base, "u")).toBe(
+    26675 + 27091 * 2,
+  );
+  expect(
+    Math.round(
+      (await taxaRecessoPorSegundo(servidor.orgaoId, "u", antes, base))! * 3600,
+    ),
+  ).toBe(26675);
+  expect(
+    aplicarPadrao(original, [depois], [{ ...atual, gaj: null }]),
+  ).toBeUndefined();
+  expect(
+    aplicarPadrao(original, [depois], [{ ...atual, nivel: "NS" }]),
+  ).toBeUndefined();
+});
+
+it("preserva a remuneração de origem e só atualiza adicionais integrais comprovados", () => {
+  const inicio = "2026-12-20";
+  const parcela = (codigo: number, centavos: number) => ({
+    codigo,
+    centavos,
+    descricao: "Parcela",
+  });
+  const base = {
+    competencia: "2026-12",
+    descricao: "Ordinária",
+    centavos: 100000,
+    rubricas: [parcela(990089, 100000)],
+  };
+  expect(aplicarPadrao(base, [inicio], [])).toBe(base);
+  const ficha = {
+    ...base,
+    centavos: 141500,
+    rubricas: [
+      parcela(111100, 100000),
+      parcela(112099, 35000),
+      parcela(114004, 5000),
+      parcela(112100, 1500),
+    ],
+  };
+  const p = {
+    matricula: "AM1",
+    nivel: "NS",
+    classe: "C",
+    padrao: "12",
+    inicio,
+    fim: inicio,
+    vencimento: 110000,
+    gaj: 154000,
+    anuenios: 5,
+  };
+  expect(
+    aplicarPadrao(ficha, [inicio], [p])?.rubricas.map((r) => r.centavos),
+  ).toEqual([110000, 38500, 5500, 1500]);
 });

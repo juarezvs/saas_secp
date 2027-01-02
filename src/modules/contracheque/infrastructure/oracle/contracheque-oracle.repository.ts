@@ -14,6 +14,64 @@ import {
   normalizarCompetenciaContracheque,
 } from "../../application/services/formatar-contracheque.service";
 
+export type PadraoSarh = {
+  matricula: string;
+  inicio: string;
+  fim: string;
+  nivel: string | null;
+  classe: string | null;
+  padrao: string | null;
+  vencimento: number | null;
+  gaj: number | null;
+  anuenios: number | null;
+};
+
+// A referência da ficha pode anteceder uma progressão já vigente no exercício.
+// Consultar todos os intervalos do mês, com a movimentação mais recente primeiro.
+export async function padroesHorasExtrasSarh(
+  orgaoId: string,
+  competencia: string,
+  matriculas: string[],
+) {
+  if (!matriculas.length) return [];
+  const { connection } = await conectar(orgaoId);
+  try {
+    const binds: Record<string, string> = { competencia };
+    const lista = matriculas.map((matricula, i) => {
+      binds["m" + i] = matricula;
+      return ":m" + i;
+    });
+    return await executar<PadraoSarh>(connection, `
+      with periodo as (
+        select to_date(:competencia,'YYYY-MM') mes from dual
+      )
+      select upper(trim(m.mvfu_matricula_folha)) as "matricula",
+             to_char(m.mvfu_dat_inic_exerc,'YYYY-MM-DD') as "inicio",
+             to_char(least(nvl(m.mvfu_dat_fim_exerc,last_day(t.mes)),
+                           nvl(m.mvfu_dat_fim_mov,last_day(t.mes))),'YYYY-MM-DD') as "fim",
+             trim(p.pdre_nivel) as "nivel", trim(p.pdre_classe) as "classe",
+             trim(p.pdre_padrao) as "padrao",
+             round(v.valorrefe * 100) as "vencimento", round(v.gaj * 100) as "gaj",
+             c.anuenios as "anuenios"
+        from sarh.rh_movimentacao_funcional m cross join periodo t
+        left join sarh.rh_padrao_referencia p
+          on p.pdre_cod_padrao=m.mvfu_pdre_cod_padrao
+        left join spddba01.admfpt01 v
+          on v.codrefer=m.mvfu_pdre_cod_padrao and v.dat_refer=t.mes
+        left join spddba01.admfpt52 c
+          on c.codiserv=m.mvfu_matricula_folha and c.chave_folha=t.mes and c.sequdepe=0
+       where upper(trim(m.mvfu_matricula_folha)) in (${lista.join(",")})
+         and m.mvfu_pdre_cod_padrao is not null
+         and m.mvfu_dat_inic_exerc < add_months(t.mes,1)
+         and (m.mvfu_dat_fim_exerc is null or m.mvfu_dat_fim_exerc >= t.mes)
+         and (m.mvfu_dat_fim_mov is null or m.mvfu_dat_fim_mov >= t.mes)
+       order by m.mvfu_dat_inic_exerc desc, m.mvfu_cod_mov_func desc
+    `, binds);
+  } finally {
+    await connection.close();
+  }
+}
+
 // Cadastro base do servidor na folha de destino. SEQUDEPE é distinto do
 // sequencial de lançamento da rubrica em ADMFPT54/55.
 export async function vinculosFolhaSepag(orgaoId:string,chave:string,matriculas:string[]){

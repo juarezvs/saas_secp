@@ -1,7 +1,7 @@
 "use client";
 
 import { RubricasConsideradas } from "./rubricas-consideradas";
-import type { BaseFolha } from "../../application/services/folha-recesso";
+import type { BaseAcompanhamento } from "../../application/services/padrao-recesso";
 import { use, useEffect, useState, type ReactNode } from "react";
 import {
   horas,
@@ -34,7 +34,7 @@ export function DemonstrativoFinanceiro({
   valores: Promise<{
     centavos: number | null;
     taxa: number | null;
-    base: BaseFolha | null | undefined;
+    base: BaseAcompanhamento | null | undefined;
   }>;
   servidor: string | null;
   periodo: string;

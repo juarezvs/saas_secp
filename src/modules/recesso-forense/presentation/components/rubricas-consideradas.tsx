@@ -4,21 +4,23 @@ import { useState } from "react";
 import { ListChecks } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
-import {
-  moeda,
-  type BaseFolha,
-} from "../../application/services/folha-recesso";
+import { moeda } from "../../application/services/folha-recesso";
+import type { BaseAcompanhamento } from "../../application/services/padrao-recesso";
 
 export function RubricasConsideradas({
   servidor,
   periodo,
-  base,
+  base: mensal,
 }: {
   servidor: string;
   periodo: string;
-  base: BaseFolha | null | undefined;
+  base: BaseAcompanhamento | null | undefined;
 }) {
   const [aberto, abrir] = useState(false);
+  const [dia, selecionar] = useState("");
+  const datas = Object.keys(mensal?.porDia ?? {}).sort();
+  const data = datas.includes(dia) ? dia : datas[0];
+  const base = mensal?.porDia?.[data] ?? mensal;
   return (
     <>
       <Button
@@ -41,6 +43,22 @@ export function RubricasConsideradas({
         <p className="mb-3 text-sm font-medium">
           SARH · Base de horas extras 114050 e retribuições FC/CJ
         </p>
+        {datas.length > 0 && (
+          <label className="mb-3 flex items-center gap-2 text-sm">
+            Dia da convocação
+            <select
+              className="rounded-md border bg-background p-2"
+              value={data}
+              onChange={(e) => selecionar(e.target.value)}
+            >
+              {datas.map((d) => (
+                <option key={d} value={d}>
+                  {d.split("-").reverse().join("/")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {base ? (
           <>
             <p className="mb-3 text-sm text-muted-foreground">
@@ -93,7 +111,7 @@ export function RubricasConsideradas({
           <p className="rounded-md bg-muted p-3 text-sm" role="status">
             {base === null
               ? "Nenhuma rubrica da base foi encontrada na folha ordinária desta competência. A folha pode ainda não estar disponível."
-              : "Não foi possível consultar a base completa no SARH. Verifique a função vigente, a modalidade e a tabela mensal antes de calcular."}
+              : "Não foi possível consultar a base completa no SARH. Verifique o padrão funcional, a função vigente, a modalidade e a tabela mensal antes de calcular."}
           </p>
         )}
       </Modal>

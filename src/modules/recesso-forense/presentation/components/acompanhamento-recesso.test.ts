@@ -59,6 +59,7 @@ vi.mock(
   "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository",
   () => ({
     funcoesHorasExtrasSarh: async () => [],
+    padroesHorasExtrasSarh: async () => [],
     rubricasHorasExtrasSarh: async () => [
       {
         matricula: "EU",

@@ -2,8 +2,11 @@ import { cache } from "react";
 import {
   rubricasHorasExtrasSarh,
   funcoesHorasExtrasSarh,
+  padroesHorasExtrasSarh,
+  type PadraoSarh,
   type FuncaoSarh,
 } from "@/modules/contracheque/infrastructure/oracle/contracheque-oracle.repository";
+import { aplicarPadrao, type BaseAcompanhamento } from "./padrao-recesso";
 import type { BaseFolha } from "./folha-recesso";
 import { obterPoliticaFinanceira } from "@/modules/horas-extras/application/services/calcular-autorizacao-horas-extras.service";
 import { calcularValorHorasExtras } from "@/modules/horas-extras/application/services/calcular-valor-horas-extras.service";
@@ -79,6 +82,7 @@ export async function basesPrevisao(
     string,
     {
       dataConvocacao: Date;
+      escolha?: string | null;
       servidor: {
         orgaoId: string | null;
         matricula: string;
@@ -88,7 +92,7 @@ export async function basesPrevisao(
   previa = false,
 ) {
   const meses = new Map<string, Map<string, string>>();
-  const bases = new Map<string, BaseFolha | null>();
+  const bases = new Map<string, BaseAcompanhamento | null>();
   for (const [key, [dia]] of grupos) {
     if (dia.servidor.orgaoId !== orgaoId) continue;
     const mes = dia.dataConvocacao.toISOString().slice(0, 7);
@@ -104,9 +108,18 @@ export async function basesPrevisao(
         try {
           // Só a parte ordinária pode vir do cache. Consultar sempre a função
           // vigente por matrícula, inclusive ao atualizar uma prévia já aberta.
-          const [linhas, funcoes] = await Promise.all([
+          const [linhas, funcoes, padroes] = await Promise.all([
             consultarLote(orgaoId, competencia, lote, previa),
             funcoesHorasExtrasSarh(orgaoId, competencia, lote),
+            previa
+              ? padroesHorasExtrasSarh(orgaoId, competencia, lote).catch(() => {
+                  console.warn(
+                    "Padrões funcionais indisponíveis no SARH",
+                    competencia,
+                  );
+                  return [];
+                })
+              : [],
           ]);
           const porMatricula = new Map<string, FuncaoSarh[]>();
           for (const f of funcoes) {
@@ -150,6 +163,32 @@ export async function basesPrevisao(
             base.rubricas.push(parcela);
             base.centavos += parcela.centavos;
           }
+          if (previa) {
+            const historicos = new Map<string, PadraoSarh[]>();
+            for (const p of padroes) {
+              const mat = p.matricula.trim().toUpperCase();
+              const registros = historicos.get(mat) ?? [];
+              registros.push(p);
+              historicos.set(mat, registros);
+            }
+            for (const mat of lote) {
+              const key = pessoas.get(mat)!;
+              const base = bases.get(key);
+              if (!base) continue;
+              const dias = grupos.get(key)!;
+              const pecunia = dias.filter((d) => d.escolha === "PECUNIA");
+              const datas = (pecunia.length ? pecunia : dias).map((d) =>
+                d.dataConvocacao.toISOString().slice(0, 10),
+              );
+              const ajustada = aplicarPadrao(
+                base,
+                datas,
+                historicos.get(mat) ?? [],
+              );
+              if (ajustada) bases.set(key, ajustada);
+              else bases.delete(key);
+            }
+          }
         } catch {
           // Um lote indisponível não deve impedir a consulta dos pontos.
           console.warn("SARH indisponível para a base 114050", competencia);
@@ -169,13 +208,16 @@ export async function basesPrevisao(
       if (
         !origem.some((r) => r.codigo === 990089 && r.centavos > 0) ||
         new Set(origem.map((r) => r.codigo)).size !== origem.length ||
-        origem.some((r) => !Number.isSafeInteger(r.centavos) || r.centavos < 0) ||
+        origem.some(
+          (r) => !Number.isSafeInteger(r.centavos) || r.centavos < 0,
+        ) ||
         base.rubricas.some((r) => r.codigo >= 111100 && r.codigo <= 111102)
       ) {
         bases.set(key, null);
         continue;
       }
-      base.descricao += " · Estimativa. Conferir a remuneração de origem com a folha antes do pagamento.";
+      base.descricao +=
+        " · Estimativa. Conferir a remuneração de origem com a folha antes do pagamento.";
     }
     if (
       base.centavos <= 0 ||
@@ -189,7 +231,7 @@ export async function basesPrevisao(
 export async function previsao(
   r: MesRecesso,
   orgaoId: string,
-  base: BaseFolha | null | undefined,
+  base: BaseAcompanhamento | null | undefined,
   lotacao?: string,
 ) {
   const { pecunia } = r.resumo;
@@ -199,14 +241,16 @@ export async function previsao(
     if (!base || base.competencia !== competencia || base.centavos <= 0)
       return null;
     const vigenciasRemuneratorias = [
-      {
-        id: `SARH:114050:${competencia}`,
-        inicio: `${competencia}-01`,
-        fim: `${competencia}-31`,
-        remuneracaoBaseCentavos: base.centavos,
-        origem: "SARH" as const,
-      },
-    ];
+      ...new Set(pecunia.map((d) => d.data)),
+    ].map((data) => ({
+      id: "SARH:114050:" + data,
+      inicio: data,
+      fim: data,
+      remuneracaoBaseCentavos: base.porDia
+        ? base.porDia[data]?.centavos
+        : base.centavos,
+      origem: "SARH" as const,
+    }));
     const grupos = new Map<string, typeof pecunia>();
     for (const d of pecunia) {
       const unidade =
@@ -245,9 +289,10 @@ export async function taxaRecessoPorSegundo(
   orgaoId: string,
   unidadeId: string | undefined | null,
   data: string,
-  base: BaseFolha | null | undefined,
+  base: BaseAcompanhamento | null | undefined,
 ) {
   const competencia = data.slice(0, 7);
+  if (base?.porDia) base = base.porDia[data];
   if (
     !unidadeId ||
     !base ||
