@@ -104,3 +104,46 @@ it("desconta o intervalo, ignora saída final e entrada ausente", () => {
   ).toBeNull();
   expect(turnoAberto({ ...ponto, primeiraEntrada: null }, agora)).toBeNull();
 });
+it("mostra o corte de 54h em 44h e separa conversão parcial e integral do excesso diário", () => {
+  const escala = Array.from({ length: 9 }, (_, i) => ({
+    dataConvocacao: new Date(Date.UTC(2026, 11, 20 + i)),
+    minutosPrevistos: 360,
+    escolha: "PECUNIA",
+    chefiaId: "j",
+    convocacao: { limiteDiarioMinutos: 360, chefiaResponsavelId: "j" },
+  }));
+  const pontos = escala.map(({ dataConvocacao }, i) => ({
+    ...ponto,
+    dataReferencia: dataConvocacao,
+    ultimaSaida: new Date(+dataConvocacao + 7 * hora),
+    primeiraEntrada: dataConvocacao,
+    minutosTrabalhados: i === 8 ? 385 : 360,
+  }));
+  const resumo = apurarRecesso(2026, 12, escala, pontos, "2027-01-01");
+  render(
+    <DemonstrativoRecesso
+      resumo={resumo}
+      valor={1191982}
+      turno={null}
+      agora={inicio}
+      homologar={false}
+    />,
+  );
+  const campo = (nome: string) =>
+    screen.getByText(nome).nextElementSibling?.textContent;
+  expect(campo("Previstas")).toBe("54:00");
+  expect(campo("Trabalhadas")).toBe("54:25");
+  expect(campo("Computadas")).toBe("44:00");
+  expect(campo("Folgas previstas")).toBe("3 dia(s)");
+  expect(screen.getByText(/Pecúnia bruta prevista/).textContent).toContain(
+    "Limitada a 44h",
+  );
+  const linha = (data: string) => screen.getByText(data).closest("tr")?.cells;
+  expect(linha("26/12")?.[5].textContent).toBe("06:00");
+  expect(linha("27/12")?.[5].textContent).toContain("02:00 em pecúnia");
+  expect(linha("27/12")?.[5].textContent).toContain(
+    "08:00 convertido em folga",
+  );
+  expect(linha("28/12")?.[5].textContent).toBe("12:00 convertido em folga");
+  expect(linha("28/12")?.[6].textContent).toBe("00:25");
+});

@@ -27,7 +27,6 @@ import { ativos } from "../../application/services/fechamento-recesso";
 import {
   apurarRecesso,
   chefiaDoMes,
-  horas,
   periodo,
 } from "../../application/services/apuracao-recesso";
 import {
@@ -500,7 +499,7 @@ export async function AcompanhamentoRecesso({
               }
             : undefined,
         dias: escala.length,
-        carga: horas(r.previsto),
+        minutosPrevistos: r.previsto,
         situacao,
         conteudo,
       });

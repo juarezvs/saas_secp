@@ -10,6 +10,9 @@ import {
 } from "@/components/ui/sheet";
 import { Modal } from "@/components/ui/modal";
 import { AlterarChefiaRecesso } from "./alterar-chefia-recesso";
+import { horas } from "../../application/services/apuracao-recesso";
+import { limiteMensal } from "../../application/services/limite-pecunia";
+import { AvisoLimiteRecesso } from "./aviso-limite-recesso";
 import { ChevronRight, Search } from "lucide-react";
 
 export type CompetenciaRecesso = {
@@ -17,7 +20,7 @@ export type CompetenciaRecesso = {
   chefia?: string;
   troca?: { recessoId: string; atual: string; versao: string };
   dias: number;
-  carga: string;
+  minutosPrevistos: number;
   situacao: string;
   conteudo: ReactElement;
 };
@@ -220,6 +223,8 @@ export function ListaAcompanhamentoRecesso({
                   {meses.map((m) => {
                     const periodo = c.periodos[m];
                     const rotulo = competencia(ano, m);
+                    const ultrapassou =
+                      periodo && periodo.minutosPrevistos > limiteMensal;
                     return (
                       <td key={m} className="border-l p-0">
                         {periodo && corresponde(periodo) ? (
@@ -233,7 +238,10 @@ export function ListaAcompanhamentoRecesso({
                                     " · " +
                                     c.nome +
                                     " · " +
-                                    c.matricula
+                                    c.matricula +
+                                    (ultrapassou
+                                      ? ` · Previsão acima do limite de ${limiteMensal / 60}h em pecúnia`
+                                      : "")
                                   }
                                   className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-blue-500/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
                                 >
@@ -241,7 +249,8 @@ export function ListaAcompanhamentoRecesso({
                                     <span className="font-semibold tabular-nums text-blue-800 dark:text-blue-300">
                                       {periodo.dias}{" "}
                                       {periodo.dias === 1 ? "dia" : "dias"} ·{" "}
-                                      {periodo.carga} h
+                                      {horas(periodo.minutosPrevistos)} h
+                                      {ultrapassou && <AvisoLimiteRecesso />}
                                     </span>
                                     {periodo.chefia && (
                                       <span className="ml-2 inline-block text-xs font-medium">

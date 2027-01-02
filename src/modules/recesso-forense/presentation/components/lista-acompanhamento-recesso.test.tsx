@@ -11,7 +11,7 @@ afterEach(cleanup);
 function periodo(texto: string) {
   return {
     dias: 1,
-    carga: "06:00",
+    minutosPrevistos: 360,
     situacao: "Prévia",
     conteudo: <p>{texto}</p>,
   };
@@ -121,4 +121,21 @@ it("combina pendências por competência e permite trocar a chefia do mês pende
   expect(screen.queryByRole("rowheader")).toBeNull();
   fireEvent.click(screen.getByText("Limpar filtros"));
   expect(screen.getAllByRole("rowheader")).toHaveLength(2);
+});
+it("preserva as previstas e alerta só a competência acima de 44h", () => {
+  const servidor = {
+    ...cartoes[0],
+    periodos: {
+      12: { ...periodo("Dez"), dias: 9, minutosPrevistos: 3240 },
+      1: { ...periodo("Jan"), minutosPrevistos: 2640 },
+    },
+  };
+  render(<ListaAcompanhamentoRecesso ano={2026} cartoes={[servidor]} />);
+  const dez = screen.getByRole("button", { name: /Dezembro.*João/ });
+  expect(dez.textContent).toContain("54:00 h");
+  expect(dez.querySelector(".lucide-shield-alert")).toBeTruthy();
+  expect(screen.getAllByText("Limite em pecúnia de 44h")).toHaveLength(1);
+  expect(
+    screen.getByRole("button", { name: /Janeiro.*João/ }).textContent,
+  ).toContain("44:00 h");
 });

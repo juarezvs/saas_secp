@@ -1,6 +1,11 @@
 "use client";
 
-import { converterExcedente } from "../../application/services/limite-pecunia";
+import { AvisoLimiteRecesso } from "./aviso-limite-recesso";
+import {
+  converterExcedente,
+  limiteMensal,
+  ratearPecunia,
+} from "../../application/services/limite-pecunia";
 import { RubricasConsideradas } from "./rubricas-consideradas";
 import type { BaseAcompanhamento } from "../../application/services/padrao-recesso";
 import { use, useEffect, useState, type ReactNode } from "react";
@@ -91,6 +96,12 @@ export function DemonstrativoRecesso({
   const limite = converterExcedente(
     r.pecunia.reduce((n, d) => n + d.valido, 0),
   );
+  const porDia = new Map(
+    ratearPecunia(r.pecunia, (d) => d.valido).map((item) => [
+      item.dia.data,
+      item,
+    ]),
+  );
   return (
     <>
       <dl
@@ -99,8 +110,11 @@ export function DemonstrativoRecesso({
         {[
           ["Previstas", horas(r.previsto)],
           ["Trabalhadas", horas(r.real)],
-          ["Computadas", horas(r.valido)],
-          ["Folgas previstas", diasDeFolga(r.folgas) + " dia(s)"],
+          ["Computadas", horas(Math.min(r.valido, limiteMensal))],
+          [
+            "Folgas previstas",
+            diasDeFolga(r.folgas) + limite.folgas + " dia(s)",
+          ],
           ["Horas em pecúnia", horas(limite.pagos)],
         ].map(([k, v]) => (
           <div key={k}>
@@ -125,7 +139,7 @@ export function DemonstrativoRecesso({
       {!homologar && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold tabular-nums">
-            Pecúnia prevista
+            Pecúnia bruta prevista
             {segundos !== null &&
             turno?.inicio != null &&
             r.dias.some((d) => d.data === turno.data && d.escolha === "PECUNIA")
@@ -140,6 +154,9 @@ export function DemonstrativoRecesso({
                     style: "currency",
                     currency: "BRL",
                   })}
+            {limite.excedente > 0 && !carregando && centavos !== null && (
+              <AvisoLimiteRecesso aplicado />
+            )}
           </p>
           {children}
         </div>
@@ -177,46 +194,67 @@ export function DemonstrativoRecesso({
               </tr>
             </thead>
             <tbody>
-              {r.dias.map((d) => (
-                <tr key={d.data} className="border-t">
-                  <td className="p-2">
-                    {d.data.slice(5).split("-").reverse().join("/")}
-                  </td>
-                  <td className="p-2 whitespace-nowrap">
-                    <span
-                      className={
-                        "mr-2 inline-block size-3 rounded-full " +
-                        (cores[d.situacao] ?? "bg-slate-400")
-                      }
-                    />
-                    {d.situacao}
-                  </td>
-                  <td>
-                    {d.escolha === "PECUNIA"
-                      ? "Pecúnia"
-                      : d.escolha === "FOLGA"
-                        ? "Folga"
-                        : (d.escolha ?? "—")}
-                  </td>
-                  <td>{d.previsto ? horas(d.previsto) : "—"}</td>
-                  <td className="whitespace-nowrap">
-                    {turno?.data === d.data && segundos !== null ? (
-                      <span className="font-semibold text-teal-700 dark:text-teal-300">
-                        {horas(d.real)}:{String(segundos % 60).padStart(2, "0")}
-                        <span className="block text-xs">
-                          {turno.inicio === null ? "Em intervalo" : "Ao vivo"}
+              {r.dias.map((d) => {
+                const rateio = porDia.get(d.data);
+                return (
+                  <tr key={d.data} className="border-t">
+                    <td className="p-2">
+                      {d.data.slice(5).split("-").reverse().join("/")}
+                    </td>
+                    <td className="p-2 whitespace-nowrap">
+                      <span
+                        className={
+                          "mr-2 inline-block size-3 rounded-full " +
+                          (cores[d.situacao] ?? "bg-slate-400")
+                        }
+                      />
+                      {d.situacao}
+                    </td>
+                    <td>
+                      {d.escolha === "PECUNIA"
+                        ? "Pecúnia"
+                        : d.escolha === "FOLGA"
+                          ? "Folga"
+                          : (d.escolha ?? "—")}
+                    </td>
+                    <td>{d.previsto ? horas(d.previsto) : "—"}</td>
+                    <td className="whitespace-nowrap">
+                      {turno?.data === d.data && segundos !== null ? (
+                        <span className="font-semibold text-teal-700 dark:text-teal-300">
+                          {horas(d.real)}:
+                          {String(segundos % 60).padStart(2, "0")}
+                          <span className="block text-xs">
+                            {turno.inicio === null ? "Em intervalo" : "Ao vivo"}
+                          </span>
                         </span>
-                      </span>
-                    ) : (
-                      horas(d.real)
-                    )}
-                  </td>
-                  <td>{horas(d.valido)}</td>
-                  <td className={d.excesso ? "font-bold text-orange-600" : ""}>
-                    {d.excesso ? horas(d.excesso) : "—"}
-                  </td>
-                </tr>
-              ))}
+                      ) : (
+                        horas(d.real)
+                      )}
+                    </td>
+                    <td className="py-1 pr-2">
+                      {rateio?.excedente ? (
+                        <>
+                          {rateio.pagos > 0 && (
+                            <span className="block">
+                              {horas(rateio.pagos)} em pecúnia
+                            </span>
+                          )}
+                          <span className="block text-xs font-semibold text-amber-800 dark:text-amber-300">
+                            {horas(rateio.excedente * 2)} convertido em folga
+                          </span>
+                        </>
+                      ) : (
+                        horas(d.valido)
+                      )}
+                    </td>
+                    <td
+                      className={d.excesso ? "font-bold text-orange-600" : ""}
+                    >
+                      {d.excesso ? horas(d.excesso) : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
