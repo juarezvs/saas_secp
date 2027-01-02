@@ -1,5 +1,5 @@
+import { calcularIR } from "./irrf";
 import {
-  irCentavos,
   rubricaIR,
   estimativaTeste,
   permitido,
@@ -16,6 +16,7 @@ export function gerarTxtFolha(
   operacao: "I" | "S",
   pagamento: string,
   teste = false,
+  nm = 1,
 ) {
   const [ano, mes] = competencia.split("-");
   const ir = rubricaIR(competencia, pagamento);
@@ -57,6 +58,10 @@ export function gerarTxtFolha(
       throw new ErroFolha(
         "Há lançamento inválido ou bloqueado. Confira os dados antes de exportar.",
       );
+    if (codigo !== rubrica(competencia, pagamento))
+      throw new ErroFolha(
+        "O exercício de pagamento difere do lote confirmado. Confira a folha de destino.",
+      );
     if (vistos.has(mat))
       throw new ErroFolha(
         "Matrícula repetida na competência: " + matricula + ".",
@@ -79,7 +84,13 @@ export function gerarTxtFolha(
       );
     }
     incluir(codigo, total);
-    incluir(ir, irCentavos(total));
+    try {
+      const calculo = calcularIR(total, competencia, pagamento, nm);
+      if (calculo.incluirIR) incluir(ir, calculo.imposto);
+    } catch (e) {
+      if (e instanceof RangeError) throw new ErroFolha(e.message);
+      throw e;
+    }
   }
   // Todo o layout é ASCII, exceto Ê (0xCA em Windows-1252 e Latin-1).
   return Buffer.from(registros.join("\r\n") + "\r\n", "latin1");

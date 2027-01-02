@@ -303,7 +303,7 @@ it.skipIf(
     ).toHaveProperty("erro");
     const txt = await exportarFolha(pedido);
     expect(Buffer.from(txt.arquivo!, "base64").toString("latin1")).toBe(
-      "MAT\tSEQDEP\tRUBRICA\tVALOR\tANO\tMÊS\tSUBSTITUIR\r\nTESTE123\t3\t161094\t170,00\t2025\t12\tI\r\nTESTE123\t3\t511157\t46,75\t2025\t12\tI\r\n",
+      "MAT\tSEQDEP\tRUBRICA\tVALOR\tANO\tMÊS\tSUBSTITUIR\r\nTESTE123\t3\t161094\t170,00\t2025\t12\tI\r\n",
     );
     expect(await exportarFolha({ ...pedido, operacao: "X" })).toHaveProperty(
       "erro",

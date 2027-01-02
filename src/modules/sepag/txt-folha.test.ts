@@ -33,6 +33,63 @@ it("gera os bytes CP1252 sem BOM, com TAB e CRLF inclusive na última linha", ()
   );
   expect([...bytes].filter((n) => n >= 128)).toEqual([0xca]);
 });
+
+it.each(["I", "S"] as const)(
+  "omite só IR RRA zerado, inclusive na operação %s",
+  (operacao) => {
+    const grupo = [linha("AM3", 242880), linha("AM0000001", 749599)];
+    for (const l of grupo) {
+      l.memoria.competencia = "2026-12";
+      l.folha!.rubrica = 161094;
+    }
+    expect(
+      gerarTxtFolha(grupo, cad, "2026-12", chave, operacao, "2027-01")
+        .toString("latin1")
+        .split("\r\n")
+        .slice(1),
+    ).toEqual([
+      "AM3\t12\t161094\t2428,80\t2026\t12\t" + operacao,
+      "AM0000001\t0\t161094\t7495,99\t2026\t12\t" + operacao,
+      "AM0000001\t0\t511157\t1152,67\t2026\t12\t" + operacao,
+      "",
+    ]);
+  },
+);
+
+it("aplica NM na prévia sem adicionar coluna ao TXT", () => {
+  const l = linha("AM3", 1499198);
+  const previa = {
+    ...l,
+    lote: null,
+    memoria: {
+      ...l.memoria,
+      competencia: "2026-12",
+      total: null,
+      revisao: "PREVIA",
+      base: {},
+      dias: [{ data: "2026-12-20", minutos: 60, valor: 1499198 }],
+    },
+  } as unknown as Linha;
+  expect(
+    gerarTxtFolha(
+      [previa],
+      cad,
+      "2026-12",
+      "2026-12-01",
+      "I",
+      "2027-01",
+      true,
+      2,
+    )
+      .toString("latin1")
+      .split("\r\n")
+      .slice(1),
+  ).toEqual([
+    "AM3\t12\t161094\t14991,98\t2026\t12\tI",
+    "AM3\t12\t511157\t2305,33\t2026\t12\tI",
+    "",
+  ]);
+});
 it("não entrega um arquivo parcial ou com vínculo inventado", () => {
   for (const v of [[], [cad[0]], cad.concat(cad)])
     expect(() =>
@@ -52,30 +109,40 @@ it("não entrega um arquivo parcial ou com vínculo inventado", () => {
     ).toThrow();
 });
 it.each([
-  ["2026-12", 511001],
-  ["2027-01", 511157],
-  ["2027-02", 511157],
+  ["2026-12", "2026-12", 114050, 511001, 409931, "4099,31", "1127,31"],
+  ["2027-01", "2027-01", 114050, 511001, 409931, "4099,31", "1127,31"],
+  ["2026-12", "2027-01", 161094, 511157, 749599, "7495,99", "1152,67"],
+  ["2026-12", "2027-02", 161094, 511157, 1440468, "14404,68", "3052,56"],
 ] as const)(
-  "usa o pagamento %s para o IR de dezembro e preserva o lote",
-  (pagamento, ir) => {
-    const l = linha("AM3", 10020);
-    l.memoria.competencia = "2026-12";
-    l.folha!.rubrica = 161094;
-    const txt = gerarTxtFolha(
-      [l],
-      cad,
-      "2026-12",
-      chave,
-      "I",
-      pagamento,
-    ).toString("latin1");
-    expect(txt.split("\r\n").slice(1)).toEqual([
-      "AM3\t12\t161094\t100,20\t2026\t12\tI",
-      "AM3\t12\t" + ir + "\t27,56\t2026\t12\tI",
+  "gera os bytes para %s pago em %s",
+  (ref, pag, codigo, ir, bruto, valor, desconto) => {
+    const l = linha("AM3", bruto);
+    l.memoria.competencia = ref;
+    l.folha!.rubrica = codigo;
+    l.folha!.chave = pag + "-13";
+    const bytes = gerarTxtFolha([l], cad, ref, l.folha!.chave, "I", pag);
+    const [ano, mes] = ref.split("-");
+    const fim = "\t" + ano + "\t" + Number(mes) + "\tI";
+    const linhas = [
+      "MAT\tSEQDEP\tRUBRICA\tVALOR\tANO\tMÊS\tSUBSTITUIR",
+      "AM3\t12\t" + codigo + "\t" + valor + fim,
+      "AM3\t12\t" + ir + "\t" + desconto + fim,
       "",
-    ]);
+    ];
+    expect(bytes).toEqual(Buffer.from(linhas.join("\r\n"), "latin1"));
+    expect(
+      bytes
+        .toString("latin1")
+        .split("\r\n")
+        .map((x) => x.length),
+    ).toEqual(linhas.map((x) => x.length));
   },
 );
+it("não mistura pagamento de outro exercício com lote normal", () => {
+  expect(() =>
+    gerarTxtFolha([a], cad, competencia, chave, "I", "2028-01"),
+  ).toThrow(/lote/);
+});
 it("exige o mês de pagamento válido a partir da competência", () => {
   for (const valor of ["", "2026-12", "2027-13", "2027-1"])
     expect(() =>

@@ -288,6 +288,7 @@ it("respeita os filtros para exportar por competência sem exigir seleção", as
     competencia: "2025-12",
     operacao: "S",
     pagamento: "2026-01",
+    nm: 1,
     chave: "2026-01-15",
     itens: [{ servidor: "1", versao: 0, resumo: "" }],
   });
@@ -313,6 +314,9 @@ it("oferece somente o TXT de teste para estimativas da prévia e mantém ocultos
   expect(screen.getByText(/IR · 511001/)).toBeTruthy();
   fireEvent.change(pagamento, { target: { value: "2027-01" } });
   expect(screen.getByText(/IR · 511157/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Número de meses/), {
+    target: { value: "2" },
+  });
   fireEvent.click(screen.getByText("Baixar TXT de teste"));
   await screen.findByText("Retorno do teste");
   expect(exportarFolha).toHaveBeenLastCalledWith({
@@ -321,6 +325,7 @@ it("oferece somente o TXT de teste para estimativas da prévia e mantém ocultos
     chave: "2026-12-01",
     teste: true,
     pagamento: "2027-01",
+    nm: 2,
     operacao: "I",
     itens: [{ servidor: "1", versao: 0, resumo: "" }],
   });

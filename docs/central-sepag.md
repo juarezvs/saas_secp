@@ -10,9 +10,14 @@ Após a liberação, somente os registros confirmados e sem bloqueios são eleg�
 
 Cada lançamento leva a matrícula cadastrada, o SEQUDEPE do cadastro de servidores da folha de destino (ADMFPT52), a rubrica de pagamento confirmada e o total em pecúnia do servidor na competência trabalhada. O mês e ano são da competência mesmo para pagamentos no exercício seguinte. Não há soma entre chaves distintas. Vínculo ausente ou ambíguo bloqueia o arquivo inteiro. A exportação não escreve no SARH.
 
-Em ambas as modalidades, informe o mês e ano do pagamento. Cada servidor gera duas linhas com a mesma operação e competência trabalhada. A primeira mantém o bruto das horas extras. A segunda informa o desconto positivo de IR calculado a 27,5% sobre o bruto individual, com arredondamento para centavos. Dezembro pago em exercício posterior usa 511157. Dezembro pago no mesmo ano e a competência janeiro usam 511001. A chave e a rubrica de horas extras do lote confirmado permanecem inalteradas.
+Informe mês e ano do pagamento. O servidor recalcula o IR por matrícula, com arredondamento para centavos. Se o exercício informado exigir rubrica diferente da confirmada, confira a folha de destino. A exportação será bloqueada.
 
-Confira a alíquota fixa com a SEPAG antes da importação. A regra não reproduz todos os descontos históricos do SARH, especialmente os de exercícios anteriores. A conciliação existente verifica a rubrica de horas extras.
+- No mesmo exercício, o TXT usa 114050 e 511001 com 27,5% do bruto individual.
+- Para exercícios anteriores, usa 161094 e 511157. O IR exclusivo de RRA é calculado sobre o bruto da competência, separado do salário, pela tabela progressiva do pagamento em `src/modules/sepag/irrf.ts`. Os limites e a dedução são multiplicados pelo número de meses (NM). Sem tabela cadastrada a exportação é bloqueada.
+- Para dezembro isolado mantenha NM = 1, identificado pelo SARH pela competência. O NM é único por arquivo e consta no nome do TXT. O leiaute permanece com sete colunas, sem campo NM. Só altere o parâmetro para valores já acumulados e confira o NM no SARH. O SECP não agrega competências distintas.
+- Se o IR de RRA for zero, só o rendimento é enviado. Em substituições, confira descontos anteriores no SARH, pois a omissão de 511157 não solicita estorno.
+
+A conciliação existente verifica a rubrica de horas extras.
 
 O TXT usa Windows-1252 sem BOM, TAB, CRLF final e o cabeçalho `MAT SEQDEP RUBRICA VALOR ANO MÊS SUBSTITUIR`. Valores em reais têm duas casas com vírgula e o mês não tem zero à esquerda.
 

@@ -211,6 +211,7 @@ const pedidoTxt = z.object({
   competencia: z.string().regex(/^\d{4}-(01|12)$/),
   chave: z.iso.date(),
   operacao: z.enum(["I", "S"]),
+  nm: z.int().positive().default(1),
   teste: z.boolean().default(false),
   pagamento: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   itens: z
@@ -296,6 +297,7 @@ export async function exportarFolha(input: unknown) {
       operacao,
       pagamento,
       teste,
+      dados.data.nm,
     );
     return {
       arquivo: arquivo.toString("base64"),
@@ -306,6 +308,9 @@ export async function exportarFolha(input: unknown) {
         chave +
         "-pagamento-" +
         pagamento +
+        (rubricaIR(competencia, pagamento) === 511157
+          ? "-RRA-NM" + dados.data.nm
+          : "") +
         "-" +
         operacao +
         ".txt",

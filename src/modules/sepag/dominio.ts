@@ -1,24 +1,7 @@
 import type { LinhaFolha } from "@/modules/recesso-forense/application/services/folha-recesso";
 import type { Ajustes } from "./bases";
 
-export function rubricaIR(competencia: string, pagamento: string) {
-  if (
-    !/^\d{4}-(01|12)$/.test(competencia) ||
-    !/^\d{4}-(0[1-9]|1[0-2])$/.test(pagamento) ||
-    pagamento < competencia
-  )
-    return null;
-  return competencia.endsWith("-12") &&
-    pagamento.slice(0, 4) > competencia.slice(0, 4)
-    ? 511157
-    : 511001;
-}
-// 27,5% = 11/40. Arredondar uma vez por matrícula e competência.
-export function irCentavos(bruto: number) {
-  return (
-    Math.floor(bruto / 40) * 11 + Math.floor(((bruto % 40) * 11 + 20) / 40)
-  );
-}
+export { rubricaIR } from "./irrf";
 export function estimativaTeste(l: Linha) {
   const m = l.memoria;
   if (

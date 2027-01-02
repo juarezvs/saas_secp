@@ -3,8 +3,8 @@ import { useState, useTransition } from "react";
 import { FileDown } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { moeda } from "@/modules/recesso-forense/application/services/folha-recesso";
+import { calcularIR, nmValido, tabelaRra } from "./irrf";
 import {
-  irCentavos,
   rubricaIR,
   rubrica,
   estimativaTeste,
@@ -48,6 +48,9 @@ export function BotaoFolha({
   const [gerando, iniciar] = useTransition();
   const [pagamento, informar] = useState("");
   const ir = rubricaIR(competencia, pagamento);
+  const [meses, definirMeses] = useState("1");
+  const rra = ir === 511157;
+  const nm = rra ? Number(meses) : 1;
   const titulo = previa ? "Exportação de Teste" : "Exportação para Folha";
   const elegiveis = previa
     ? linhas.filter((l) => estimativaTeste(l) !== null)
@@ -70,10 +73,29 @@ export function BotaoFolha({
     : grupo[0]?.folha?.rubrica;
   const bruto = grupo.reduce((s, l) => s + (l.memoria.total ?? 0), 0);
   const total = moeda(bruto);
-  const imposto = grupo.reduce(
-    (s, l) => s + irCentavos(l.memoria.total ?? 0),
-    0,
-  );
+  const impedimento = !ir
+    ? ""
+    : !previa && grupo.length > 0 && codigo !== rubrica(competencia, pagamento)
+      ? "O exercício de pagamento difere do lote confirmado. Confira a folha de destino."
+      : rra && !tabelaRra(pagamento)
+        ? "Sem tabela de IRRF para o pagamento."
+        : !nmValido(nm)
+          ? "Informe um número inteiro positivo de meses."
+          : "";
+  const calculos =
+    ir && !impedimento
+      ? grupo.map((l) =>
+          calcularIR(
+            (previa ? estimativaTeste(l) : l.memoria.total) ?? 0,
+            competencia,
+            pagamento,
+            nm,
+          ),
+        )
+      : [];
+  const imposto = calculos.reduce((s, c) => s + c.imposto, 0);
+  const omitidos = calculos.filter((c) => !c.incluirIR).length;
+  const lancamentos = grupo.length * 2 - omitidos;
   function gerar() {
     iniciar(async () => {
       falha("");
@@ -84,6 +106,7 @@ export function BotaoFolha({
           chave,
           operacao,
           pagamento,
+          ...(rra ? { nm } : {}),
           ...(previa ? { teste: true } : {}),
           itens: grupo.map((l) => ({
             servidor: l.memoria.id,
@@ -100,7 +123,7 @@ export function BotaoFolha({
           (previa ? "TXT de teste gerado para " : "TXT gerado para ") +
             dataBr(competencia) +
             " · " +
-            grupo.length * 2 +
+            lancamentos +
             " lançamento(s)" +
             (previa ? "" : " · " + total),
         );
@@ -123,6 +146,7 @@ export function BotaoFolha({
         onClick={() => {
           escolher("");
           informar("");
+          definirMeses("1");
           definir("I");
           falha("");
           abrir(true);
@@ -172,6 +196,7 @@ export function BotaoFolha({
                       onChange={(e) => {
                         escolher(e.target.value);
                         informar("");
+                        definirMeses("1");
                         falha("");
                       }}
                     >
@@ -218,26 +243,61 @@ export function BotaoFolha({
                           {!previa && <strong>· {total}</strong>}
                         </p>
                         <p>
-                          IR · {ir} · 27,5% do bruto por servidor{" "}
-                          {!previa && <strong>· {moeda(imposto)}</strong>}
+                          IR · {ir} ·{" "}
+                          {rra
+                            ? "DEA / RRA · tributação exclusiva na fonte"
+                            : "27,5% do bruto por servidor"}
                         </p>
-                        {!previa &&
-                          codigo !== rubrica(competencia, pagamento) && (
-                            <p className="mt-2 rounded bg-amber-50 p-2 text-amber-950">
-                              O exercício de pagamento difere do lote. Confira a
-                              rubrica de horas extras, que permanece a do lote
-                              confirmado.
+                        {rra && (
+                          <label className="mt-2 block font-medium">
+                            Número de meses (NM) por servidor
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              disabled={gerando}
+                              className="ml-2 w-20 rounded border bg-white p-1"
+                              value={meses}
+                              onChange={(e) => {
+                                definirMeses(e.target.value);
+                                falha("");
+                              }}
+                            />
+                            <small className="block">
+                              O SARH identifica um mês pela competência. O NM
+                              vale para todo o arquivo e aparece no nome do TXT.
+                              Para mais de um mês, confira o NM no SARH antes da
+                              importação.
+                            </small>
+                          </label>
+                        )}
+                        {impedimento ? (
+                          <p
+                            role="alert"
+                            className="mt-2 rounded bg-amber-50 p-2 text-amber-950"
+                          >
+                            {impedimento}
+                          </p>
+                        ) : (
+                          !previa && (
+                            <p className="mt-2">
+                              IRRF {moeda(imposto)} ·{" "}
+                              <strong>
+                                Líquido após IR {moeda(bruto - imposto)}
+                              </strong>
                             </p>
-                          )}
-                        {!previa && (
+                          )
+                        )}
+                        {omitidos > 0 && (
                           <p className="mt-2 rounded bg-amber-50 p-2 text-amber-950">
-                            O TXT aplica 27,5% a todos os servidores. Confira o
-                            desconto antes de importar, especialmente em pagamentos
-                            de exercícios anteriores.
+                            {omitidos} servidor(es) com IRRF zero. A rubrica
+                            511157 será omitida.{" "}
+                            {operacao === "S" &&
+                              "Confira se há desconto anterior no SARH. A omissão não envia uma ordem para zerá-lo."}
                           </p>
                         )}
                         <p className="mt-2 text-xs">
-                          {grupo.length} servidor(es) · {grupo.length * 2}{" "}
+                          {grupo.length} servidor(es) · {lancamentos}{" "}
                           lançamentos · Referência {dataBr(competencia)}
                         </p>
                       </>
@@ -247,7 +307,7 @@ export function BotaoFolha({
                         Conferir lançamentos
                       </summary>
                       <ul className="mt-2 max-h-44 overflow-y-auto">
-                        {grupo.map((l) => (
+                        {grupo.map((l, i) => (
                           <li
                             className="flex justify-between gap-2 border-t py-1"
                             key={l.id}
@@ -261,10 +321,16 @@ export function BotaoFolha({
                               ) : (
                                 <>
                                   {moeda(l.memoria.total)}
-                                  {ir && (
+                                  {calculos[i] && (
                                     <small className="block text-right">
-                                      IR{" "}
-                                      {moeda(irCentavos(l.memoria.total ?? 0))}
+                                      {String(calculos[i].aliquota).replace(
+                                        ".",
+                                        ",",
+                                      )}
+                                      % · Dedução {moeda(calculos[i].deducao)}
+                                      <br />
+                                      IR {moeda(calculos[i].imposto)} · Líquido{" "}
+                                      {moeda(calculos[i].liquido)}
                                     </small>
                                   )}
                                 </>
@@ -318,7 +384,7 @@ export function BotaoFolha({
               </button>
               <button
                 className={botao + " bg-[#002f6c] text-white"}
-                disabled={!grupo.length || !ir || gerando}
+                disabled={!grupo.length || !ir || !!impedimento || gerando}
                 onClick={gerar}
               >
                 {gerando
