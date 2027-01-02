@@ -94,9 +94,16 @@ beforeEach(() => {
   });
   ctx.gravarResumo.mockResolvedValue(h);
 });
-it.each(["ADMIN", "CHEFIA"])(
+it.each(["ADMIN", "CHEFIA", "SEPAG"])(
   "registra o autor real do envio e da homologação por %s",
   async (papel) => {
+    if (papel === "SEPAG") {
+      ctx.permissao.mockResolvedValue({
+        ...admin,
+        perfilAtivoCodigo: papel,
+        permissoes: ["recesso:gerenciar:seccional"],
+      });
+    }
     if (papel === "CHEFIA") {
       ctx.usuario.mockResolvedValue({
         id: "chefia",
@@ -119,7 +126,10 @@ it.each(["ADMIN", "CHEFIA"])(
     for (const [evento] of ctx.auditoria.mock.calls)
       expect(evento.data).toMatchObject({
         usuarioId: "autor",
-        dadosDepois: { papel, chefiaId: "chefia" },
+        dadosDepois: {
+          papel: papel === "SEPAG" ? "ADMIN" : papel,
+          chefiaId: "chefia",
+        },
       });
     expect(ctx.auditoria).toHaveBeenCalledTimes(2);
   },

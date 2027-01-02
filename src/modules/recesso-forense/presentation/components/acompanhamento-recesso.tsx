@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AcompanhamentoSepag } from "./acompanhamento-sepag";
 import { papelNaCompetencia } from "../../application/services/decisao-recesso";
 import { filtroChefiaAtiva } from "@/modules/chefias/application/services/filtro-magistrado";
@@ -49,9 +50,11 @@ const pessoa = {
 export async function AcompanhamentoRecesso({
   id,
   homologar = false,
+  filaSepag = false,
 }: {
   id: string;
   homologar?: boolean;
+  filaSepag?: boolean;
 }) {
   const p = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:homologar:chefia",
@@ -104,22 +107,33 @@ export async function AcompanhamentoRecesso({
     notFound();
   const geral =
     gestor && (escopo.global || escopo.orgaoIds.includes(recesso.orgaoId));
-  if (
-    !homologar &&
-    p.permissoes.includes("recesso:folha:seccional") &&
-    (!gestor || p.perfilAtivoCodigo === "SEPAG")
-  ) {
+  const podeVerFila =
+    !homologar && p.permissoes.includes("recesso:folha:seccional");
+  if (podeVerFila && (!gestor || filaSepag)) {
     if (
       (!escopo.global && !escopo.orgaoIds.includes(recesso.orgaoId)) ||
       recesso.status === "CANCELADO"
     )
       notFound();
-    return AcompanhamentoSepag({
+    const fila = await AcompanhamentoSepag({
       id,
       orgaoId: recesso.orgaoId,
       ano: recesso.ano,
       conferencia: recesso.emConferencia,
     });
+    return gestor ? (
+      <div className="space-y-3">
+        <Link
+          className="text-sm font-semibold underline"
+          href={`/recesso-forense/${id}/acompanhamento`}
+        >
+          Voltar ao acompanhamento geral
+        </Link>
+        {fila}
+      </div>
+    ) : (
+      fila
+    );
   }
   if (!geral && !eu) notFound();
   const dias = await prisma.convocadoRecesso.findMany({
@@ -483,6 +497,14 @@ export async function AcompanhamentoRecesso({
             ? "Análise por período"
             : "Acompanhamento do Recesso Forense"}
         </h2>
+        {podeVerFila && geral && recesso.status !== "CANCELADO" && (
+          <Link
+            className="text-sm font-semibold underline"
+            href={`/recesso-forense/${id}/acompanhamento?visao=sepag`}
+          >
+            Fila da SEPAG
+          </Link>
+        )}
         <AtualizacaoRecesso />
       </div>
       {recesso.emConferencia && <AvisoConferencia />}

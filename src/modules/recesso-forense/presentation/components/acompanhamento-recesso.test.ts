@@ -45,7 +45,7 @@ vi.mock("@/modules/auth/application/services/permissao.service", () => ({
     usuarioId: "usuario",
     perfilAtivoCodigo: sepag.ativo ? "SEPAG" : "SERVIDOR",
     permissoes: sepag.ativo
-      ? ["recesso:folha:seccional"]
+      ? ["recesso:folha:seccional", "recesso:gerenciar:seccional"]
       : ["recesso:consultar:proprio"],
   }),
 }));
@@ -205,7 +205,7 @@ it("SEPAG acompanha chefias e subordinados por mês sem consultar ponto e só pa
     { servidorId: "C", mesReferencia: 12, status: "ACEITO_SECAD" },
     { servidorId: "D", mesReferencia: 12, status: "HOMOLOGADO" },
   ]);
-  render(await AcompanhamentoRecesso({ id: "recesso" }));
+  render(await AcompanhamentoRecesso({ id: "recesso", filaSepag: true }));
   expect(pontos).not.toHaveBeenCalled();
   expect(screen.getAllByRole("rowheader")).toHaveLength(5);
   const filtro = screen.getByRole("button", {
@@ -222,4 +222,14 @@ it("SEPAG acompanha chefias e subordinados por mês sem consultar ponto e só pa
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
   expect(screen.getAllByRole("rowheader")).toHaveLength(1);
   expect(screen.queryByText("Alterar chefia")).toBeNull();
+});
+
+it("abre a visão administrativa para a SEPAG e oferece a fila financeira", async () => {
+  sepag.ativo = true;
+  consulta.mockResolvedValueOnce([]);
+  render(await AcompanhamentoRecesso({ id: "recesso" }));
+  expect(screen.getByText("Acompanhamento do Recesso Forense")).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Fila da SEPAG" }).getAttribute("href"),
+  ).toContain("visao=sepag");
 });

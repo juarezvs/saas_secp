@@ -793,6 +793,7 @@ export async function escolherCompensacaoRecessoAction(formData: FormData) {
   const permissao = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:fechar:proprio",
     "recesso:gerenciar:global",
+    "recesso:gerenciar:seccional",
   ]);
 
   const parsed = escolhaRecessoSchema.parse({
@@ -803,7 +804,7 @@ export async function escolherCompensacaoRecessoAction(formData: FormData) {
   const podeGerenciar = usuarioPossuiAlgumaPermissaoNoPerfil(
     permissao.perfilAtivoCodigo,
     permissao.permissoes,
-    ["recesso:gerenciar:global"],
+    ["recesso:gerenciar:global", "recesso:gerenciar:seccional"],
   );
 
   const servidorSessao = permissao.usuarioId
@@ -814,6 +815,7 @@ export async function escolherCompensacaoRecessoAction(formData: FormData) {
 
   const convocadoAtual = await prisma.convocadoRecesso.findUnique({
     where: { id: parsed.convocadoId },
+    include: { recesso: { select: { orgaoId: true } } },
   });
 
   if (
@@ -821,6 +823,14 @@ export async function escolherCompensacaoRecessoAction(formData: FormData) {
     (!podeGerenciar && convocadoAtual.servidorId !== servidorSessao?.id)
   ) {
     redirect("/acesso-negado?permissao=recesso%3Afechar%3Aproprio");
+  }
+
+  if (podeGerenciar) {
+    const escopo = await obterEscopoOrgaoDaSessao();
+    const orgao = convocadoAtual.recesso.orgaoId;
+    if (!orgao || (!escopo.global && !escopo.orgaoIds.includes(orgao)) ||
+        (permissao.seccionalId && permissao.seccionalId !== orgao))
+      redirect("/acesso-negado");
   }
 
   const convocado = await prisma.$transaction(async (tx) => {
@@ -1384,6 +1394,7 @@ export async function aceitarRecessoSecadAction(formData: FormData) {
 export async function fecharRecessoForenseAction(formData: FormData) {
   const permissao = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:gerenciar:global",
+    "recesso:gerenciar:seccional",
   ]);
 
   const recessoId = texto(formData, "recessoId");
@@ -1438,6 +1449,7 @@ export async function excluirRecessoForenseAction(formData: FormData) {
   const permissao = await exigirUmaDasPermissoesOuRedirecionar([
     "recesso:excluir:global",
     "recesso:gerenciar:global",
+    "recesso:gerenciar:seccional",
   ]);
 
   const recessoId = texto(formData, "recessoId");

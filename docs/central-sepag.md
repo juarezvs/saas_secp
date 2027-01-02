@@ -29,7 +29,7 @@ O catálogo vem de ADMFPT10 e a referência de FC/CJ vem da folha normal de ADMF
 
 Para AQ a partir de janeiro de 2026, confira os fatores na [tabela do CJF](https://www.cjf.jus.br/cjf/transparencia-publica-1/informacoes-sobre-pessoal/estrutura-remuneratoria/2026/tabela-de-remuneracao-de-servidores/view/%2B%2Bwidget%2B%2Bform.widgets.arquivo/%40%40download/TABELA%2BSERV%2B2026_JULHO.pdf). A sugestão de treinamento, especialização ou certificação é unitária. Selecione a quantidade aplicável. Para a rubrica genérica de títulos, escolha a modalidade para preencher o valor. A sugestão não comprova titularidade. Sem referência confiável, preencha manualmente.
 
-A rota `/central-sepag` usa o perfil ativo e os órgãos vinculados à sessão. O perfil SEPAG continua com acesso à folha do recesso e recebe seis permissões seccionais do recurso `sepag` (consultar, ajustar-base, conferir, confirmar, exportar e conciliar). Conferir inclui registrar pendências. Nenhum usuário é vinculado pelo seed.
+A rota `/central-sepag` usa o perfil ativo e os órgãos vinculados à sessão. O perfil SEPAG administra o Recesso Forense na seccional vinculada, com consulta, gestão, aceite e folha. Em Acompanhamento, o atalho **Fila da SEPAG** abre a visão financeira. O perfil recebe seis permissões seccionais do recurso `sepag` (consultar, ajustar-base, conferir, confirmar, exportar e conciliar). Conferir inclui registrar pendências. Nenhum usuário é vinculado pelo seed.
 
 ## Publicação
 

@@ -23,7 +23,7 @@ const atalhos = [
   {
     href: "/recesso-forense",
     titulo: "Recesso Forense",
-    descricao: "Consulte as convocações e a folha do recesso.",
+    descricao: "Gerencie portarias, convocações, homologações e folha.",
     icon: CalendarRange,
   },
   {

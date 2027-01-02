@@ -51,9 +51,7 @@ export async function buscarUsuarioParaLoginPorMatricula(
     !cached.perfis.some(
       (p) =>
         p.codigo === "SEPAG" &&
-        p.permissoes.some(
-          (c) => c.startsWith("recesso:") && !c.startsWith("recesso:folha:"),
-        ),
+        !p.permissoes.includes("recesso:gerenciar:seccional"),
     )
   ) {
     return cached;
@@ -253,9 +251,10 @@ export async function buscarUsuarioParaLoginPorMatricula(
     Promise.all(
       perfisComExcecoes.map(async (perfil) => ({
         ...perfil,
-        permissoes: expandirPermissoesCompatibilidade(
-          await filtrarPermissoesLiberadas(
-            permissoesRecesso(perfil.codigo, perfil.permissoes),
+        permissoes: permissoesRecesso(
+          perfil.codigo,
+          expandirPermissoesCompatibilidade(
+            await filtrarPermissoesLiberadas(perfil.permissoes),
           ),
         ),
       })),
@@ -265,9 +264,10 @@ export async function buscarUsuarioParaLoginPorMatricula(
   const perfisHerdados = await Promise.all(
     perfisHerdadosRaw.map(async (perfil) => ({
       ...perfil,
-      permissoes: expandirPermissoesCompatibilidade(
-        await filtrarPermissoesLiberadas(
-          permissoesRecesso(perfil.codigo, perfil.permissoes),
+      permissoes: permissoesRecesso(
+        perfil.codigo,
+        expandirPermissoesCompatibilidade(
+          await filtrarPermissoesLiberadas(perfil.permissoes),
         ),
       ),
     })),

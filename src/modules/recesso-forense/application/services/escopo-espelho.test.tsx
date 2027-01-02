@@ -41,6 +41,28 @@ const acesso = (perfilAtivoCodigo: string) => ({
   perfilAtivoCodigo,
   permissoes: ["recesso:gerenciar:global", "recesso:homologar:chefia"],
 });
+
+it("restringe a gestão da SEPAG à seccional autorizada e à permissão de gestão", () => {
+  const p = {
+    ...acesso("SEPAG"),
+    seccionalId: "AM",
+    permissoes: ["recesso:gerenciar:seccional"],
+  };
+  const am = { global: false, orgaoIds: ["AM"] };
+  expect(escopoEspelho(p, am, eu, "AM")?.administrador).toBe(true);
+  expect(escopoEspelho(p, am, eu, "RR")).toBeNull();
+  expect(
+    escopoEspelho(
+      { ...p, permissoes: ["recesso:folha:seccional"] },
+      am,
+      eu,
+      "AM",
+    )?.administrador,
+  ).toBeFalsy();
+  expect(
+    escopoEspelho(p, { global: false, orgaoIds: [] }, eu, "AM")?.administrador,
+  ).toBeFalsy();
+});
 const dia = (data: string, chefiaId: string | null) => ({
   dataConvocacao: new Date(data),
   chefiaId,

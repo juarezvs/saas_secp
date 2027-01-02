@@ -95,16 +95,15 @@ it("indica o responsável por cada decisão e só libera a folha após a SECAD",
   expect(situacaoPeriodo("DEVOLVIDO")).toContain("reenvie");
   expect(situacaoPeriodo("ACEITO_SECAD")).toContain("Disponível para a SEPAG");
 });
-it("a SEPAG antiga recebe apenas acesso à folha e mantém as permissões de outros módulos", () => {
+it("a SEPAG mantém a gestão seccional sem receber aliases globais do recesso", () => {
   const permissoes = [
     "dashboard:visualizar:proprio",
     "recesso:gerenciar:seccional",
     "recesso:aceitar:seccional",
   ];
-  expect(permissoesRecesso("SEPAG", permissoes)).toEqual([
-    "dashboard:visualizar:proprio",
-    "recesso:folha:seccional",
-  ]);
+  expect(
+    permissoesRecesso("SEPAG", [...permissoes, "recesso:gerenciar:global"]),
+  ).toEqual(permissoes);
   expect(permissoesRecesso("SECAD", permissoes)).toEqual(permissoes);
   expect(permissoesRecesso("SEPAG", [])).toEqual([]);
 });

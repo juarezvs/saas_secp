@@ -58,7 +58,7 @@ it.skipIf(
     });
     expect(perfil._count).toMatchObject({
       usuarios: 0,
-      permissoes: 7,
+      permissoes: 10,
       menusItens: 2,
     });
     const matricula = "TESTE123";

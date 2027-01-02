@@ -28,7 +28,9 @@ export function escopoEspelho(
   const autorizado = org.global || org.orgaoIds.includes(orgaoId);
   if (
     autorizado &&
-    ["ADMIN", "MASTER"].includes(codigo) &&
+    (["ADMIN", "MASTER"].includes(codigo) ||
+      (codigo === "SEPAG" &&
+        acesso.permissoes.includes("recesso:gerenciar:seccional"))) &&
     acesso.permissoes.some((p) =>
       /^recesso:(consultar|gerenciar|convocacao):(global|seccional)$/.test(p),
     )

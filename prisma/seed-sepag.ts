@@ -29,12 +29,29 @@ export async function prepararSepag(db: PrismaClient) {
         acao,
         descricao,
       }));
-      direitos.push({
-        recurso: "recesso",
-        acao: "folha",
-        descricao:
-          "Consultar a folha de recesso aceita pela SECAD na seccional.",
-      });
+      direitos.push(
+        {
+          recurso: "recesso",
+          acao: "consultar",
+          descricao: "Consultar recessos da seccional.",
+        },
+        {
+          recurso: "recesso",
+          acao: "gerenciar",
+          descricao: "Administrar o recesso forense da seccional.",
+        },
+        {
+          recurso: "recesso",
+          acao: "aceitar",
+          descricao: "Autorizar períodos homologados da seccional.",
+        },
+        {
+          recurso: "recesso",
+          acao: "folha",
+          descricao:
+            "Consultar a folha de recesso aceita pela SECAD na seccional.",
+        },
+      );
       for (const direito of direitos) {
         const codigo = [direito.recurso, direito.acao, "seccional"].join(":");
         const p = await tx.permissao.upsert({
